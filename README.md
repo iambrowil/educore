@@ -12,9 +12,11 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 | Phase | Milestone | Status |
 | :--- | :--- | :--- |
-| **Phase 0** | Architecture & Project Foundation | **Completed (Ready for review & initial push)** |
-| Phase 1 | Database, Authentication, Roles & RLS | Planned |
-| Phase 2 | Academic Structure (years, periods, sections, enrollments) | Planned |
+| **Phase 0** | Architecture & Project Foundation | **Completed** |
+| **Phase 1A** | Database Architecture, ERD & RLS Design | **Completed** |
+| **Phase 1B** | Identity, RBAC & RLS Migrations (`0001`–`0003`) + Isolation Test | **Ready for Supabase review** |
+| Phase 1C | Academic & Enrollment Migrations (`0004`–`0006`) + Auth Wiring | Planned |
+| Phase 2 | Academic Structure UI (years, periods, sections, enrollments) | Planned |
 | Phase 3 | Excel Template Lab (private `.xlsx` upload & read-only inspection) | Planned |
 | Phase 4 | Template Interpretation (mapping, confidence & manual overrides) | Planned |
 | Phase 5 | Configuration Approval, Versioning & Policy Registry | Planned |
