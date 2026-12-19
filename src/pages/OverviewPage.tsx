@@ -1,189 +1,67 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BookOpenCheck,
+  FileDown,
   FileSpreadsheet,
-  FolderKanban,
-  Layers,
-  Scale,
-  ShieldCheck,
+  Megaphone,
+  MessageSquareText,
+  Pin,
+  UserRound,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
-import { useAuth } from '../features/auth/AuthContext';
-import { ENGINE_VERSION } from '../features/grading/calculationEngine';
-import { SYNTHETIC_PRESETS } from '../features/grading/syntheticPresets';
-import type { ManagedConfigVersion, PolicyRegistryRecord } from '../features/policies/policyTypes';
-import { fetchAcademicSnapshot } from '../features/academic/academicService';
+import { useSchool } from '../features/school/SchoolContext';
 import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from './GradebookPage';
 
-interface HudMetrics {
-  publishedConfigs: number;
-  draftConfigs: number;
-  totalPolicies: number;
-  totalSnapshots: number;
-  finalizedSnapshots: number;
-  draftSnapshots: number;
-  recentSnapshots: StoredGradeSnapshot[];
-  liveYears: number | null;
-  liveSections: number | null;
-  liveStudents: number | null;
-}
-
-function readLocalArray<T>(key: string): T[] {
+function readSnapshots(): StoredGradeSnapshot[] {
   try {
-    const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T[]) : [];
+    const raw = window.localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StoredGradeSnapshot[]) : [];
   } catch {
     return [];
   }
 }
 
 export function OverviewPage() {
-  const { isConfigured, activeMembership, profile, user, hasPermission } = useAuth();
-  const isLive = isConfigured && Boolean(activeMembership);
+  const {
+    settings,
+    brandDomain,
+    currentUser,
+    announcements,
+    unreadAnnouncementsCount,
+    chatMessages,
+  } = useSchool();
 
-  const [metrics, setMetrics] = useState<HudMetrics>(() => {
-    const configs = readLocalArray<ManagedConfigVersion>('educore_sandbox_configs_v1');
-    const policies = readLocalArray<PolicyRegistryRecord>('educore_sandbox_policies_v1');
-    const snapshots = readLocalArray<StoredGradeSnapshot>(SNAPSHOTS_STORAGE_KEY);
+  const snapshots = useMemo(() => readSnapshots(), []);
+  const draftCount = snapshots.filter((s) => s.result_status === 'draft').length;
+  const finalizedCount = snapshots.filter((s) => s.result_status !== 'draft').length;
+  const subjects = currentUser?.subjectsHandled ?? [];
 
-    const publishedConfigs =
-      configs.length > 0
-        ? configs.filter((c) => c.status === 'published').length
-        : SYNTHETIC_PRESETS.length;
-    const draftConfigs = configs.filter(
-      (c) => c.status === 'draft' || c.status === 'in_review',
-    ).length;
+  const latestAnnouncements = useMemo(
+    () =>
+      [...announcements]
+        .sort((a, b) => {
+          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+          return b.createdAt.localeCompare(a.createdAt);
+        })
+        .slice(0, 3),
+    [announcements],
+  );
 
-    const sortedSnapshots = [...snapshots].sort((a, b) =>
-      b.saved_at.localeCompare(a.saved_at),
-    );
+  const recentSnapshots = useMemo(
+    () => [...snapshots].sort((a, b) => b.saved_at.localeCompare(a.saved_at)).slice(0, 4),
+    [snapshots],
+  );
 
-    return {
-      publishedConfigs,
-      draftConfigs,
-      totalPolicies: policies.length,
-      totalSnapshots: snapshots.length,
-      finalizedSnapshots: snapshots.filter(
-        (s) => s.result_status === 'finalized' || s.result_status === 'revised',
-      ).length,
-      draftSnapshots: snapshots.filter((s) => s.result_status === 'draft').length,
-      recentSnapshots: sortedSnapshots.slice(0, 5),
-      liveYears: null,
-      liveSections: null,
-      liveStudents: null,
-    };
-  });
-
-  useEffect(() => {
-    if (!isLive || !activeMembership) return;
-    let active = true;
-    void fetchAcademicSnapshot(
-      activeMembership.school_id,
-      hasPermission('students.read_lrn'),
-    ).then((res) => {
-      if (!active || !res.ok || !res.data) return;
-      setMetrics((prev) => ({
-        ...prev,
-        liveYears: res.data!.schoolYears.length,
-        liveSections: res.data!.sections.length,
-        liveStudents: res.data!.students.length,
-      }));
-    });
-    return () => {
-      active = false;
-    };
-  }, [isLive, activeMembership, hasPermission]);
-
-  const greetingName = profile?.display_name || user?.email?.split('@')[0] || null;
-
-  const quickActions = [
-    {
-      title: 'Academic Structure',
-      description: 'School years, flexible periods, grade levels, curricula, sections, and learner enrollments.',
-      status:
-        metrics.liveSections !== null
-          ? `${metrics.liveSections} sections · ${metrics.liveStudents ?? 0} students`
-          : isConfigured
-            ? 'Sign in to load records'
-            : 'Sandbox ready',
-      to: '/academic',
-      icon: Layers,
-    },
-    {
-      title: 'Excel Template Lab',
-      description: 'Inspect blank .xlsx workbooks read-only, map headers deterministically, and block macros.',
-      status: 'Read-only parser live',
-      to: '/templates',
-      icon: FileSpreadsheet,
-    },
-    {
-      title: 'Policies & Approvals',
-      description: 'Register official issuances, approve draft grading configs, and lock published versions.',
-      status: `${metrics.publishedConfigs} published · ${metrics.draftConfigs} pending`,
-      to: '/policies',
-      icon: Scale,
-    },
-    {
-      title: 'Dynamic Gradebook',
-      description: 'Record numerical, rubric, competency, or descriptive entries with finalization locking.',
-      status: `${metrics.draftSnapshots} draft · ${metrics.finalizedSnapshots} finalized`,
-      to: '/gradebook',
-      icon: BookOpenCheck,
-    },
-    {
-      title: 'Records & Reports',
-      description: 'Verify snapshot reproducibility, print clean reports, and export CSV/JSON safely.',
-      status: `${metrics.totalSnapshots} snapshots`,
-      to: '/records',
-      icon: FolderKanban,
-    },
-    {
-      title: 'Launch Readiness',
-      description: 'Pre-rollout security, RA 10173 privacy, migration, and tablet UAT checklist.',
-      status: 'Checklist available',
-      to: '/readiness',
-      icon: ShieldCheck,
-    },
-  ];
-
-  const primaryNextStep =
-    metrics.draftConfigs > 0
-      ? {
-          title: 'Review pending grading configurations',
-          detail: `${metrics.draftConfigs} draft or in-review configuration(s) are waiting in the approval queue.`,
-          to: '/policies',
-          cta: 'Open Approvals',
-        }
-      : metrics.totalSnapshots === 0
-        ? {
-            title: 'Run your first gradebook calculation',
-            detail: 'Select a published configuration inside Dynamic Gradebook to score sample learners and generate a locked snapshot.',
-            to: '/gradebook',
-            cta: 'Open Gradebook',
-          }
-        : {
-            title: 'Verify locked report reproducibility',
-            detail: `${metrics.totalSnapshots} snapshot(s) are saved. Re-run fingerprint verification or export printable reports.`,
-            to: '/records',
-            cta: 'Open Reports',
-          };
+  const greeting = currentUser?.displayName || 'Welcome';
 
   return (
     <div className="space-y-8">
       <PageHeader
-        kicker={
-          isLive && activeMembership
-            ? activeMembership.school.name
-            : 'EduCore · School Operations HUD'
-        }
-        title={greetingName ? `Welcome back, ${greetingName}` : 'School Command Dashboard'}
-        description={
-          isLive
-            ? 'Live school-scoped overview of academic structure, approved grading configurations, teacher gradebooks, and reproducible reports.'
-            : 'Quick-launch hub for academic calendars, read-only template inspection, grading approvals, dynamic gradebooks, and reproducible reports.'
-        }
+        kicker={`${brandDomain} · ${settings.schoolName}`}
+        title={`Welcome back, ${greeting}`}
+        description={`Here is your quick rundown for ${settings.activeSchoolYear} (${settings.activePeriod}).`}
         action={
           <Link
             to="/gradebook"
@@ -195,135 +73,226 @@ export function OverviewPage() {
         }
       />
 
-      {/* Heads-Up Live Metric Strip (100% real state, zero invented KPIs) */}
-      <section aria-label="Live workspace summary">
-        <div className="grid grid-cols-2 divide-y divide-line rounded-lg border border-line bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-          <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">
-              {metrics.liveYears !== null ? 'School Years' : 'Published Configs'}
+      {/* Quick Rundown Strip (every tile is a 1-tap shortcut) */}
+      <section aria-label="Today's rundown">
+        <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <Link
+            to="/gradebook"
+            className="group p-5 transition-colors hover:bg-surface-muted/60"
+          >
+            <p className="text-xs font-medium text-ink-muted">Subjects Handled</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums group-hover:text-navy">
+              {subjects.length}
             </p>
-            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
-              {metrics.liveYears !== null ? metrics.liveYears : metrics.publishedConfigs}
+            <p className="mt-1 text-xs text-ink-secondary">Open gradebook</p>
+          </Link>
+
+          <Link
+            to="/records"
+            className="group p-5 transition-colors hover:bg-surface-muted/60"
+          >
+            <p className="text-xs font-medium text-ink-muted">Draft Grades</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums group-hover:text-navy">
+              {draftCount}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">
-              {metrics.liveYears !== null ? 'Active tenant calendar' : 'Immutable & ready'}
-            </p>
-          </div>
-          <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">
-              {metrics.liveStudents !== null ? 'Students' : 'Saved Snapshots'}
-            </p>
-            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
-              {metrics.liveStudents !== null ? metrics.liveStudents : metrics.totalSnapshots}
-            </p>
-            <p className="mt-1 text-xs text-ink-secondary">
-              {metrics.liveStudents !== null ? 'RLS-scoped roster' : `${metrics.draftSnapshots} draft preview`}
-            </p>
-          </div>
-          <div className="p-5">
+            <p className="mt-1 text-xs text-ink-secondary">Ready to review</p>
+          </Link>
+
+          <Link
+            to="/records"
+            className="group p-5 transition-colors hover:bg-surface-muted/60"
+          >
             <p className="text-xs font-medium text-ink-muted">Finalized Records</p>
-            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
-              {metrics.finalizedSnapshots}
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums group-hover:text-navy">
+              {finalizedCount}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">Locked snapshots</p>
-          </div>
-          <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Registered Policies</p>
-            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
-              {metrics.totalPolicies}
+            <p className="mt-1 text-xs text-ink-secondary">Export PDF &amp; Excel</p>
+          </Link>
+
+          <Link
+            to="/community"
+            className="group p-5 transition-colors hover:bg-surface-muted/60"
+          >
+            <p className="text-xs font-medium text-ink-muted">Unread Memos</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums group-hover:text-navy">
+              {unreadAnnouncementsCount}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">Verified references</p>
-          </div>
+            <p className="mt-1 text-xs text-ink-secondary">
+              {chatMessages.length} chat messages
+            </p>
+          </Link>
         </div>
       </section>
 
-      {/* Quick-Launch Command Tiles */}
-      <section aria-labelledby="workspaces-heading">
-        <div className="mb-4 flex items-baseline justify-between gap-4">
-          <h2 id="workspaces-heading" className="text-base font-semibold text-ink">
-            Quick Access Workspaces
-          </h2>
-          <span className="text-xs text-ink-muted">Tap any tile to launch</span>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {quickActions.map((tile) => {
-            const Icon = tile.icon;
-            return (
-              <Link
-                key={tile.to}
-                to={tile.to}
-                className="group flex min-h-[140px] flex-col justify-between rounded-lg border border-line bg-surface p-5 transition-colors duration-150 hover:border-navy/50 hover:bg-surface"
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-navy-soft text-navy">
-                    <Icon className="h-5 w-5" aria-hidden="true" />
-                  </div>
-                  <ArrowRight
-                    className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-navy"
-                    aria-hidden="true"
-                  />
-                </div>
-                <div className="mt-4">
-                  <h3 className="text-[15px] font-semibold text-ink group-hover:text-navy">
-                    {tile.title}
-                  </h3>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                    {tile.description}
-                  </p>
-                  <p className="mt-2.5 font-mono text-[11px] text-ink-muted tabular-nums">
-                    {tile.status}
-                  </p>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Lower HUD Split: Recent Snapshots + Recommended Next Action */}
-      <div className="grid gap-6 lg:grid-cols-[1.45fr_0.55fr]">
+      {/* Main Two-Column Rundown */}
+      <div className="grid gap-6 lg:grid-cols-[1.25fr_0.95fr]">
+        {/* Subjects Handled */}
         <section className="overflow-hidden rounded-lg border border-line bg-surface">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
-            <h2 className="text-sm font-semibold text-ink">Recent Gradebook Snapshots</h2>
-            <Link
-              to="/records"
-              className="text-xs font-medium text-navy hover:text-navy-hover"
-            >
-              View all
+            <h2 className="text-sm font-semibold text-ink">My Subjects Handled</h2>
+            <Link to="/gradebook" className="text-xs font-medium text-navy hover:underline">
+              Open gradebook
             </Link>
           </div>
 
-          {metrics.recentSnapshots.length === 0 ? (
+          {subjects.length === 0 ? (
             <div className="px-5 py-8 text-sm text-ink-secondary">
-              <p className="font-medium text-ink">No snapshots saved yet</p>
-              <p className="mt-1">
-                Records appear here as soon as you save a draft or finalize grades in the{' '}
+              <p className="font-medium text-ink">No subjects assigned yet</p>
+              <p className="mt-1 text-xs text-ink-muted">
+                Ask your school admin to add your subjects inside Admin Studio, or start entering
+                grades directly in the{' '}
                 <Link to="/gradebook" className="font-medium text-navy hover:underline">
-                  Dynamic Gradebook
+                  Gradebook
                 </Link>
                 .
               </p>
             </div>
           ) : (
             <ul className="divide-y divide-line">
-              {metrics.recentSnapshots.map((snap) => (
+              {subjects.map((sub) => {
+                const label = `${sub.subjectName} · ${sub.gradeLevel} — ${sub.sectionName}`;
+                return (
+                  <li key={sub.id}>
+                    <Link
+                      to={`/gradebook?subject=${encodeURIComponent(label)}`}
+                      className="flex items-center justify-between gap-3 px-5 py-3.5 text-sm transition-colors hover:bg-surface-muted/60"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-ink">{sub.subjectName}</p>
+                        <p className="truncate text-xs text-ink-muted">
+                          {sub.gradeLevel} · {sub.sectionName}
+                        </p>
+                      </div>
+                      <ArrowRight
+                        className="h-4 w-4 shrink-0 text-ink-muted"
+                        aria-hidden="true"
+                      />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+
+        {/* Latest Announcements */}
+        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <Megaphone className="h-4 w-4 text-navy" aria-hidden="true" />
+              Latest Announcements
+            </h2>
+            <Link to="/community" className="text-xs font-medium text-navy hover:underline">
+              Open hub
+            </Link>
+          </div>
+
+          {latestAnnouncements.length === 0 ? (
+            <div className="px-5 py-8 text-sm text-ink-secondary">
+              <p className="font-medium text-ink">All quiet for now</p>
+              <p className="mt-1 text-xs text-ink-muted">
+                School memos and reminders will show up here as soon as someone posts in{' '}
+                <Link to="/community" className="font-medium text-navy hover:underline">
+                  School Hub
+                </Link>
+                .
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {latestAnnouncements.map((item) => (
+                <li key={item.id} className="px-5 py-3.5">
+                  <div className="flex items-center gap-1.5">
+                    {item.isPinned && (
+                      <Pin className="h-3 w-3 shrink-0 text-navy" aria-hidden="true" />
+                    )}
+                    <p className="truncate text-sm font-medium text-ink">{item.title}</p>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-xs text-ink-secondary">{item.body}</p>
+                  <p className="mt-1 text-[11px] text-ink-muted">{item.authorName}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {/* Quick Links & Recent Saved Records */}
+      <div className="grid gap-6 lg:grid-cols-[0.95fr_1.25fr]">
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <h2 className="text-sm font-semibold text-ink">Easy Access</h2>
+          <div className="mt-3 grid grid-cols-2 gap-2.5">
+            <Link
+              to="/gradebook"
+              className="flex min-h-[76px] flex-col justify-between rounded-md border border-line p-3 text-xs font-medium text-ink transition-colors hover:border-navy/50 hover:bg-surface-muted/50"
+            >
+              <BookOpenCheck className="h-4 w-4 text-navy" aria-hidden="true" />
+              <span>Enter Grades</span>
+            </Link>
+            <Link
+              to="/records"
+              className="flex min-h-[76px] flex-col justify-between rounded-md border border-line p-3 text-xs font-medium text-ink transition-colors hover:border-navy/50 hover:bg-surface-muted/50"
+            >
+              <FileDown className="h-4 w-4 text-navy" aria-hidden="true" />
+              <span>PDF &amp; Excel Reports</span>
+            </Link>
+            <Link
+              to="/community"
+              className="flex min-h-[76px] flex-col justify-between rounded-md border border-line p-3 text-xs font-medium text-ink transition-colors hover:border-navy/50 hover:bg-surface-muted/50"
+            >
+              <MessageSquareText className="h-4 w-4 text-navy" aria-hidden="true" />
+              <span>School Chat</span>
+            </Link>
+            <Link
+              to="/account"
+              className="flex min-h-[76px] flex-col justify-between rounded-md border border-line p-3 text-xs font-medium text-ink transition-colors hover:border-navy/50 hover:bg-surface-muted/50"
+            >
+              <UserRound className="h-4 w-4 text-navy" aria-hidden="true" />
+              <span>Edit Profile</span>
+            </Link>
+          </div>
+          {settings.enableTemplates && (
+            <Link
+              to="/templates"
+              className="mt-2.5 flex min-h-[42px] items-center justify-between rounded-md border border-line px-3 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+            >
+              <span className="flex items-center gap-2">
+                <FileSpreadsheet className="h-4 w-4 text-navy" aria-hidden="true" />
+                Inspect Excel Template
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          )}
+        </section>
+
+        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h2 className="text-sm font-semibold text-ink">Recent Saved Grades</h2>
+            <Link to="/records" className="text-xs font-medium text-navy hover:underline">
+              Download reports
+            </Link>
+          </div>
+
+          {recentSnapshots.length === 0 ? (
+            <div className="px-5 py-8 text-sm text-ink-secondary">
+              <p className="font-medium text-ink">No saved grade records yet</p>
+              <p className="mt-1 text-xs text-ink-muted">
+                Save a draft or finalize grades in the Gradebook to generate downloadable PDF and
+                Excel reports.
+              </p>
+            </div>
+          ) : (
+            <ul className="divide-y divide-line">
+              {recentSnapshots.map((snap) => (
                 <li
                   key={snap.id}
-                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm"
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm"
                 >
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-ink">
-                      {snap.student_label}{' '}
-                      <span className="font-mono text-xs font-normal text-ink-muted">
-                        ({snap.student_number})
-                      </span>
-                    </p>
-                    <p className="truncate text-xs text-ink-secondary">
-                      {snap.offering_label} · v{snap.config_version}
-                    </p>
+                    <p className="truncate font-medium text-ink">{snap.student_label}</p>
+                    <p className="truncate text-xs text-ink-muted">{snap.offering_label}</p>
                   </div>
-                  <div className="flex items-center gap-4 text-right">
+                  <div className="flex items-center gap-3">
                     <span
                       className={`text-xs font-medium capitalize ${
                         snap.result_status === 'draft' ? 'text-review' : 'text-verified'
@@ -331,7 +300,7 @@ export function OverviewPage() {
                     >
                       {snap.result_status}
                     </span>
-                    <span className="w-10 font-display text-base font-semibold text-ink tabular-nums">
+                    <span className="w-10 text-right font-display text-base font-semibold text-ink tabular-nums">
                       {snap.result.final_numeric_grade ?? '—'}
                     </span>
                   </div>
@@ -339,38 +308,6 @@ export function OverviewPage() {
               ))}
             </ul>
           )}
-        </section>
-
-        <section className="flex flex-col justify-between gap-6 rounded-lg border border-line bg-surface p-5">
-          <div>
-            <p className="text-xs font-medium text-ink-muted">Recommended Next Action</p>
-            <h2 className="mt-2 text-base font-semibold text-ink">
-              {primaryNextStep.title}
-            </h2>
-            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-              {primaryNextStep.detail}
-            </p>
-            <Link
-              to={primaryNextStep.to}
-              className="mt-4 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-md bg-navy px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-navy-hover"
-            >
-              <span>{primaryNextStep.cta}</span>
-              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div className="border-t border-line pt-4 text-xs leading-relaxed text-ink-secondary">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-ink-muted">Data Connection</span>
-              <span className="font-medium text-ink">
-                {isLive ? 'Live Supabase' : isConfigured ? 'Sign-in Required' : 'Local Sandbox'}
-              </span>
-            </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2">
-              <span className="text-ink-muted">Calculation Engine</span>
-              <span className="font-mono text-[11px] text-ink">{ENGINE_VERSION}</span>
-            </div>
-          </div>
         </section>
       </div>
     </div>

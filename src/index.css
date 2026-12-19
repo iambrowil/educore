@@ -1,30 +1,84 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
-  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-muted: var(--bg-surface-muted);
+  --color-line: var(--border-line);
+  --color-line-strong: var(--border-line-strong);
 
-  --color-canvas: #f8fafc;
-  --color-surface: #ffffff;
-  --color-surface-muted: #f1f5f9;
-  --color-line: #e2e8f0;
-  --color-line-strong: #cbd5e1;
+  --color-ink: var(--text-ink);
+  --color-ink-secondary: var(--text-ink-secondary);
+  --color-ink-muted: var(--text-ink-muted);
 
-  --color-ink: #0f172a;
-  --color-ink-secondary: #475569;
-  --color-ink-muted: #64748b;
+  --color-navy: var(--accent-primary);
+  --color-navy-hover: var(--accent-primary-hover);
+  --color-navy-soft: var(--accent-primary-soft);
+  --color-gold: var(--accent-gold);
 
-  --color-navy: #1e3a5f;
-  --color-navy-hover: #162c49;
-  --color-navy-soft: #eef2f7;
+  --color-verified: var(--sem-verified);
+  --color-verified-soft: var(--sem-verified-soft);
+  --color-review: var(--sem-review);
+  --color-review-soft: var(--sem-review-soft);
+  --color-blocked: var(--sem-blocked);
+  --color-blocked-soft: var(--sem-blocked-soft);
 
-  --color-verified: #166534;
-  --color-verified-soft: #f0fdf4;
-  --color-review: #92400e;
-  --color-review-soft: #fffbeb;
-  --color-blocked: #991b1b;
-  --color-blocked-soft: #fef2f2;
+  --font-display: "Fraunces", ui-serif, Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+/* Warm parchment & academic crimson (#880a27) harmonized with hhca-site.iambrowil.workers.dev */
+:root {
+  --bg-canvas: #faf8f5;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #f3eee9;
+  --border-line: #e6dfd7;
+  --border-line-strong: #d5ccc2;
+
+  --text-ink: #1c1917;
+  --text-ink-secondary: #575049;
+  --text-ink-muted: #787067;
+
+  --accent-primary: #880a27;
+  --accent-primary-hover: #6d071f;
+  --accent-primary-soft: #f9eef1;
+  --accent-gold: #b48b3b;
+
+  --sem-verified: #15803d;
+  --sem-verified-soft: #ecfdf5;
+  --sem-review: #a16207;
+  --sem-review-soft: #fefce8;
+  --sem-blocked: #b91c1c;
+  --sem-blocked-soft: #fef2f2;
+  color-scheme: light;
+}
+
+.dark {
+  --bg-canvas: #141011;
+  --bg-surface: #1d1719;
+  --bg-surface-muted: #282022;
+  --border-line: #3a2e31;
+  --border-line-strong: #4d3d41;
+
+  --text-ink: #f5f0ec;
+  --text-ink-secondary: #cec3bc;
+  --text-ink-muted: #9e928a;
+
+  --accent-primary: #b83252;
+  --accent-primary-hover: #9f2945;
+  --accent-primary-soft: #31171f;
+  --accent-gold: #d2ab5a;
+
+  --sem-verified: #4ade80;
+  --sem-verified-soft: #052e16;
+  --sem-review: #fbbf24;
+  --sem-review-soft: #451a03;
+  --sem-blocked: #f87171;
+  --sem-blocked-soft: #450a0a;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -36,27 +90,23 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  body {
-    margin: 0;
-    min-height: 100dvh;
-    background-color: var(--color-canvas);
-    color: var(--color-ink);
-    font-size: 15px;
-    line-height: 1.6;
-  }
-
   h1,
   h2,
   h3,
   h4 {
     font-family: var(--font-display);
-    text-wrap: balance;
     letter-spacing: -0.02em;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--color-navy);
-    outline-offset: 2px;
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    &:focus-visible {
+      outline: 2px solid var(--color-navy);
+      outline-offset: 2px;
+    }
   }
 }
 
@@ -69,8 +119,6 @@
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
 }

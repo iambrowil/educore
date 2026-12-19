@@ -7,7 +7,8 @@ import {
   type DragEvent,
   type FormEvent,
 } from 'react';
-import { FileSpreadsheet, RefreshCw, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowRight, FileSpreadsheet, RefreshCw, Upload } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
 import { InspectionReportView } from '../features/templates/components/InspectionReportView';
@@ -206,6 +207,24 @@ export function TemplateLabPage() {
           ) : undefined
         }
       />
+
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-navy/30 bg-navy-soft/55 px-5 py-4">
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-navy">
+            Looking to attach your DepEd E-Class Record (.xlsx) per subject &amp; grade level?
+          </p>
+          <p className="mt-0.5 text-xs text-ink-secondary">
+            Admins can upload ECR workbooks, set WW / PT / Exam weights, and publish them directly to Faculty Gradebook &amp; Student Summaries.
+          </p>
+        </div>
+        <Link
+          to="/admin?tab=ecr"
+          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover"
+        >
+          Open Admin → ECR Templates
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </Link>
+      </section>
 
       {!isLive && (
         <section

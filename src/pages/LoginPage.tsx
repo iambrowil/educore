@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { ArrowLeft } from 'lucide-react';
 import { useAuth } from '../features/auth/AuthContext';
 import {
@@ -158,14 +159,14 @@ export function LoginPage() {
               <label htmlFor="auth-password" className="block text-sm font-medium text-ink">
                 Password
               </label>
-              <input
+              <PasswordInput
                 id="auth-password"
-                type="password"
                 autoComplete="current-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="Minimum 8 characters"
-                className="mt-1.5 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:border-navy focus:outline-none"
+                wrapperClassName="mt-1.5"
+                className="block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted/70 focus:border-navy focus:outline-none"
               />
               {fieldErrors.password && (
                 <p className="mt-1 text-xs font-medium text-blocked">{fieldErrors.password}</p>

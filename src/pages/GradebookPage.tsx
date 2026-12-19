@@ -1,7 +1,18 @@
 import { useMemo, useState } from 'react';
-import { History, Lock, Save, ShieldCheck } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Download, FileSpreadsheet, History, Lock, Save, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
+import { useSchool } from '../features/school/SchoolContext';
+import {
+  downloadDataUrlFile,
+  loadSchoolEcrTemplates,
+} from '../features/school/ecrTemplateStorage';
+import {
+  ecrTemplateToGradingConfig,
+  formatCalendarFormat,
+  formatWeightsSummary,
+} from '../features/school/ecrTemplateTypes';
 import {
   ENGINE_VERSION,
   calculateLearnerResult,
@@ -79,6 +90,31 @@ function buildItemsForConfig(config: GradingConfigDefinition): AssessmentItemInp
   const presetItems = SYNTHETIC_ITEMS_BY_CONFIG[config.config_id];
   if (presetItems) return presetItems;
 
+  if (config.config_id.startsWith('ecr-')) {
+    const ww = config.components.find((c) => c.key === 'ww');
+    const pt = config.components.find((c) => c.key === 'pt');
+    const qa = config.components.find((c) => c.key === 'qa');
+    const out: AssessmentItemInput[] = [];
+    if (ww) {
+      out.push(
+        { item_id: 'ww-1', component_key: 'ww', title: 'WW 1 (Quiz)', assessment_mode: 'numerical', max_score: 20 },
+        { item_id: 'ww-2', component_key: 'ww', title: 'WW 2 (Quiz)', assessment_mode: 'numerical', max_score: 30 },
+      );
+    }
+    if (pt) {
+      out.push(
+        { item_id: 'pt-1', component_key: 'pt', title: 'PT 1 (Output)', assessment_mode: 'numerical', max_score: 50 },
+        { item_id: 'pt-2', component_key: 'pt', title: 'PT 2 (Project)', assessment_mode: 'numerical', max_score: 50 },
+      );
+    }
+    if (qa) {
+      out.push(
+        { item_id: 'qa-1', component_key: 'qa', title: qa.label.includes('Quarter') ? 'Quarterly Exam' : 'Term Exam', assessment_mode: 'numerical', max_score: 50 },
+      );
+    }
+    if (out.length > 0) return out;
+  }
+
   return config.components.map((comp, idx) => ({
     item_id: `${comp.key}-item-${idx + 1}`,
     component_key: comp.key,
@@ -90,12 +126,34 @@ function buildItemsForConfig(config: GradingConfigDefinition): AssessmentItemInp
 
 export function GradebookPage() {
   const { user } = useAuth();
-  const availableConfigs = useMemo(() => loadPublishedConfigs(), []);
+  const { currentUser, settings, isAdmin } = useSchool();
+  const [searchParams] = useSearchParams();
+  const schoolEcrTemplates = useMemo(
+    () => loadSchoolEcrTemplates(settings.schoolSlug).filter((t) => t.status === 'active'),
+    [settings.schoolSlug],
+  );
+  const availableConfigs = useMemo(() => {
+    const ecrConfigs = schoolEcrTemplates.map(ecrTemplateToGradingConfig);
+    return [...ecrConfigs, ...loadPublishedConfigs()];
+  }, [schoolEcrTemplates]);
+
+  const subjectOptions = useMemo(
+    () =>
+      (currentUser?.subjectsHandled ?? []).map(
+        (sub) => `${sub.subjectName} · ${sub.gradeLevel} — ${sub.sectionName}`,
+      ),
+    [currentUser?.subjectsHandled],
+  );
+
+  const initialSubject =
+    searchParams.get('subject') ||
+    subjectOptions[0] ||
+    `${settings.activePeriod} · Sample Class`;
 
   const [selectedConfigId, setSelectedConfigId] = useState<string>(
     availableConfigs[0]?.config_id ?? '',
   );
-  const [offeringLabel, setOfferingLabel] = useState('SYN · Term 1 · Section Alpha · Sample Class');
+  const [offeringLabel, setOfferingLabel] = useState(initialSubject);
   const [scoresByStudent, setScoresByStudent] = useState<
     Record<string, Record<string, LearnerScoreInput>>
   >({});
@@ -114,6 +172,13 @@ export function GradebookPage() {
 
   const activeConfig =
     availableConfigs.find((c) => c.config_id === selectedConfigId) ?? availableConfigs[0];
+  const activeEcrTemplate = useMemo(
+    () =>
+      activeConfig?.config_id.startsWith('ecr-')
+        ? schoolEcrTemplates.find((t) => `ecr-${t.id}` === activeConfig.config_id) ?? null
+        : null,
+    [activeConfig, schoolEcrTemplates],
+  );
   const items = useMemo(
     () => (activeConfig ? buildItemsForConfig(activeConfig) : []),
     [activeConfig],
@@ -245,25 +310,16 @@ export function GradebookPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        kicker="Dynamic Gradebook · Phase 7"
-        title="Teacher Gradebook"
-        description="Generated directly from a published grading configuration version. Supports numerical, rubric, competency, and descriptive entry modes with deterministic calculation and finalization locks."
+        kicker={`${settings.activeSchoolYear} · ${settings.activePeriod}`}
+        title="Gradebook"
+        description="Select a subject, enter learner scores, and save a draft or finalize grades ready for PDF and Excel export."
       />
 
-      <section className="rounded-lg border border-line bg-surface px-5 py-4 text-sm text-ink-secondary">
-        <p className="font-medium text-ink">
-          Synthetic sandbox mode — zero real learner records
-        </p>
-        <p className="mt-1">
-          Test calculations, missing/excused rules, finalization locks, and audited revisions safely using placeholder learners (<span className="font-mono text-xs">SYN-2026-0001..0003</span>). When live Supabase Migrations <span className="font-mono text-xs">0008–0010</span> are applied, teachers see only their assigned class offerings via RLS.
-        </p>
-      </section>
-
-      {/* Configuration Selector */}
+      {/* Subject & Setup Selector */}
       <section className="grid gap-4 rounded-lg border border-line bg-surface p-5 sm:grid-cols-2">
         <div>
           <label htmlFor="gb-cfg" className="block text-xs font-medium text-ink">
-            Published grading configuration
+            Grading setup
           </label>
           <select
             id="gb-cfg"
@@ -285,17 +341,106 @@ export function GradebookPage() {
         </div>
         <div>
           <label htmlFor="gb-off" className="block text-xs font-medium text-ink">
-            Class offering label
+            Subject &amp; section
           </label>
-          <input
-            id="gb-off"
-            type="text"
-            value={offeringLabel}
-            onChange={(e) => setOfferingLabel(e.target.value)}
-            className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
-          />
+          {subjectOptions.length > 0 ? (
+            <div className="mt-1 space-y-2">
+              <select
+                id="gb-off-select"
+                aria-label="Switch assigned subject"
+                value={subjectOptions.includes(offeringLabel) ? offeringLabel : '__custom__'}
+                onChange={(e) => {
+                  if (e.target.value !== '__custom__') {
+                    setOfferingLabel(e.target.value);
+                    setIsFinalized(false);
+                  }
+                }}
+                className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
+              >
+                {subjectOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+                <option value="__custom__">Custom label…</option>
+              </select>
+              {!subjectOptions.includes(offeringLabel) && (
+                <input
+                  id="gb-off"
+                  type="text"
+                  value={offeringLabel}
+                  onChange={(e) => setOfferingLabel(e.target.value)}
+                  className="min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
+                />
+              )}
+            </div>
+          ) : (
+            <input
+              id="gb-off"
+              type="text"
+              value={offeringLabel}
+              onChange={(e) => setOfferingLabel(e.target.value)}
+              className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
+            />
+          )}
         </div>
       </section>
+
+      {/* Active School ECR Banner */}
+      {activeEcrTemplate ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-navy/25 bg-navy-soft/50 px-5 py-3.5 text-xs">
+          <div className="space-y-0.5">
+            <p className="flex items-center gap-1.5 font-semibold text-navy">
+              <FileSpreadsheet className="h-4 w-4 shrink-0" aria-hidden="true" />
+              Active School ECR · {activeEcrTemplate.subjectArea} ({activeEcrTemplate.gradeLevel}) v
+              {activeEcrTemplate.version}
+            </p>
+            <p className="text-ink-secondary">
+              {formatCalendarFormat(activeEcrTemplate.calendarFormat)} ·{' '}
+              <span className="font-mono">{formatWeightsSummary(activeEcrTemplate.weights)}</span>
+              {activeEcrTemplate.memoReference ? ` · ${activeEcrTemplate.memoReference}` : ''}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {activeEcrTemplate.attachment?.fileDataUrl && (
+              <button
+                type="button"
+                onClick={() =>
+                  downloadDataUrlFile(
+                    activeEcrTemplate.attachment!.fileDataUrl!,
+                    activeEcrTemplate.attachment!.originalFilename,
+                  )
+                }
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-navy/35 bg-surface px-3 font-medium text-navy hover:bg-navy hover:text-white"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                Download Blank ECR (.xlsx)
+              </button>
+            )}
+            <Link
+              to="/records"
+              className="inline-flex min-h-[36px] items-center rounded-md border border-line-strong bg-surface px-3 font-medium text-ink hover:bg-surface-muted"
+            >
+              Export PDF / Excel Reports
+            </Link>
+          </div>
+        </section>
+      ) : (
+        isAdmin && (
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-line-strong bg-surface-muted/35 px-5 py-3 text-xs text-ink-secondary">
+            <span>
+              No official DepEd ECR template attached yet. Attach your school&apos;s{' '}
+              <span className="font-mono">.xlsx</span> grading sheets per subject &amp; grade level to automate weights here.
+            </span>
+            <Link
+              to="/admin?tab=ecr"
+              className="inline-flex min-h-[34px] items-center rounded-md bg-navy px-3 font-medium text-white hover:bg-navy-hover"
+            >
+              Attach ECR Template
+            </Link>
+          </section>
+        )
+      )}
 
       {/* Dynamic Grid */}
       {activeConfig && (

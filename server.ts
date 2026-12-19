@@ -3,6 +3,10 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import {
+  ReportValidationError,
+  buildReportWorkbookBuffer,
+} from './server/reportWorkbookBuilder.ts';
+import {
   MAX_TEMPLATE_BYTES,
   TemplateValidationError,
   inspectXlsxBuffer,
@@ -57,6 +61,26 @@ async function startServer() {
     },
   );
 
+  // Formatted .xlsx report generator for grading sheets, summaries, and consolidated reports.
+  app.post(
+    '/api/reports/xlsx',
+    express.json({ limit: '4mb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const { buffer, filename } = await buildReportWorkbookBuffer(req.body);
+        res.setHeader(
+          'Content-Type',
+          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        );
+        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+        res.setHeader('Cache-Control', 'no-store');
+        res.send(buffer);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
   // API error handler — return safe, plain-language errors without stack traces.
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof multer.MulterError) {
@@ -68,12 +92,12 @@ async function startServer() {
       return;
     }
 
-    if (err instanceof TemplateValidationError) {
+    if (err instanceof TemplateValidationError || err instanceof ReportValidationError) {
       res.status(err.statusCode).json({ error: err.message });
       return;
     }
 
-    res.status(500).json({ error: 'Unexpected error while inspecting workbook.' });
+    res.status(500).json({ error: 'Unexpected error while processing request.' });
   });
 
   if (!isProduction) {

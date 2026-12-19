@@ -3,15 +3,11 @@ export interface NavItemConfig {
   to: string;
   iconKey:
     | 'overview'
-    | 'architecture'
-    | 'database'
-    | 'policy'
-    | 'roadmap'
-    | 'academic'
-    | 'templates'
     | 'gradebook'
     | 'records'
-    | 'access';
+    | 'community'
+    | 'templates'
+    | 'account';
 }
 
 export interface NavGroupConfig {
@@ -22,49 +18,42 @@ export interface NavGroupConfig {
 
 export const NAVIGATION_GROUPS: NavGroupConfig[] = [
   {
-    id: 'main',
-    heading: 'Overview',
+    id: 'workspace',
+    heading: 'Workspace',
     items: [
       { label: 'Dashboard', to: '/', iconKey: 'overview' },
+      { label: 'Gradebook', to: '/gradebook', iconKey: 'gradebook' },
+      { label: 'Reports & Exports', to: '/records', iconKey: 'records' },
+      { label: 'School Hub', to: '/community', iconKey: 'community' },
+      { label: 'Templates', to: '/templates', iconKey: 'templates' },
     ],
   },
   {
-    id: 'workspaces',
-    heading: 'School Workspaces',
+    id: 'profile',
+    heading: 'Personal',
     items: [
-      { label: 'Academic Structure', to: '/academic', iconKey: 'academic' },
-      { label: 'Excel Template Lab', to: '/templates', iconKey: 'templates' },
-      { label: 'Policies & Approvals', to: '/policies', iconKey: 'policy' },
-      { label: 'Dynamic Gradebook', to: '/gradebook', iconKey: 'gradebook' },
-      { label: 'Records & Reports', to: '/records', iconKey: 'records' },
-    ],
-  },
-  {
-    id: 'system',
-    heading: 'Administration',
-    items: [
-      { label: 'Launch Readiness', to: '/readiness', iconKey: 'access' },
+      { label: 'Account & Settings', to: '/account', iconKey: 'account' },
     ],
   },
 ];
 
 export const ROUTE_BREADCRUMBS: Record<string, { section: string; page: string }> = {
-  '/': { section: 'Overview', page: 'Dashboard' },
-  '/academic': { section: 'School Workspaces', page: 'Academic Structure' },
-  '/modules/academic-structure': { section: 'School Workspaces', page: 'Academic Structure' },
-  '/templates': { section: 'School Workspaces', page: 'Excel Template Lab' },
-  '/modules/template-lab': { section: 'School Workspaces', page: 'Excel Template Lab' },
-  '/policies': { section: 'School Workspaces', page: 'Policies & Approvals' },
-  '/modules/access-policy': { section: 'School Workspaces', page: 'Policies & Approvals' },
-  '/gradebook': { section: 'School Workspaces', page: 'Dynamic Gradebook' },
-  '/modules/gradebook': { section: 'School Workspaces', page: 'Dynamic Gradebook' },
-  '/records': { section: 'School Workspaces', page: 'Records & Reports' },
-  '/modules/records': { section: 'School Workspaces', page: 'Records & Reports' },
-  '/readiness': { section: 'Administration', page: 'Launch Readiness' },
-  '/login': { section: 'Account', page: 'Staff Sign In' },
+  '/': { section: 'Workspace', page: 'Dashboard' },
+  '/gradebook': { section: 'Workspace', page: 'Gradebook' },
+  '/modules/gradebook': { section: 'Workspace', page: 'Gradebook' },
+  '/records': { section: 'Workspace', page: 'Reports & Exports' },
+  '/modules/records': { section: 'Workspace', page: 'Reports & Exports' },
+  '/community': { section: 'Workspace', page: 'School Hub' },
+  '/templates': { section: 'Workspace', page: 'Templates' },
+  '/modules/template-lab': { section: 'Workspace', page: 'Templates' },
+  '/account': { section: 'Personal', page: 'Account & Settings' },
+  '/academic': { section: 'School Setup', page: 'Academic Structure' },
+  '/modules/academic-structure': { section: 'School Setup', page: 'Academic Structure' },
+  '/policies': { section: 'School Setup', page: 'Policies & Approvals' },
+  '/modules/access-policy': { section: 'School Setup', page: 'Policies & Approvals' },
+  '/readiness': { section: 'School Setup', page: 'Launch Readiness' },
+  '/login': { section: 'Account', page: 'Sign In' },
   '/reset-password': { section: 'Account', page: 'Reset Password' },
-  '/account': { section: 'Account', page: 'Account & Membership' },
-  // Direct-URL blueprint routes remain mapped gracefully without appearing in sidebar.
   '/architecture': { section: 'Reference', page: 'System Architecture' },
   '/database': { section: 'Reference', page: 'Database Strategy' },
   '/policy-model': { section: 'Reference', page: 'Policy & Grading Model' },

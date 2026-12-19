@@ -3,19 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>EduCore — School Management Platform Foundation</title>
-    <meta name="description" content="A configurable, DepEd-aligned school management platform foundation for Philippine basic education workflows." />
-    <meta property="og:title" content="EduCore — School Management Platform Foundation" />
-    <meta property="og:description" content="A configurable, DepEd-aligned school management platform foundation for Philippine basic education workflows." />
+    <title>educore.school — School Portal</title>
+    <meta name="description" content="Unified school portal for Student Access, Faculty Access, and Applicant Access under educore.school." />
+    <meta property="og:title" content="educore.school — School Portal" />
+    <meta property="og:description" content="Unified school portal for Student Access, Faculty Access, and Applicant Access under educore.school." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#880a27" />
+    <script>
+      try {
+        var t = localStorage.getItem('educore_theme_v1');
+        if (t === 'dark' || (!t && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

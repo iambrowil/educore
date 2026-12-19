@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { PasswordInput } from '../components/ui/PasswordInput';
 import { useAuth } from '../features/auth/AuthContext';
 import { updatePasswordSchema } from '../features/auth/authSchemas';
 
@@ -74,13 +75,13 @@ export function ResetPasswordPage() {
               <label htmlFor="new-password" className="block text-sm font-medium text-ink">
                 New password
               </label>
-              <input
+              <PasswordInput
                 id="new-password"
-                type="password"
                 autoComplete="new-password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="mt-1.5 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink focus:border-navy focus:outline-none"
+                wrapperClassName="mt-1.5"
+                className="block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink focus:border-navy focus:outline-none"
               />
               {fieldErrors.password && (
                 <p className="mt-1 text-xs font-medium text-blocked">{fieldErrors.password}</p>
@@ -91,13 +92,13 @@ export function ResetPasswordPage() {
               <label htmlFor="confirm-password" className="block text-sm font-medium text-ink">
                 Confirm new password
               </label>
-              <input
+              <PasswordInput
                 id="confirm-password"
-                type="password"
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
-                className="mt-1.5 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink focus:border-navy focus:outline-none"
+                wrapperClassName="mt-1.5"
+                className="block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink focus:border-navy focus:outline-none"
               />
               {fieldErrors.confirmPassword && (
                 <p className="mt-1 text-xs font-medium text-blocked">

@@ -1,197 +1,263 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { BookOpen, Moon, Sun } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
-import { useAuth } from '../features/auth/AuthContext';
-import { updateDisplayNameSchema } from '../features/auth/authSchemas';
+import { PasswordInput } from '../components/ui/PasswordInput';
+import { useSchool } from '../features/school/SchoolContext';
+import { useTheme } from '../features/theme/ThemeContext';
 
 export function AccountPage() {
   const {
-    user,
-    profile,
-    memberships,
-    activeMembership,
-    activePermissions,
-    dataError,
-    setActiveSchoolId,
-    updateDisplayName,
-    signOut,
-  } = useAuth();
+    settings,
+    brandDomain,
+    currentUser,
+    updateOwnProfile,
+    signOutSchool,
+  } = useSchool();
+  const { theme, setTheme } = useTheme();
 
-  const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
+  const [displayName, setDisplayName] = useState(currentUser?.displayName ?? '');
+  const [username, setUsername] = useState(currentUser?.username ?? '');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    setDisplayName(profile?.display_name ?? '');
-  }, [profile?.display_name]);
+    if (currentUser) {
+      setDisplayName(currentUser.displayName);
+      setUsername(currentUser.username);
+    }
+  }, [currentUser]);
 
-  const handleSaveName = async (event: FormEvent) => {
+  if (!currentUser) return null;
+
+  const handleSaveProfile = async (event: FormEvent) => {
     event.preventDefault();
     setSaveError(null);
     setSaveMessage(null);
 
-    const parsed = updateDisplayNameSchema.safeParse({ displayName });
-    if (!parsed.success) {
-      setSaveError(parsed.error.issues[0]?.message ?? 'Invalid display name.');
+    if (newPassword && newPassword !== confirmPassword) {
+      setSaveError('New password and confirmation do not match.');
       return;
     }
 
     setSaving(true);
-    const result = await updateDisplayName(parsed.data.displayName);
+    const result = await updateOwnProfile({
+      displayName,
+      username,
+      currentPassword: newPassword ? currentPassword : undefined,
+      newPassword: newPassword || undefined,
+    });
     setSaving(false);
 
     if (!result.ok) {
       setSaveError(result.error ?? 'Could not save changes.');
       return;
     }
-    setSaveMessage(result.message ?? 'Saved.');
+
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setSaveMessage(
+      newPassword
+        ? 'Profile and password updated.'
+        : 'Profile details updated.',
+    );
   };
 
   return (
     <div className="space-y-8">
       <PageHeader
-        kicker="Authenticated Staff Session"
-        title="Account & School Membership"
-        description="Inspect your active profile, school memberships, and database-enforced permissions loaded directly from Supabase Row Level Security."
+        kicker={`${brandDomain} · Account`}
+        title="Account & Settings"
+        description="Update your display name, unique username, password, and appearance preferences."
         action={
           <button
             type="button"
-            onClick={() => {
-              void signOut();
-            }}
-            className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-md border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+            onClick={signOutSchool}
+            className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
           >
             Sign out
           </button>
         }
       />
 
-      {dataError && (
-        <div
-          role="alert"
-          className="rounded-lg border border-blocked/25 bg-blocked-soft p-4 text-sm text-blocked"
-        >
-          {dataError}
-        </div>
-      )}
-
-      <div className="grid gap-6 lg:grid-cols-2">
-        {/* Profile Card */}
+      <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
+        {/* Edit Name / Username / Password */}
         <section className="rounded-lg border border-line bg-surface p-6">
-          <h2 className="text-base font-semibold text-ink">Profile</h2>
+          <h2 className="text-base font-semibold text-ink">Profile &amp; Credentials</h2>
           <p className="mt-1 text-xs text-ink-muted">
-            Email and account activation status are protected by database triggers.
+            Your username is unique inside {settings.schoolName}. Leave the password fields blank
+            to keep your current password.
           </p>
 
-          <form onSubmit={handleSaveName} className="mt-5 space-y-4">
-            <div>
-              <label htmlFor="profile-email" className="block text-xs font-medium text-ink-muted">
-                Email address
-              </label>
-              <p
-                id="profile-email"
-                className="mt-1 font-mono text-sm text-ink"
-              >
-                {profile?.email ?? user?.email ?? '—'}
-              </p>
+          <form onSubmit={handleSaveProfile} className="mt-5 space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label htmlFor="acc-name" className="block text-xs font-medium text-ink">
+                  Full name
+                </label>
+                <input
+                  id="acc-name"
+                  type="text"
+                  required
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="mt-1 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 text-sm text-ink focus:border-navy focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="acc-username" className="block text-xs font-medium text-ink">
+                  Unique username
+                </label>
+                <input
+                  id="acc-username"
+                  type="text"
+                  required
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  className="mt-1 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 font-mono text-sm text-ink focus:border-navy focus:outline-none"
+                />
+              </div>
             </div>
 
-            <div>
-              <label htmlFor="profile-display-name" className="block text-sm font-medium text-ink">
-                Display name
-              </label>
-              <input
-                id="profile-display-name"
-                type="text"
-                value={displayName}
-                onChange={(event) => setDisplayName(event.target.value)}
-                disabled={!profile}
-                className="mt-1.5 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
-              />
+            <div className="space-y-3 border-t border-line pt-4">
+              <p className="text-xs font-medium text-ink-muted">Change password (optional)</p>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div>
+                  <label htmlFor="acc-cur-pw" className="block text-xs font-medium text-ink">
+                    Current password
+                  </label>
+                  <PasswordInput
+                    id="acc-cur-pw"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    wrapperClassName="mt-1"
+                    className="block min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="acc-new-pw" className="block text-xs font-medium text-ink">
+                    New password
+                  </label>
+                  <PasswordInput
+                    id="acc-new-pw"
+                    autoComplete="new-password"
+                    minLength={6}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    wrapperClassName="mt-1"
+                    className="block min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="acc-conf-pw" className="block text-xs font-medium text-ink">
+                    Confirm new
+                  </label>
+                  <PasswordInput
+                    id="acc-conf-pw"
+                    autoComplete="new-password"
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    wrapperClassName="mt-1"
+                    className="block min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink focus:border-navy focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
 
             {saveError && (
-              <p role="alert" className="text-xs font-medium text-blocked">{saveError}</p>
+              <p
+                role="alert"
+                className="rounded-md border border-blocked/25 bg-blocked-soft px-3 py-2 text-xs font-medium text-blocked"
+              >
+                {saveError}
+              </p>
             )}
             {saveMessage && (
-              <p role="status" className="text-xs font-medium text-verified">{saveMessage}</p>
+              <p
+                role="status"
+                className="rounded-md border border-verified/25 bg-verified-soft px-3 py-2 text-xs font-medium text-verified"
+              >
+                {saveMessage}
+              </p>
             )}
 
             <button
               type="submit"
-              disabled={saving || !profile}
-              className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-navy px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-60"
+              disabled={saving}
+              className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-navy px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-60"
             >
-              {saving ? 'Saving…' : 'Save display name'}
+              {saving ? 'Saving…' : 'Save changes'}
             </button>
           </form>
         </section>
 
-        {/* Active School Membership */}
-        <section className="rounded-lg border border-line bg-surface p-6">
-          <h2 className="text-base font-semibold text-ink">Active School Membership</h2>
-
-          {memberships.length === 0 ? (
-            <p className="mt-3 text-sm text-ink-secondary">
-              No active school membership is assigned to your account yet. Contact your school administrator to link your profile to a school and role.
-            </p>
-          ) : (
-            <div className="mt-4 space-y-4">
-              {memberships.length > 1 && (
-                <div>
-                  <label htmlFor="school-switcher" className="block text-xs font-medium text-ink-muted">
-                    Active school
-                  </label>
-                  <select
-                    id="school-switcher"
-                    value={activeMembership?.school_id ?? ''}
-                    onChange={(event) => setActiveSchoolId(event.target.value)}
-                    className="mt-1.5 block min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none"
-                  >
-                    {memberships.map((mem) => (
-                      <option key={mem.id} value={mem.school_id}>
-                        {mem.school.name} ({mem.school.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              )}
-
-              {activeMembership && (
-                <div className="space-y-2 border-t border-line pt-4 text-sm">
-                  <p className="font-semibold text-ink">{activeMembership.school.name}</p>
-                  <p className="text-xs text-ink-muted">
-                    {activeMembership.school.code} · {activeMembership.school.school_type} ·{' '}
-                    {activeMembership.school.timezone}
-                  </p>
-                  <p className="pt-2 text-xs font-medium text-ink">Assigned roles</p>
-                  <p className="text-sm text-ink-secondary">
-                    {activeMembership.roles.length > 0
-                      ? activeMembership.roles.map((r) => r.label).join(' · ')
-                      : 'No active role assigned'}
-                  </p>
-                </div>
-              )}
+        {/* Right column: Subjects & Theme */}
+        <div className="space-y-6">
+          <section className="rounded-lg border border-line bg-surface p-6">
+            <h2 className="text-sm font-semibold text-ink">Appearance</h2>
+            <p className="mt-1 text-xs text-ink-muted">Choose what feels easiest on your eyes.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setTheme('light')}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-md border text-xs font-medium transition-colors ${
+                  theme === 'light'
+                    ? 'border-navy bg-navy text-white'
+                    : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted'
+                }`}
+              >
+                <Sun className="h-4 w-4" aria-hidden="true" /> Light
+              </button>
+              <button
+                type="button"
+                onClick={() => setTheme('dark')}
+                className={`inline-flex min-h-[42px] items-center justify-center gap-2 rounded-md border text-xs font-medium transition-colors ${
+                  theme === 'dark'
+                    ? 'border-navy bg-navy text-white'
+                    : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted'
+                }`}
+              >
+                <Moon className="h-4 w-4" aria-hidden="true" /> Dark
+              </button>
             </div>
-          )}
-        </section>
+          </section>
+
+          <section className="rounded-lg border border-line bg-surface p-6">
+            <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+              <BookOpen className="h-4 w-4 text-navy" aria-hidden="true" />
+              Subjects Handled ({currentUser.subjectsHandled.length})
+            </h2>
+            <p className="mt-1 text-xs text-ink-muted">
+              Role: <span className="font-medium capitalize text-ink-secondary">{currentUser.role}</span>
+            </p>
+
+            {currentUser.subjectsHandled.length === 0 ? (
+              <p className="mt-4 text-xs leading-relaxed text-ink-secondary">
+                No subjects assigned yet. Your school admin can assign multiple subjects from
+                Admin Studio.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-line text-sm">
+                {currentUser.subjectsHandled.map((sub) => (
+                  <li key={sub.id} className="py-2.5">
+                    <p className="font-medium text-ink">{sub.subjectName}</p>
+                    <p className="text-xs text-ink-muted">
+                      {sub.gradeLevel} · {sub.sectionName}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
       </div>
-
-      {/* Effective Permissions (display only; real checks run in RLS & API) */}
-      <section className="rounded-lg border border-line bg-surface p-6">
-        <h2 className="text-base font-semibold text-ink">Effective Permissions</h2>
-        <p className="mt-1 text-xs text-ink-muted">
-          Shown for reference only. All actual authorization checks run inside PostgreSQL RLS and future backend API endpoints.
-        </p>
-
-        {activePermissions.length === 0 ? (
-          <p className="mt-4 text-sm text-ink-secondary">No permissions active in the selected school.</p>
-        ) : (
-          <p className="mt-4 font-mono text-xs leading-relaxed text-ink-secondary">
-            {activePermissions.join(' · ')}
-          </p>
-        )}
-      </section>
     </div>
   );
 }
