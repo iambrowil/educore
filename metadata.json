@@ -1,0 +1,6 @@
+{
+  "name": "EduCore",
+  "description": "A configurable, DepEd-aligned school management platform foundation for Philippine basic education workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
