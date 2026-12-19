@@ -1,0 +1,419 @@
+import type {
+  AssessmentItemInput,
+  CompetencyRating,
+  ComponentComputationDetail,
+  ComputedLearnerResult,
+  ConversionScaleBand,
+  GradingConfigDefinition,
+  LearnerScoreInput,
+  ReproducibleGradeSnapshot,
+  RoundingMode,
+} from './calculationTypes';
+
+export const ENGINE_VERSION = '1.0.0-deterministic';
+
+const EMPTY_COMPETENCY_COUNTS = (): Record<CompetencyRating, number> => ({
+  beginning: 0,
+  developing: 0,
+  proficient: 0,
+  advanced: 0,
+  not_observed: 0,
+});
+
+/**
+ * Deterministic rounding helper avoiding floating-point drift (e.g., 89.499999999).
+ */
+export function applyRounding(value: number, mode: RoundingMode, decimals = 0): number {
+  if (!Number.isFinite(value)) return value;
+  const factor = Math.pow(10, Math.max(0, Math.min(6, Math.trunc(decimals))));
+  const scaled = Number((value * factor).toPrecision(12));
+
+  let rounded: number;
+  switch (mode) {
+    case 'none':
+      return Number(value.toFixed(6));
+    case 'floor':
+      rounded = Math.floor(scaled);
+      break;
+    case 'ceil':
+      rounded = Math.ceil(scaled);
+      break;
+    case 'half_even': {
+      const floorVal = Math.floor(scaled);
+      const frac = scaled - floorVal;
+      if (Math.abs(frac - 0.5) < 1e-9) {
+        rounded = floorVal % 2 === 0 ? floorVal : floorVal + 1;
+      } else {
+        rounded = Math.round(scaled);
+      }
+      break;
+    }
+    case 'half_up':
+    default:
+      rounded = Math.floor(scaled + 0.5 + 1e-12);
+      break;
+  }
+
+  return rounded / factor;
+}
+
+/**
+ * Applies a school-configured conversion / transmutation scale table.
+ * Returns null if the raw score falls outside every configured band.
+ */
+export function applyConversionScale(
+  rawScore: number,
+  scale: ConversionScaleBand[],
+): { value: number; descriptor: string | null } | null {
+  if (scale.length === 0) {
+    return { value: rawScore, descriptor: null };
+  }
+
+  for (const band of scale) {
+    if (rawScore >= band.min_raw - 1e-9 && rawScore <= band.max_raw + 1e-9) {
+      return {
+        value: band.converted_value,
+        descriptor: band.descriptor ?? null,
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Deterministic canonical fingerprint (FNV-1a 64-bit hex pair) so browser and Node
+ * produce the exact same fingerprint for identical input snapshots.
+ */
+export function computeSnapshotFingerprint(snapshot: ReproducibleGradeSnapshot): string {
+  const canonical = JSON.stringify(snapshot, (_key, val: unknown) => {
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const sorted: Record<string, unknown> = {};
+      for (const k of Object.keys(val as Record<string, unknown>).sort()) {
+        sorted[k] = (val as Record<string, unknown>)[k];
+      }
+      return sorted;
+    }
+    return val;
+  });
+
+  let h1 = 0xdeadbeef ^ canonical.length;
+  let h2 = 0x41c6ce57 ^ canonical.length;
+  for (let i = 0; i < canonical.length; i += 1) {
+    const ch = canonical.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return `${(h2 >>> 0).toString(16).padStart(8, '0')}${(h1 >>> 0).toString(16).padStart(8, '0')}`;
+}
+
+export function validateConfigWeights(config: GradingConfigDefinition): string[] {
+  const errors: string[] = [];
+  if (config.components.length === 0) {
+    errors.push('Configuration must define at least one grading component.');
+    return errors;
+  }
+
+  const weightedComponents = config.components.filter(
+    (c) => c.assessment_mode === 'numerical' || c.assessment_mode === 'rubric',
+  );
+  if (weightedComponents.length > 0) {
+    const totalWeight = weightedComponents.reduce((sum, c) => sum + c.weight_percent, 0);
+    if (Math.abs(totalWeight - 100) > 0.01) {
+      errors.push(
+        `Weighted components must sum to 100% (currently ${totalWeight.toFixed(2)}%).`,
+      );
+    }
+  }
+
+  for (const band of config.conversion_scale) {
+    if (band.max_raw < band.min_raw) {
+      errors.push(`Invalid conversion band: ${band.min_raw}–${band.max_raw}.`);
+    }
+  }
+
+  return errors;
+}
+
+function summarizeCompetencyStatus(counts: Record<CompetencyRating, number>): string | null {
+  const observed =
+    counts.beginning + counts.developing + counts.proficient + counts.advanced;
+  if (observed === 0) {
+    return counts.not_observed > 0 ? 'Not Yet Observed' : null;
+  }
+  const proficientOrHigher = counts.proficient + counts.advanced;
+  const ratio = proficientOrHigher / observed;
+  if (ratio >= 0.85 && counts.beginning === 0) return 'Consistent Mastery';
+  if (ratio >= 0.65) return 'Proficient';
+  if (counts.developing + proficientOrHigher >= observed * 0.65) return 'Developing';
+  return 'Needs Targeted Support';
+}
+
+export function calculateLearnerResult(
+  config: GradingConfigDefinition,
+  items: AssessmentItemInput[],
+  scores: LearnerScoreInput[],
+): ComputedLearnerResult {
+  const validationErrors: string[] = [...validateConfigWeights(config)];
+  const warnings: string[] = [];
+
+  const scoreByItem = new Map<string, LearnerScoreInput>();
+  for (const score of scores) {
+    scoreByItem.set(score.item_id, score);
+  }
+
+  const componentDetails: ComponentComputationDetail[] = [];
+  let hasIncomplete = false;
+  let weightedSum = 0;
+  let activeWeightSum = 0;
+  const aggregateCompetencies = EMPTY_COMPETENCY_COUNTS();
+  const allDescriptiveNotes: string[] = [];
+
+  for (const component of config.components) {
+    const componentItems = items.filter((item) => item.component_key === component.key);
+    let rawTotal = 0;
+    let maxTotal = 0;
+    let missingCount = 0;
+    let excusedCount = 0;
+    let exemptCount = 0;
+    const descriptiveNotes: string[] = [];
+    const compCounts = EMPTY_COMPETENCY_COUNTS();
+
+    for (const item of componentItems) {
+      const score = scoreByItem.get(item.item_id);
+      const status = score?.status ?? 'missing';
+
+      if (status === 'excused') {
+        excusedCount += 1;
+        continue;
+      }
+      if (status === 'exempt') {
+        exemptCount += 1;
+        continue;
+      }
+
+      if (item.assessment_mode === 'numerical') {
+        const itemMax = item.max_score ?? component.max_score ?? 0;
+        if (itemMax <= 0) {
+          validationErrors.push(`Assessment "${item.title}" has invalid max score.`);
+          continue;
+        }
+
+        if (status === 'missing' || score?.numeric_score === null || score?.numeric_score === undefined) {
+          missingCount += 1;
+          if (config.missing_score_policy === 'zero') {
+            maxTotal += itemMax;
+            rawTotal += 0;
+          } else if (config.missing_score_policy === 'incomplete') {
+            hasIncomplete = true;
+          }
+          // 'exclude' omits item from both numerator and denominator.
+          continue;
+        }
+
+        const val = score.numeric_score;
+        if (!Number.isFinite(val) || val < 0) {
+          validationErrors.push(`Score for "${item.title}" cannot be negative or invalid.`);
+          continue;
+        }
+        if (val > itemMax) {
+          validationErrors.push(
+            `Score (${val}) for "${item.title}" exceeds max score (${itemMax}).`,
+          );
+          continue;
+        }
+
+        rawTotal += val;
+        maxTotal += itemMax;
+      } else if (item.assessment_mode === 'rubric') {
+        const levels = component.rubric_levels ?? [];
+        const maxLevelPoints = levels.reduce((m, l) => Math.max(m, l.points), 0);
+        if (maxLevelPoints <= 0) {
+          validationErrors.push(`Rubric component "${component.label}" has no point levels defined.`);
+          continue;
+        }
+
+        if (status === 'missing' || !score?.rubric_level_key) {
+          missingCount += 1;
+          if (config.missing_score_policy === 'zero') {
+            maxTotal += maxLevelPoints;
+          } else if (config.missing_score_policy === 'incomplete') {
+            hasIncomplete = true;
+          }
+          continue;
+        }
+
+        const level = levels.find((l) => l.level_key === score.rubric_level_key);
+        if (!level) {
+          validationErrors.push(
+            `Unknown rubric level "${score.rubric_level_key}" for "${item.title}".`,
+          );
+          continue;
+        }
+
+        rawTotal += level.points;
+        maxTotal += maxLevelPoints;
+      } else if (item.assessment_mode === 'competency') {
+        if (status === 'missing' || !score?.competency_rating) {
+          missingCount += 1;
+          compCounts.not_observed += 1;
+          aggregateCompetencies.not_observed += 1;
+          if (config.missing_score_policy === 'incomplete') {
+            hasIncomplete = true;
+          }
+          continue;
+        }
+        compCounts[score.competency_rating] += 1;
+        aggregateCompetencies[score.competency_rating] += 1;
+      } else if (item.assessment_mode === 'descriptive') {
+        const note = score?.descriptive_value?.trim() ?? '';
+        if (status === 'missing' || !note) {
+          missingCount += 1;
+          if (config.missing_score_policy === 'incomplete') {
+            hasIncomplete = true;
+          }
+          continue;
+        }
+        descriptiveNotes.push(`${item.title}: ${note}`);
+        allDescriptiveNotes.push(`${item.title}: ${note}`);
+      }
+    }
+
+    let percentage: number | null = null;
+    let weightedContribution: number | null = null;
+
+    if (component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric') {
+      if (maxTotal > 0) {
+        percentage = Number(((rawTotal / maxTotal) * 100).toFixed(4));
+        weightedContribution = Number(((percentage * component.weight_percent) / 100).toFixed(4));
+        weightedSum += weightedContribution;
+        activeWeightSum += component.weight_percent;
+      } else if (componentItems.length > 0 && missingCount === 0 && (excusedCount + exemptCount) === componentItems.length) {
+        warnings.push(`All items in "${component.label}" are excused or exempt; weight redistributed.`);
+      } else if (componentItems.length > 0 && config.missing_score_policy === 'exclude') {
+        warnings.push(`No scorable items remain in "${component.label}" after excluding missing work.`);
+      }
+    }
+
+    componentDetails.push({
+      component_key: component.key,
+      label: component.label,
+      assessment_mode: component.assessment_mode,
+      raw_total:
+        component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric'
+          ? Number(rawTotal.toFixed(4))
+          : null,
+      max_total:
+        component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric'
+          ? Number(maxTotal.toFixed(4))
+          : null,
+      percentage,
+      weighted_contribution: weightedContribution,
+      weight_percent: component.weight_percent,
+      missing_count: missingCount,
+      excused_count: excusedCount,
+      exempt_count: exemptCount,
+      descriptive_notes: descriptiveNotes,
+      competency_counts: compCounts,
+    });
+  }
+
+  const snapshot: ReproducibleGradeSnapshot = {
+    engine_version: ENGINE_VERSION,
+    config,
+    items,
+    scores: [...scores].sort((a, b) => a.item_id.localeCompare(b.item_id)),
+  };
+  const snapshotFingerprint = computeSnapshotFingerprint(snapshot);
+
+  if (validationErrors.length > 0) {
+    return {
+      engine_version: ENGINE_VERSION,
+      config_id: config.config_id,
+      config_version: config.config_version,
+      status: 'invalid',
+      raw_weighted_score: null,
+      converted_score: null,
+      final_numeric_grade: null,
+      final_descriptor: null,
+      passed: null,
+      validation_errors: validationErrors,
+      warnings,
+      component_details: componentDetails,
+      input_snapshot: snapshot,
+      snapshot_fingerprint: snapshotFingerprint,
+    };
+  }
+
+  const hasWeighted = config.components.some(
+    (c) => c.assessment_mode === 'numerical' || c.assessment_mode === 'rubric',
+  );
+
+  let rawWeightedScore: number | null = null;
+  let convertedScore: number | null = null;
+  let finalNumericGrade: number | null = null;
+  let finalDescriptor: string | null = null;
+  let passed: boolean | null = null;
+
+  if (hasWeighted && activeWeightSum > 0) {
+    // Redistribute weight proportionally if a component had all items excused/exempt.
+    const normalized =
+      activeWeightSum < 99.99 ? (weightedSum / activeWeightSum) * 100 : weightedSum;
+    rawWeightedScore = Number(normalized.toFixed(4));
+
+    const converted = applyConversionScale(rawWeightedScore, config.conversion_scale);
+    if (converted === null) {
+      warnings.push(
+        `Raw weighted score (${rawWeightedScore.toFixed(2)}) did not match any configured conversion band.`,
+      );
+      convertedScore = rawWeightedScore;
+    } else {
+      convertedScore = converted.value;
+      finalDescriptor = converted.descriptor;
+    }
+
+    if (!hasIncomplete) {
+      finalNumericGrade = applyRounding(
+        convertedScore,
+        config.rounding_mode,
+        config.rounding_decimals,
+      );
+      if (config.passing_threshold !== null) {
+        passed = finalNumericGrade >= config.passing_threshold;
+      }
+    }
+  } else if (config.assessment_approach === 'competency') {
+    finalDescriptor = summarizeCompetencyStatus(aggregateCompetencies);
+  } else if (config.assessment_approach === 'descriptive') {
+    finalDescriptor =
+      allDescriptiveNotes.length > 0
+        ? `${allDescriptiveNotes.length} observation(s) recorded`
+        : null;
+  }
+
+  return {
+    engine_version: ENGINE_VERSION,
+    config_id: config.config_id,
+    config_version: config.config_version,
+    status: hasIncomplete ? 'incomplete' : 'complete',
+    raw_weighted_score: rawWeightedScore,
+    converted_score: convertedScore,
+    final_numeric_grade: finalNumericGrade,
+    final_descriptor: finalDescriptor,
+    passed,
+    validation_errors: [],
+    warnings,
+    component_details: componentDetails,
+    input_snapshot: snapshot,
+    snapshot_fingerprint: snapshotFingerprint,
+  };
+}
+
+/**
+ * Re-executes the exact stored snapshot to verify historical reproducibility.
+ */
+export function recomputeFromSnapshot(snapshot: ReproducibleGradeSnapshot): ComputedLearnerResult {
+  return calculateLearnerResult(snapshot.config, snapshot.items, snapshot.scores);
+}

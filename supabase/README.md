@@ -37,16 +37,27 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 | `migrations/0006_academic_rls_and_lrn_policies.sql` | Seeds `students.read_lrn` / `students.manage_lrn`, adds teacher/adviser/student/guardian RLS helpers, enables default-deny RLS on all `0004`–`0005` tables, and exposes `security_invoker` view `student_profiles_with_lrn`. | `0001`–`0005` |
 | `tests/0002_academic_rls_isolation_test.sql` | Self-rolling-back synthetic verification (`PASS 1`–`PASS 12`) covering 3-term/4-quarter calendars, cross-school guards, irregular SHS enrollment, LRN masking/denial, and Admin, Principal, Teacher, Adviser, Student, and Parent personas. | `0001`–`0006` |
 
+### Phase 3 — Excel Template Lab & Private Storage
+
+| File | Purpose | Dependencies |
+| :--- | :--- | :--- |
+| `migrations/0007_excel_template_lab_and_storage.sql` | Creates `excel_templates`, immutable `excel_template_versions` (SHA-256 + path immutability trigger), `excel_template_sheets`, `excel_template_findings` (cross-version guard trigger), deny-by-default RLS policies, and the private `educore-templates` storage bucket (`public = false`, 10 MB, `.xlsx` only) with school-prefix storage policies. | `0001`–`0006` |
+| `tests/0003_template_lab_rls_test.sql` | Self-rolling-back verification (`PASS 1`–`PASS 6`) covering authorized upload metadata, checksum immutability, cross-school denial, teacher denial, and storage path UUID parsing. | `0001`–`0007` |
+
+### Phase 4–8 — Policies, Immutable Configs, Hybrid Assessments & Results
+
+| File | Purpose | Dependencies |
+| :--- | :--- | :--- |
+| `migrations/0008_policies_and_grading_configs.sql` | Creates hybrid `grading_policies`, `template_interpretation_mappings`, `grading_configurations`, immutable `grading_configuration_versions` (with optional `schools.require_dual_approval` guard), `grading_config_approvals`, and `configuration_assignments`. | `0001`–`0007` |
+| `migrations/0009_hybrid_assessments.sql` | Creates `assessment_items` (numerical, descriptive, rubric, competency) and `assessment_scores` with server-side upper-bound checks and teacher-assigned RLS. | `0001`–`0008` |
+| `migrations/0010_results_revisions_and_audit.sql` | Creates `computed_results` (pinned to `config_version_id` + checksum + finalization lock), append-only `result_revisions`, `report_snapshots`, and immutable `audit_logs`. | `0001`–`0009` |
+| `tests/0004_grading_and_results_rls_test.sql` | Self-rolling-back verification (`PASS 1`–`PASS 7`) covering draft config, approval requirement, dual-approval enforcement, published immutability, cross-school denial, and append-only audit logs. | `0001`–`0010` |
+
 ## Review & Apply Order (Supabase SQL Editor or CLI)
 
 1. Run `0001` → `0002` → `0003` (skip any already applied and verified in your project).
 2. Run `tests/0001_identity_rls_isolation_test.sql` → confirm `PASS 1`–`PASS 6`.
 3. Run `0004` → `0005` → `0006` (each wrapped in `begin; ... commit;`).
-4. Run `tests/0002_academic_rls_isolation_test.sql` → confirm `PASS 1`–`PASS 12`. Because both test scripts end with `rollback;`, zero synthetic data stays in your database.
-
-## Planned Next Migrations
-
-- `0007` — Excel Template Lab metadata & private storage bucket policies (Phase 3)
-- `0008` — Policy Registry & immutable Grading Configurations (Phase 5)
-- `0009` — Hybrid Assessments (numerical, descriptive, rubric, competency) (Phases 6–7)
-- `0010` — Results, Revisions, Reports & Audit Logs (Phases 7–8)
+4. Run `tests/0002_academic_rls_isolation_test.sql` → confirm `PASS 1`–`PASS 12`.
+5. Run `0007` → `tests/0003_template_lab_rls_test.sql` → confirm `PASS 1`–`PASS 6`.
+6. Run `0008` → `0009` → `0010` → `tests/0004_grading_and_results_rls_test.sql` → confirm `PASS 1`–`PASS 7`. Because all test scripts end with `rollback;`, zero synthetic data stays in your database.

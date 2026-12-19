@@ -1,0 +1,394 @@
+import { useState, type FormEvent } from 'react';
+import {
+  classOfferingSchema,
+  extractFieldErrors,
+  sectionSchema,
+} from '../academicSchemas';
+import { createClassOffering, createSection } from '../academicService';
+import type {
+  AcademicPeriodRecord,
+  ClassOfferingRecord,
+  GradeLevelRecord,
+  LearningAreaRecord,
+  SchoolYearRecord,
+  SectionRecord,
+  TeacherSummaryRecord,
+} from '../academicTypes';
+
+interface SectionsTabProps {
+  schoolId: string | null;
+  canManage: boolean;
+  isLive: boolean;
+  schoolYears: SchoolYearRecord[];
+  academicPeriods: AcademicPeriodRecord[];
+  gradeLevels: GradeLevelRecord[];
+  learningAreas: LearningAreaRecord[];
+  teachers: TeacherSummaryRecord[];
+  sections: SectionRecord[];
+  offerings: ClassOfferingRecord[];
+  onRefresh: () => Promise<void>;
+}
+
+export function SectionsTab({
+  schoolId,
+  canManage,
+  isLive,
+  schoolYears,
+  academicPeriods,
+  gradeLevels,
+  learningAreas,
+  teachers,
+  sections,
+  offerings,
+  onRefresh,
+}: SectionsTabProps) {
+  const [syId, setSyId] = useState('');
+  const [glId, setGlId] = useState('');
+  const [secName, setSecName] = useState('');
+  const [adviserId, setAdviserId] = useState('');
+  const [capacity, setCapacity] = useState('');
+  const [secErrors, setSecErrors] = useState<Record<string, string>>({});
+  const [secNotice, setSecNotice] = useState<string | null>(null);
+
+  const [periodId, setPeriodId] = useState('');
+  const [offSectionId, setOffSectionId] = useState('');
+  const [offSubjectId, setOffSubjectId] = useState('');
+  const [offTeacherId, setOffTeacherId] = useState('');
+  const [offErrors, setOffErrors] = useState<Record<string, string>>({});
+  const [offNotice, setOffNotice] = useState<string | null>(null);
+
+  const activeSyId = syId || schoolYears[0]?.id || '';
+  const activeGlId = glId || gradeLevels[0]?.id || '';
+  const activePeriodId = periodId || academicPeriods[0]?.id || '';
+  const activeOffSecId = offSectionId || sections[0]?.id || '';
+  const activeOffSubId = offSubjectId || learningAreas[0]?.id || '';
+
+  const handleAddSection = async (event: FormEvent) => {
+    event.preventDefault();
+    setSecErrors({});
+    setSecNotice(null);
+
+    const parsed = sectionSchema.safeParse({
+      school_year_id: activeSyId || '00000000-0000-4000-8000-000000000001',
+      grade_level_id: activeGlId || '00000000-0000-4000-8000-000000000002',
+      name: secName,
+      adviser_teacher_id: adviserId,
+      capacity,
+    });
+    if (!parsed.success) {
+      setSecErrors(extractFieldErrors(parsed.error));
+      return;
+    }
+
+    if (!isLive || !schoolId) {
+      setSecNotice('Section validated. Connect Supabase to save sections.');
+      return;
+    }
+
+    const res = await createSection(schoolId, {
+      school_year_id: parsed.data.school_year_id,
+      grade_level_id: parsed.data.grade_level_id,
+      name: parsed.data.name,
+      adviser_teacher_id: parsed.data.adviser_teacher_id || null,
+      capacity: typeof parsed.data.capacity === 'number' ? parsed.data.capacity : null,
+    });
+
+    if (!res.ok) {
+      setSecErrors({ form: res.error ?? 'Could not save section.' });
+      return;
+    }
+
+    setSecName('');
+    setCapacity('');
+    setSecNotice('Section saved.');
+    await onRefresh();
+  };
+
+  const handleAddOffering = async (event: FormEvent) => {
+    event.preventDefault();
+    setOffErrors({});
+    setOffNotice(null);
+
+    const parsed = classOfferingSchema.safeParse({
+      academic_period_id: activePeriodId || '00000000-0000-4000-8000-000000000001',
+      section_id: activeOffSecId || '00000000-0000-4000-8000-000000000002',
+      learning_area_id: activeOffSubId || '00000000-0000-4000-8000-000000000003',
+      primary_teacher_id: offTeacherId,
+    });
+    if (!parsed.success) {
+      setOffErrors(extractFieldErrors(parsed.error));
+      return;
+    }
+
+    if (!isLive || !schoolId) {
+      setOffNotice('Class offering validated. Connect Supabase to link periods, sections, subjects, and teachers.');
+      return;
+    }
+
+    const res = await createClassOffering(schoolId, {
+      academic_period_id: parsed.data.academic_period_id,
+      section_id: parsed.data.section_id,
+      learning_area_id: parsed.data.learning_area_id,
+      primary_teacher_id: parsed.data.primary_teacher_id || null,
+    });
+
+    if (!res.ok) {
+      setOffErrors({ form: res.error ?? 'Could not save class offering.' });
+      return;
+    }
+
+    setOffNotice('Class offering saved.');
+    await onRefresh();
+  };
+
+  const findSectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? '—';
+  const findPeriodLabel = (id: string) => academicPeriods.find((p) => p.id === id)?.label ?? '—';
+  const findSubjectTitle = (id: string) => learningAreas.find((l) => l.id === id)?.title ?? '—';
+
+  return (
+    <div className="space-y-8">
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Create Section */}
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <h2 className="text-base font-semibold text-ink">Add Section</h2>
+          <p className="mt-1 text-xs text-ink-muted">
+            Section names are scoped per school year so names like “Rizal” can be reused yearly.
+          </p>
+
+          <form onSubmit={handleAddSection} noValidate className="mt-4 space-y-3.5">
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div>
+                <label htmlFor="sec-sy" className="block text-xs font-medium text-ink">School year</label>
+                <select
+                  id="sec-sy"
+                  value={activeSyId}
+                  onChange={(e) => setSyId(e.target.value)}
+                  disabled={!isLive || !canManage || schoolYears.length === 0}
+                  className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+                >
+                  {schoolYears.length === 0 ? (
+                    <option value="">No school years yet</option>
+                  ) : (
+                    schoolYears.map((sy) => (
+                      <option key={sy.id} value={sy.id}>{sy.label}</option>
+                    ))
+                  )}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="sec-gl" className="block text-xs font-medium text-ink">Grade level</label>
+                <select
+                  id="sec-gl"
+                  value={activeGlId}
+                  onChange={(e) => setGlId(e.target.value)}
+                  disabled={!isLive || !canManage || gradeLevels.length === 0}
+                  className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+                >
+                  {gradeLevels.length === 0 ? (
+                    <option value="">No grade levels yet</option>
+                  ) : (
+                    gradeLevels.map((gl) => (
+                      <option key={gl.id} value={gl.id}>{gl.label}</option>
+                    ))
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-[1.5fr_0.5fr]">
+              <div>
+                <label htmlFor="sec-name" className="block text-xs font-medium text-ink">Section name</label>
+                <input
+                  id="sec-name"
+                  type="text"
+                  value={secName}
+                  onChange={(e) => setSecName(e.target.value)}
+                  placeholder="Grade 7 - Rizal"
+                  disabled={isLive && !canManage}
+                  className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+                />
+                {secErrors.name && <p className="mt-1 text-xs text-blocked">{secErrors.name}</p>}
+              </div>
+              <div>
+                <label htmlFor="sec-cap" className="block text-xs font-medium text-ink">Capacity</label>
+                <input
+                  id="sec-cap"
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={capacity}
+                  onChange={(e) => setCapacity(e.target.value)}
+                  placeholder="40"
+                  disabled={isLive && !canManage}
+                  className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink tabular-nums focus:border-navy focus:outline-none disabled:bg-surface-muted"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="sec-adv" className="block text-xs font-medium text-ink">Class adviser (optional)</label>
+              <select
+                id="sec-adv"
+                value={adviserId}
+                onChange={(e) => setAdviserId(e.target.value)}
+                disabled={!isLive || !canManage}
+                className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+              >
+                <option value="">Unassigned</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.employee_number || 'Teacher'} {t.position_title ? `· ${t.position_title}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {secErrors.form && <p role="alert" className="text-xs text-blocked">{secErrors.form}</p>}
+            {secNotice && <p role="status" className="text-xs text-verified">{secNotice}</p>}
+            <button
+              type="submit"
+              disabled={isLive && !canManage}
+              className="min-h-[44px] rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+            >
+              {isLive ? 'Save section' : 'Validate section'}
+            </button>
+          </form>
+        </section>
+
+        {/* Create Class Offering */}
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <h2 className="text-base font-semibold text-ink">Add Class Offering</h2>
+          <p className="mt-1 text-xs text-ink-muted">
+            Connects an academic period, host section, learning area, and assigned teacher.
+          </p>
+
+          <form onSubmit={handleAddOffering} noValidate className="mt-4 space-y-3.5">
+            <div>
+              <label htmlFor="off-per" className="block text-xs font-medium text-ink">Academic period</label>
+              <select
+                id="off-per"
+                value={activePeriodId}
+                onChange={(e) => setPeriodId(e.target.value)}
+                disabled={!isLive || !canManage || academicPeriods.length === 0}
+                className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+              >
+                {academicPeriods.length === 0 ? (
+                  <option value="">No academic periods yet</option>
+                ) : (
+                  academicPeriods.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label} ({p.code})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div>
+                <label htmlFor="off-sec" className="block text-xs font-medium text-ink">Host section</label>
+                <select
+                  id="off-sec"
+                  value={activeOffSecId}
+                  onChange={(e) => setOffSectionId(e.target.value)}
+                  disabled={!isLive || !canManage || sections.length === 0}
+                  className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+                >
+                  {sections.length === 0 ? (
+                    <option value="">No sections yet</option>
+                  ) : (
+                    sections.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="off-la" className="block text-xs font-medium text-ink">Learning area</label>
+                <select
+                  id="off-la"
+                  value={activeOffSubId}
+                  onChange={(e) => setOffSubjectId(e.target.value)}
+                  disabled={!isLive || !canManage || learningAreas.length === 0}
+                  className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+                >
+                  {learningAreas.length === 0 ? (
+                    <option value="">No subjects yet</option>
+                  ) : (
+                    learningAreas.map((la) => (
+                      <option key={la.id} value={la.id}>{la.title}</option>
+                    ))
+                  )}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="off-teach" className="block text-xs font-medium text-ink">Primary teacher (optional)</label>
+              <select
+                id="off-teach"
+                value={offTeacherId}
+                onChange={(e) => setOffTeacherId(e.target.value)}
+                disabled={!isLive || !canManage}
+                className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
+              >
+                <option value="">Unassigned</option>
+                {teachers.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.employee_number || 'Teacher'} {t.position_title ? `· ${t.position_title}` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {offErrors.form && <p role="alert" className="text-xs text-blocked">{offErrors.form}</p>}
+            {offNotice && <p role="status" className="text-xs text-verified">{offNotice}</p>}
+            <button
+              type="submit"
+              disabled={isLive && !canManage}
+              className="min-h-[44px] rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60"
+            >
+              {isLive ? 'Save class offering' : 'Validate class offering'}
+            </button>
+          </form>
+        </section>
+      </div>
+
+      {/* Live Offerings Table */}
+      <section className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div className="border-b border-line px-5 py-4">
+          <h2 className="text-sm font-semibold text-ink">Class Offerings ({offerings.length})</h2>
+        </div>
+        {offerings.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-ink-secondary">
+            {isLive ? 'No class offerings added yet.' : 'Connect Supabase to manage live sections and offerings.'}
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
+                  <th className="px-5 py-3">Period</th>
+                  <th className="px-5 py-3">Host Section</th>
+                  <th className="px-5 py-3">Learning Area</th>
+                  <th className="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {offerings.map((off) => (
+                  <tr key={off.id}>
+                    <td className="px-5 py-3 text-ink-secondary">{findPeriodLabel(off.academic_period_id)}</td>
+                    <td className="px-5 py-3 font-medium text-ink">{findSectionName(off.section_id)}</td>
+                    <td className="px-5 py-3 text-ink-secondary">{findSubjectTitle(off.learning_area_id)}</td>
+                    <td className="px-5 py-3 text-xs text-ink-muted capitalize">{off.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

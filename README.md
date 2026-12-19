@@ -17,14 +17,14 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | **Phase 1B** | Identity, RBAC & RLS Migrations (`0001`–`0003`) + Isolation Test | **Completed (SQL ready)** |
 | **Phase 1C** | Academic, Enrollment, LRN Isolation & RLS Migrations (`0004`–`0006`) + Test | **Completed (SQL ready)** |
 | **Phase 1D** | Supabase Auth Client Wiring & Protected Staff Routes | **Completed (Ready for keys)** |
-| Phase 2 | Academic Structure UI (years, periods, sections, enrollments) | Planned |
-| Phase 3 | Excel Template Lab (private `.xlsx` upload & read-only inspection) | Planned |
-| Phase 4 | Template Interpretation (mapping, confidence & manual overrides) | Planned |
-| Phase 5 | Configuration Approval, Versioning & Policy Registry | Planned |
-| Phase 6 | Deterministic Calculation Engine (unit-tested) | Planned |
-| Phase 7 | Dynamic Teacher Gradebook | Planned |
-| Phase 8 | Student Records & Reports | Planned |
-| Phase 9 | Production Readiness, Security Review & Deployment | Planned |
+| **Phase 2** | Academic Structure UI (years, periods, sections, enrollments) | **Completed (Ready for keys / live DB)** |
+| **Phase 3** | Excel Template Lab (private `.xlsx` upload & read-only inspection) | **Completed (Inspection live; SQL ready)** |
+| **Phase 4** | Template Interpretation (deterministic mapping, confidence & overrides) | **Completed** |
+| **Phase 5** | Configuration Approval, Versioning & Policy Registry (`0008`) | **Completed (Sandbox live; SQL ready)** |
+| **Phase 6** | Deterministic Calculation Engine (15/15 QA Vitest suite) | **Completed & Verified** |
+| **Phase 7** | Dynamic Teacher Gradebook (`0009`–`0010`) | **Completed (Sandbox live; SQL ready)** |
+| **Phase 8** | Student Records & Reports (reproducibility, print, CSV/JSON export) | **Completed** |
+| **Phase 9** | Production Readiness, Security Checklist & Docs | **Completed (Ready for Supabase keys & rollout)** |
 
 ---
 
@@ -38,10 +38,10 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Routing | React Router (`react-router-dom`) | Active |
 | Auth & Validation | `@supabase/supabase-js` + `zod` (graceful unconfigured mode) | Active (Phase 1D) |
 | Icons | Lucide React | Active |
-| Backend API | Node.js + Express + Zod | Planned (Phase 2+) |
-| Excel Inspection | ExcelJS (read-only, no macro execution) | Planned (Phase 3–4) |
-| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS *(or hosted PostgreSQL alternative)* | Planned (Phase 1+) |
-| Testing | Vitest + Playwright | Planned (Phase 6 & 9) |
+| Backend API | Node.js + Express + Multer (memory-only uploads) | Active (Phase 3) |
+| Excel Inspection | ExcelJS (read-only, ZIP central-directory guard, no macro execution) | Active (Phase 3) |
+| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0010` + 4 tests) | SQL Ready |
+| Testing | Vitest (15/15 deterministic calculation QA scenarios) | Active (Phase 6) |
 
 > **Environment Note**: Google AI Studio runs a managed Node/Vite preview and does not provision Supabase projects natively. Phase 0 runs purely locally with no database lock-in so Phase 1 can connect either an external Supabase project or AI Studio's hosted PostgreSQL option.
 
@@ -100,17 +100,26 @@ educore/
     │       ├── AppShell.tsx        # Main responsive shell + persisted sidebar state
     │       ├── Sidebar.tsx         # Collapsible rail (desktop) + drawer (tablet/mobile)
     │       └── TopHeader.tsx       # Breadcrumb header & contextual action link
+    ├── features/
+    │   ├── auth/                   # Supabase Auth context, schemas & protected routes (Phase 1D)
+    │   ├── academic/               # Phase 2 types, Zod schemas, RLS-scoped service & 4 tab components
+    │   └── templates/              # Phase 3 Excel Template Lab types, schemas, service & report view
     └── pages/
         ├── OverviewPage.tsx        # Phase 0 workspace overview
         ├── ArchitecturePage.tsx    # Interactive trust-boundary diagram & inspector
         ├── DatabaseStrategyPage.tsx# Filterable 6-domain database blueprint
         ├── PolicyModelPage.tsx     # Policy hierarchy & assessment approach switcher
         ├── RoadmapPage.tsx         # Phase 0–9 tracker & localStorage checklist
+        ├── AcademicStructurePage.tsx # Phase 2 live/preview academic structure workspace
+        ├── TemplateLabPage.tsx     # Phase 3 Excel Template Lab & private storage uploader
+        ├── LoginPage.tsx           # Staff sign-in page (Phase 1D)
+        ├── ResetPasswordPage.tsx   # Password recovery page (Phase 1D)
+        ├── AccountPage.tsx         # Profile, multi-school switcher & permissions (Phase 1D)
         ├── ModuleFoundationPage.tsx# Planned module specs (zero fake data)
         └── NotFoundPage.tsx        # Graceful fallback route
 ```
 
-### Planned Future Expansion (Phases 1–9)
+### Planned Future Expansion (Phases 4–9)
 
 ```text
 educore/
@@ -136,6 +145,9 @@ npm install
 
 # Start the development server (port 3000)
 npm run dev
+
+# Run deterministic calculation engine QA tests
+npx vitest run
 
 # Type-check with TypeScript
 npm run lint
