@@ -14,8 +14,9 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | :--- | :--- | :--- |
 | **Phase 0** | Architecture & Project Foundation | **Completed** |
 | **Phase 1A** | Database Architecture, ERD & RLS Design | **Completed** |
-| **Phase 1B** | Identity, RBAC & RLS Migrations (`0001`–`0003`) + Isolation Test | **Ready for Supabase review** |
-| Phase 1C | Academic & Enrollment Migrations (`0004`–`0006`) + Auth Wiring | Planned |
+| **Phase 1B** | Identity, RBAC & RLS Migrations (`0001`–`0003`) + Isolation Test | **Completed (SQL ready)** |
+| **Phase 1C** | Academic, Enrollment, LRN Isolation & RLS Migrations (`0004`–`0006`) + Test | **Completed (SQL ready)** |
+| **Phase 1D** | Supabase Auth Client Wiring & Protected Staff Routes | **Completed (Ready for keys)** |
 | Phase 2 | Academic Structure UI (years, periods, sections, enrollments) | Planned |
 | Phase 3 | Excel Template Lab (private `.xlsx` upload & read-only inspection) | Planned |
 | Phase 4 | Template Interpretation (mapping, confidence & manual overrides) | Planned |
@@ -27,7 +28,7 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ---
 
-## Current Technologies (Phase 0)
+## Current Technologies (Phase 0–1D)
 
 | Layer | Technology | Status |
 | :--- | :--- | :--- |
@@ -35,8 +36,9 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Build Tool | Vite 8 | Active |
 | Styling | Tailwind CSS v4 (`Plus Jakarta Sans`, `DM Sans`, `IBM Plex Mono`) | Active |
 | Routing | React Router (`react-router-dom`) | Active |
+| Auth & Validation | `@supabase/supabase-js` + `zod` (graceful unconfigured mode) | Active (Phase 1D) |
 | Icons | Lucide React | Active |
-| Backend API | Node.js + Express + Zod | Planned (Phase 1+) |
+| Backend API | Node.js + Express + Zod | Planned (Phase 2+) |
 | Excel Inspection | ExcelJS (read-only, no macro execution) | Planned (Phase 3–4) |
 | Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS *(or hosted PostgreSQL alternative)* | Planned (Phase 1+) |
 | Testing | Vitest + Playwright | Planned (Phase 6 & 9) |

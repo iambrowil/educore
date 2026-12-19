@@ -12,9 +12,11 @@ import {
   PanelLeftOpen,
   Scale,
   ShieldCheck,
+  UserRound,
   X,
 } from 'lucide-react';
 import { NAVIGATION_GROUPS, type NavItemConfig } from '../../data/navigation';
+import { useAuth } from '../../features/auth/AuthContext';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -121,6 +123,10 @@ function SidebarNavContent({
 }) {
   const showLabels = !collapsed || isMobile;
 
+  const { user, profile } = useAuth();
+  const accountTo = user ? '/account' : '/login';
+  const accountLabel = user ? (profile?.display_name ?? 'Account') : 'Staff Sign In';
+
   return (
     <div className="flex flex-1 flex-col overflow-y-auto px-3 py-4">
       <nav aria-label="Primary navigation" className="space-y-6">
@@ -178,7 +184,7 @@ function SidebarNavContent({
         ))}
       </nav>
 
-      <div className="mt-auto pt-6">
+      <div className="mt-auto space-y-3 pt-6">
         {!isMobile && collapsed && (
           <button
             type="button"
@@ -190,11 +196,34 @@ function SidebarNavContent({
             <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden="true" />
           </button>
         )}
+
+        <NavLink
+          to={accountTo}
+          onClick={isMobile ? onCloseMobile : undefined}
+          title={!showLabels ? accountLabel : undefined}
+          className={({ isActive }) =>
+            `flex min-h-[44px] items-center rounded-md border border-line transition-colors duration-150 ${
+              showLabels ? 'gap-3 px-3' : 'justify-center px-2'
+            } ${
+              isActive
+                ? 'border-navy bg-navy text-white'
+                : 'bg-canvas text-ink-secondary hover:bg-surface-muted hover:text-ink'
+            }`
+          }
+        >
+          <UserRound className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+          {showLabels && (
+            <span className="truncate whitespace-nowrap text-sm font-medium">
+              {accountLabel}
+            </span>
+          )}
+        </NavLink>
+
         {showLabels && (
-          <div className="border-t border-line px-3 pt-4 text-xs leading-relaxed text-ink-muted">
-            <p className="font-medium text-ink-secondary">Phase 0 Foundation</p>
+          <div className="border-t border-line px-3 pt-3 text-xs leading-relaxed text-ink-muted">
+            <p className="font-medium text-ink-secondary">Phase 1D Auth Ready</p>
             <p className="mt-1">
-              Philippine K–12 · Architecture review only · No student records stored
+              Philippine K–12 · Synthetic data only during development
             </p>
           </div>
         )}

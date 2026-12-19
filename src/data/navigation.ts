@@ -57,4 +57,7 @@ export const ROUTE_BREADCRUMBS: Record<string, { section: string; page: string }
   '/modules/gradebook': { section: 'Planned Modules', page: 'Dynamic Gradebook' },
   '/modules/records': { section: 'Planned Modules', page: 'Records & Reports' },
   '/modules/access-policy': { section: 'Planned Modules', page: 'Access & Policy' },
+  '/login': { section: 'Authentication', page: 'Staff Sign In' },
+  '/reset-password': { section: 'Authentication', page: 'Reset Password' },
+  '/account': { section: 'Authentication', page: 'Account & Membership' },
 };
