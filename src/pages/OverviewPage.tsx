@@ -1,277 +1,378 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpenCheck,
+  FileSpreadsheet,
+  FolderKanban,
+  Layers,
+  Scale,
+  ShieldCheck,
+} from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
-import { NAVIGATION_GROUPS } from '../data/navigation';
+import { useAuth } from '../features/auth/AuthContext';
+import { ENGINE_VERSION } from '../features/grading/calculationEngine';
+import { SYNTHETIC_PRESETS } from '../features/grading/syntheticPresets';
+import type { ManagedConfigVersion, PolicyRegistryRecord } from '../features/policies/policyTypes';
+import { fetchAcademicSnapshot } from '../features/academic/academicService';
+import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from './GradebookPage';
 
-const DESIGN_PRINCIPLES = [
-  {
-    index: '01',
-    title: 'Configurable rather than hardcoded',
-    detail:
-      'Academic periods, curricula, grade conversion tables, and assessment weights live in approved database configurations—not fixed code assumptions.',
-  },
-  {
-    index: '02',
-    title: 'Data-driven rather than spreadsheet-dependent',
-    detail:
-      'Uploaded Excel templates act strictly as structural references for human review. Teachers work inside clean digital gradebooks generated from approved rules.',
-  },
-  {
-    index: '03',
-    title: 'Secure by default',
-    detail:
-      'Every tenant-owned record carries school_id isolation. Backend checks and PostgreSQL Row Level Security enforce permissions—never hidden UI buttons alone.',
-  },
-  {
-    index: '04',
-    title: 'Auditable and historically reproducible',
-    detail:
-      'Published grading configurations are immutable. Past academic results remain linked to the exact rule version used when finalized.',
-  },
-  {
-    index: '05',
-    title: 'Modular and maintainable',
-    detail:
-      'A modular monolith keeps domains clearly separated (identity, academics, templates, grading, records) while staying approachable for beginner maintenance.',
-  },
-  {
-    index: '06',
-    title: 'Accessible for school personnel',
-    detail:
-      'Tablet-first touch targets, plain everyday language, high-contrast surfaces, and calm layouts reduce cognitive load for teachers and staff.',
-  },
-];
+interface HudMetrics {
+  publishedConfigs: number;
+  draftConfigs: number;
+  totalPolicies: number;
+  totalSnapshots: number;
+  finalizedSnapshots: number;
+  draftSnapshots: number;
+  recentSnapshots: StoredGradeSnapshot[];
+  liveYears: number | null;
+  liveSections: number | null;
+  liveStudents: number | null;
+}
 
-const BLUEPRINT_CARDS = [
-  {
-    index: '01',
-    title: 'System Architecture & Trust Boundaries',
-    meta: '6 layers · 4 trust zones · 4-step data flow',
-    description:
-      'Inspect how the React client, Express API, read-only Excel lab, deterministic calculation engine, Supabase platform, and optional AI boundary communicate.',
-    to: '/architecture',
-    cta: 'Open Architecture',
-  },
-  {
-    index: '02',
-    title: 'Multi-Tenant Database Strategy',
-    meta: '6 domains · Composite school_id keys · No SQL yet',
-    description:
-      'Review how tenant isolation, configurable academic calendars, versioned grading rules, and multi-year learner histories are modeled before Phase 1 migrations.',
-    to: '/database',
-    cta: 'Inspect Strategy',
-  },
-  {
-    index: '03',
-    title: 'Policy Authority & Assessment Model',
-    meta: '5 authority tiers · 4 compatible approaches',
-    description:
-      'See how official DepEd issuances stay distinct from uploaded Excel files and AI drafts, and how numerical, descriptive, rubric, and competency models coexist.',
-    to: '/policy-model',
-    cta: 'View Model',
-  },
-  {
-    index: '04',
-    title: 'Phased Roadmap & Readiness Checklist',
-    meta: 'Phases 0–9 · Interactive local checklist',
-    description:
-      'Track Phase 0 inspection items on your tablet and review future environment variables and accounts before moving into Phase 1.',
-    to: '/roadmap',
-    cta: 'Open Roadmap',
-  },
-];
+function readLocalArray<T>(key: string): T[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 export function OverviewPage() {
-  const plannedModules = NAVIGATION_GROUPS.find((g) => g.id === 'modules')?.items ?? [];
+  const { isConfigured, activeMembership, profile, user, hasPermission } = useAuth();
+  const isLive = isConfigured && Boolean(activeMembership);
+
+  const [metrics, setMetrics] = useState<HudMetrics>(() => {
+    const configs = readLocalArray<ManagedConfigVersion>('educore_sandbox_configs_v1');
+    const policies = readLocalArray<PolicyRegistryRecord>('educore_sandbox_policies_v1');
+    const snapshots = readLocalArray<StoredGradeSnapshot>(SNAPSHOTS_STORAGE_KEY);
+
+    const publishedConfigs =
+      configs.length > 0
+        ? configs.filter((c) => c.status === 'published').length
+        : SYNTHETIC_PRESETS.length;
+    const draftConfigs = configs.filter(
+      (c) => c.status === 'draft' || c.status === 'in_review',
+    ).length;
+
+    const sortedSnapshots = [...snapshots].sort((a, b) =>
+      b.saved_at.localeCompare(a.saved_at),
+    );
+
+    return {
+      publishedConfigs,
+      draftConfigs,
+      totalPolicies: policies.length,
+      totalSnapshots: snapshots.length,
+      finalizedSnapshots: snapshots.filter(
+        (s) => s.result_status === 'finalized' || s.result_status === 'revised',
+      ).length,
+      draftSnapshots: snapshots.filter((s) => s.result_status === 'draft').length,
+      recentSnapshots: sortedSnapshots.slice(0, 5),
+      liveYears: null,
+      liveSections: null,
+      liveStudents: null,
+    };
+  });
+
+  useEffect(() => {
+    if (!isLive || !activeMembership) return;
+    let active = true;
+    void fetchAcademicSnapshot(
+      activeMembership.school_id,
+      hasPermission('students.read_lrn'),
+    ).then((res) => {
+      if (!active || !res.ok || !res.data) return;
+      setMetrics((prev) => ({
+        ...prev,
+        liveYears: res.data!.schoolYears.length,
+        liveSections: res.data!.sections.length,
+        liveStudents: res.data!.students.length,
+      }));
+    });
+    return () => {
+      active = false;
+    };
+  }, [isLive, activeMembership, hasPermission]);
+
+  const greetingName = profile?.display_name || user?.email?.split('@')[0] || null;
+
+  const quickActions = [
+    {
+      title: 'Academic Structure',
+      description: 'School years, flexible periods, grade levels, curricula, sections, and learner enrollments.',
+      status:
+        metrics.liveSections !== null
+          ? `${metrics.liveSections} sections · ${metrics.liveStudents ?? 0} students`
+          : isConfigured
+            ? 'Sign in to load records'
+            : 'Sandbox ready',
+      to: '/academic',
+      icon: Layers,
+    },
+    {
+      title: 'Excel Template Lab',
+      description: 'Inspect blank .xlsx workbooks read-only, map headers deterministically, and block macros.',
+      status: 'Read-only parser live',
+      to: '/templates',
+      icon: FileSpreadsheet,
+    },
+    {
+      title: 'Policies & Approvals',
+      description: 'Register official issuances, approve draft grading configs, and lock published versions.',
+      status: `${metrics.publishedConfigs} published · ${metrics.draftConfigs} pending`,
+      to: '/policies',
+      icon: Scale,
+    },
+    {
+      title: 'Dynamic Gradebook',
+      description: 'Record numerical, rubric, competency, or descriptive entries with finalization locking.',
+      status: `${metrics.draftSnapshots} draft · ${metrics.finalizedSnapshots} finalized`,
+      to: '/gradebook',
+      icon: BookOpenCheck,
+    },
+    {
+      title: 'Records & Reports',
+      description: 'Verify snapshot reproducibility, print clean reports, and export CSV/JSON safely.',
+      status: `${metrics.totalSnapshots} snapshots`,
+      to: '/records',
+      icon: FolderKanban,
+    },
+    {
+      title: 'Launch Readiness',
+      description: 'Pre-rollout security, RA 10173 privacy, migration, and tablet UAT checklist.',
+      status: 'Checklist available',
+      to: '/readiness',
+      icon: ShieldCheck,
+    },
+  ];
+
+  const primaryNextStep =
+    metrics.draftConfigs > 0
+      ? {
+          title: 'Review pending grading configurations',
+          detail: `${metrics.draftConfigs} draft or in-review configuration(s) are waiting in the approval queue.`,
+          to: '/policies',
+          cta: 'Open Approvals',
+        }
+      : metrics.totalSnapshots === 0
+        ? {
+            title: 'Run your first gradebook calculation',
+            detail: 'Select a published configuration inside Dynamic Gradebook to score sample learners and generate a locked snapshot.',
+            to: '/gradebook',
+            cta: 'Open Gradebook',
+          }
+        : {
+            title: 'Verify locked report reproducibility',
+            detail: `${metrics.totalSnapshots} snapshot(s) are saved. Re-run fingerprint verification or export printable reports.`,
+            to: '/records',
+            cta: 'Open Reports',
+          };
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-8">
       <PageHeader
-        kicker="Phase 0 · Architecture & Project Foundation · Philippine K–12 Basic Education"
-        title="EduCore Foundation Workspace"
-        description="A disciplined, tablet-first starting shell for EduCore. Review the architecture, database isolation strategy, policy framework, and roadmap below before we connect authentication or a database in Phase 1."
+        kicker={
+          isLive && activeMembership
+            ? activeMembership.school.name
+            : 'EduCore · School Operations HUD'
+        }
+        title={greetingName ? `Welcome back, ${greetingName}` : 'School Command Dashboard'}
+        description={
+          isLive
+            ? 'Live school-scoped overview of academic structure, approved grading configurations, teacher gradebooks, and reproducible reports.'
+            : 'Quick-launch hub for academic calendars, read-only template inspection, grading approvals, dynamic gradebooks, and reproducible reports.'
+        }
         action={
           <Link
-            to="/architecture"
+            to="/gradebook"
             className="inline-flex min-h-[44px] items-center justify-center gap-2 whitespace-nowrap rounded-md bg-navy px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-navy-hover"
           >
-            Inspect Architecture
+            Open Gradebook
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         }
       />
 
-      {/* Quick orientation summary row (flat hairline strip, no nested boxes) */}
-      <section aria-label="Phase 0 scope summary">
+      {/* Heads-Up Live Metric Strip (100% real state, zero invented KPIs) */}
+      <section aria-label="Live workspace summary">
         <div className="grid grid-cols-2 divide-y divide-line rounded-lg border border-line bg-surface sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Current Phase</p>
+            <p className="text-xs font-medium text-ink-muted">
+              {metrics.liveYears !== null ? 'School Years' : 'Published Configs'}
+            </p>
             <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
-              Phase 0
+              {metrics.liveYears !== null ? metrics.liveYears : metrics.publishedConfigs}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">Foundation &amp; blueprint</p>
+            <p className="mt-1 text-xs text-ink-secondary">
+              {metrics.liveYears !== null ? 'Active tenant calendar' : 'Immutable & ready'}
+            </p>
           </div>
           <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Target Rollout</p>
-            <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
-              K–12
+            <p className="text-xs font-medium text-ink-muted">
+              {metrics.liveStudents !== null ? 'Students' : 'Saved Snapshots'}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">Single school, multi-tenant ready</p>
-          </div>
-          <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Live Database</p>
-            <p className="mt-1.5 font-display text-2xl font-semibold text-ink">
-              Deferred
-            </p>
-            <p className="mt-1 text-xs text-ink-secondary">Scheduled for Phase 1</p>
-          </div>
-          <div className="p-5">
-            <p className="text-xs font-medium text-ink-muted">Student Records</p>
             <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
-              0
+              {metrics.liveStudents !== null ? metrics.liveStudents : metrics.totalSnapshots}
             </p>
-            <p className="mt-1 text-xs text-ink-secondary">No fake records created</p>
+            <p className="mt-1 text-xs text-ink-secondary">
+              {metrics.liveStudents !== null ? 'RLS-scoped roster' : `${metrics.draftSnapshots} draft preview`}
+            </p>
+          </div>
+          <div className="p-5">
+            <p className="text-xs font-medium text-ink-muted">Finalized Records</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
+              {metrics.finalizedSnapshots}
+            </p>
+            <p className="mt-1 text-xs text-ink-secondary">Locked snapshots</p>
+          </div>
+          <div className="p-5">
+            <p className="text-xs font-medium text-ink-muted">Registered Policies</p>
+            <p className="mt-1.5 font-display text-2xl font-semibold text-ink tabular-nums">
+              {metrics.totalPolicies}
+            </p>
+            <p className="mt-1 text-xs text-ink-secondary">Verified references</p>
           </div>
         </div>
       </section>
 
-      {/* Transparent Environment Alignment Note */}
-      <section
-        aria-label="Database environment note"
-        className="rounded-lg border border-line bg-navy-soft/70 p-5 sm:p-6"
-      >
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="max-w-3xl">
-            <p className="text-xs font-semibold text-navy">
-              Environment Alignment Note · Supabase Target
-            </p>
-            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
-              EduCore’s architecture targets <span className="font-medium text-ink">Supabase PostgreSQL, Auth, Storage, and Row Level Security</span>.
-              Because Google AI Studio runs a managed Node/Vite preview rather than provisioning Supabase projects natively,
-              Phase 0 keeps the frontend shell completely local with zero database lock-in. At the start of Phase 1, you can either connect your own external Supabase project or choose AI Studio’s hosted PostgreSQL option.
-            </p>
-          </div>
-          <Link
-            to="/roadmap"
-            className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-medium text-navy transition-colors hover:text-navy-hover"
-          >
-            See Phase 1 prep
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Link>
-        </div>
-      </section>
-
-      {/* Interactive Phase 0 Deliverables */}
-      <section aria-labelledby="deliverables-heading">
+      {/* Quick-Launch Command Tiles */}
+      <section aria-labelledby="workspaces-heading">
         <div className="mb-4 flex items-baseline justify-between gap-4">
-          <h2 id="deliverables-heading" className="text-lg font-semibold text-ink">
-            Architecture Blueprint Sections
+          <h2 id="workspaces-heading" className="text-base font-semibold text-ink">
+            Quick Access Workspaces
           </h2>
-          <span className="text-xs text-ink-muted">4 interactive views</span>
+          <span className="text-xs text-ink-muted">Tap any tile to launch</span>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          {BLUEPRINT_CARDS.map((card) => (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {quickActions.map((tile) => {
+            const Icon = tile.icon;
+            return (
+              <Link
+                key={tile.to}
+                to={tile.to}
+                className="group flex min-h-[140px] flex-col justify-between rounded-lg border border-line bg-surface p-5 transition-colors duration-150 hover:border-navy/50 hover:bg-surface"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-navy-soft text-navy">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </div>
+                  <ArrowRight
+                    className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-navy"
+                    aria-hidden="true"
+                  />
+                </div>
+                <div className="mt-4">
+                  <h3 className="text-[15px] font-semibold text-ink group-hover:text-navy">
+                    {tile.title}
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                    {tile.description}
+                  </p>
+                  <p className="mt-2.5 font-mono text-[11px] text-ink-muted tabular-nums">
+                    {tile.status}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Lower HUD Split: Recent Snapshots + Recommended Next Action */}
+      <div className="grid gap-6 lg:grid-cols-[1.45fr_0.55fr]">
+        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+          <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <h2 className="text-sm font-semibold text-ink">Recent Gradebook Snapshots</h2>
             <Link
-              key={card.to}
-              to={card.to}
-              className="group flex flex-col justify-between rounded-lg border border-line bg-surface p-6 transition-colors duration-150 hover:border-line-strong"
+              to="/records"
+              className="text-xs font-medium text-navy hover:text-navy-hover"
             >
-              <div>
-                <p className="text-xs text-ink-muted">
-                  <span className="font-mono tabular-nums">{card.index}</span>
-                  <span className="mx-1.5" aria-hidden="true">·</span>
-                  <span>{card.meta}</span>
-                </p>
-                <h3 className="mt-2 text-lg font-semibold text-ink group-hover:text-navy">
-                  {card.title}
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-                  {card.description}
-                </p>
-              </div>
-              <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-navy">
-                {card.cta}
-                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
-              </span>
+              View all
             </Link>
-          ))}
-        </div>
-      </section>
+          </div>
 
-      {/* Core Engineering Philosophy */}
-      <section aria-labelledby="principles-heading">
-        <div className="mb-4">
-          <h2 id="principles-heading" className="text-lg font-semibold text-ink">
-            Core Design Philosophy
-          </h2>
-          <p className="mt-1 text-sm text-ink-secondary">
-            Six non-negotiable standards carried through every upcoming phase of EduCore.
-          </p>
-        </div>
-
-        <div className="divide-y divide-line rounded-lg border border-line bg-surface">
-          {DESIGN_PRINCIPLES.map((item) => (
-            <div
-              key={item.index}
-              className="grid gap-2 p-5 sm:grid-cols-[260px_1fr] sm:items-baseline sm:gap-6"
-            >
-              <div className="flex items-baseline gap-3">
-                <span className="font-mono text-xs text-ink-muted tabular-nums">
-                  {item.index}.
-                </span>
-                <h3 className="text-sm font-semibold text-ink">{item.title}</h3>
-              </div>
-              <p className="text-sm leading-relaxed text-ink-secondary">{item.detail}</p>
+          {metrics.recentSnapshots.length === 0 ? (
+            <div className="px-5 py-8 text-sm text-ink-secondary">
+              <p className="font-medium text-ink">No snapshots saved yet</p>
+              <p className="mt-1">
+                Records appear here as soon as you save a draft or finalize grades in the{' '}
+                <Link to="/gradebook" className="font-medium text-navy hover:underline">
+                  Dynamic Gradebook
+                </Link>
+                .
+              </p>
             </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Planned Modules Preview Index */}
-      <section aria-labelledby="modules-heading">
-        <div className="mb-4 flex items-baseline justify-between gap-4">
-          <h2 id="modules-heading" className="text-lg font-semibold text-ink">
-            Planned System Modules
-          </h2>
-          <span className="text-xs text-ink-muted">Foundation specs only</span>
-        </div>
-
-        <div className="overflow-x-auto rounded-lg border border-line bg-surface">
-          <table className="w-full min-w-[540px] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
-                <th className="px-5 py-3">Module</th>
-                <th className="px-5 py-3">Target Phase</th>
-                <th className="px-5 py-3">Current State</th>
-                <th className="px-5 py-3 text-right">Details</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {plannedModules.map((mod) => (
-                <tr key={mod.to} className="transition-colors hover:bg-canvas">
-                  <td className="px-5 py-3.5 font-medium text-ink">{mod.label}</td>
-                  <td className="px-5 py-3.5 font-mono text-xs text-ink-secondary tabular-nums">
-                    {mod.phaseTag}
-                  </td>
-                  <td className="px-5 py-3.5 text-ink-secondary">
-                    Specification ready · Not yet implemented
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <Link
-                      to={mod.to}
-                      className="inline-flex min-h-[36px] items-center gap-1 whitespace-nowrap text-xs font-medium text-navy hover:text-navy-hover"
+          ) : (
+            <ul className="divide-y divide-line">
+              {metrics.recentSnapshots.map((snap) => (
+                <li
+                  key={snap.id}
+                  className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-sm"
+                >
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-ink">
+                      {snap.student_label}{' '}
+                      <span className="font-mono text-xs font-normal text-ink-muted">
+                        ({snap.student_number})
+                      </span>
+                    </p>
+                    <p className="truncate text-xs text-ink-secondary">
+                      {snap.offering_label} · v{snap.config_version}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 text-right">
+                    <span
+                      className={`text-xs font-medium capitalize ${
+                        snap.result_status === 'draft' ? 'text-review' : 'text-verified'
+                      }`}
                     >
-                      View spec
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </td>
-                </tr>
+                      {snap.result_status}
+                    </span>
+                    <span className="w-10 font-display text-base font-semibold text-ink tabular-nums">
+                      {snap.result.final_numeric_grade ?? '—'}
+                    </span>
+                  </div>
+                </li>
               ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
+            </ul>
+          )}
+        </section>
+
+        <section className="flex flex-col justify-between gap-6 rounded-lg border border-line bg-surface p-5">
+          <div>
+            <p className="text-xs font-medium text-ink-muted">Recommended Next Action</p>
+            <h2 className="mt-2 text-base font-semibold text-ink">
+              {primaryNextStep.title}
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-ink-secondary">
+              {primaryNextStep.detail}
+            </p>
+            <Link
+              to={primaryNextStep.to}
+              className="mt-4 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-md bg-navy px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-navy-hover"
+            >
+              <span>{primaryNextStep.cta}</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <div className="border-t border-line pt-4 text-xs leading-relaxed text-ink-secondary">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-muted">Data Connection</span>
+              <span className="font-medium text-ink">
+                {isLive ? 'Live Supabase' : isConfigured ? 'Sign-in Required' : 'Local Sandbox'}
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center justify-between gap-2">
+              <span className="text-ink-muted">Calculation Engine</span>
+              <span className="font-mono text-[11px] text-ink">{ENGINE_VERSION}</span>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   );
 }

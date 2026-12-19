@@ -123,7 +123,7 @@ function SidebarNavContent({
 }) {
   const showLabels = !collapsed || isMobile;
 
-  const { user, profile } = useAuth();
+  const { user, profile, isConfigured } = useAuth();
   const accountTo = user ? '/account' : '/login';
   const accountLabel = user ? (profile?.display_name ?? 'Account') : 'Staff Sign In';
 
@@ -147,7 +147,7 @@ function SidebarNavContent({
                     title={!showLabels ? item.label : undefined}
                     className={({ isActive }) =>
                       `group flex min-h-[44px] items-center rounded-md transition-colors duration-150 ${
-                        showLabels ? 'justify-between gap-3 px-3' : 'justify-center px-2'
+                        showLabels ? 'gap-3 px-3' : 'justify-center px-2'
                       } ${
                         isActive
                           ? 'bg-navy text-white'
@@ -155,27 +155,14 @@ function SidebarNavContent({
                       }`
                     }
                   >
-                    {({ isActive }) => (
-                      <>
-                        <span className="flex min-w-0 items-center gap-3">
-                          {renderNavIcon(item.iconKey)}
-                          {showLabels && (
-                            <span className="truncate whitespace-nowrap text-sm font-medium">
-                              {item.label}
-                            </span>
-                          )}
+                    <span className="flex min-w-0 items-center gap-3">
+                      {renderNavIcon(item.iconKey)}
+                      {showLabels && (
+                        <span className="truncate whitespace-nowrap text-sm font-medium">
+                          {item.label}
                         </span>
-                        {showLabels && group.id === 'modules' && (
-                          <span
-                            className={`shrink-0 whitespace-nowrap font-mono text-[11px] tabular-nums ${
-                              isActive ? 'text-white/80' : 'text-ink-muted'
-                            }`}
-                          >
-                            {item.phaseTag.replace('Phase ', 'P').replace('Phases ', 'P')}
-                          </span>
-                        )}
-                      </>
-                    )}
+                      )}
+                    </span>
                   </NavLink>
                 </li>
               ))}
@@ -221,9 +208,11 @@ function SidebarNavContent({
 
         {showLabels && (
           <div className="border-t border-line px-3 pt-3 text-xs leading-relaxed text-ink-muted">
-            <p className="font-medium text-ink-secondary">Phase 1D Auth Ready</p>
+            <p className="font-medium text-ink-secondary">
+              {isConfigured ? 'Supabase Connected' : 'Local Sandbox Mode'}
+            </p>
             <p className="mt-1">
-              Philippine K–12 · Synthetic data only during development
+              Philippine K–12 · School Management Platform
             </p>
           </div>
         )}
@@ -242,7 +231,7 @@ export function Sidebar({
     <>
       {/* Desktop & Landscape Tablet Fixed Rail */}
       <aside
-        className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-150 lg:flex ${
+        className={`hidden shrink-0 flex-col border-r border-line bg-surface transition-[width] duration-150 lg:flex print:hidden ${
           collapsed ? 'w-[72px]' : 'w-[260px]'
         }`}
       >

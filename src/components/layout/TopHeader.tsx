@@ -10,13 +10,13 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
   const { pathname } = useLocation();
   const crumb = ROUTE_BREADCRUMBS[pathname] ?? {
     section: 'EduCore',
-    page: 'Not Found',
+    page: 'Dashboard',
   };
 
-  const isOnRoadmap = pathname === '/roadmap';
+  const isOnGradebook = pathname === '/gradebook';
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between gap-4 border-b border-line bg-surface/95 px-4 backdrop-blur-sm sm:px-6 lg:px-8 print:hidden">
       <div className="flex min-w-0 items-center gap-3">
         <button
           type="button"
@@ -42,10 +42,10 @@ export function TopHeader({ onOpenMobileMenu }: TopHeaderProps) {
 
       <div className="flex shrink-0 items-center gap-3">
         <Link
-          to={isOnRoadmap ? '/architecture' : '/roadmap'}
+          to={isOnGradebook ? '/records' : '/gradebook'}
           className="inline-flex min-h-[40px] items-center justify-center whitespace-nowrap rounded-md bg-navy px-4 py-2 text-xs font-medium text-white transition-colors duration-150 hover:bg-navy-hover"
         >
-          {isOnRoadmap ? 'View Architecture' : 'Review Checklist'}
+          {isOnGradebook ? 'Records & Reports' : 'Open Gradebook'}
         </Link>
       </div>
     </header>

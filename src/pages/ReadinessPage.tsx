@@ -158,7 +158,8 @@ export function ReadinessPage() {
           <p>npx vitest run</p>
           <p>npm run lint</p>
           <p>npm run build</p>
-          <p>NODE_ENV=production npx tsx server.ts</p>
+          <p>npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js</p>
+          <p>NODE_ENV=production node server.js</p>
         </div>
       </section>
     </div>

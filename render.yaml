@@ -1,0 +1,28 @@
+# Render Blueprint for EduCore
+# Docs: https://render.com/docs/blueprint-spec
+#
+# Notes:
+# - Supabase env vars use sync: false so you enter them securely in the Render
+#   Dashboard without ever committing secrets to GitHub.
+# - EduCore can still boot in read-only inspection & local sandbox mode before
+#   Supabase variables are added.
+
+services:
+  - type: web
+    name: educore
+    runtime: node
+    plan: free
+    branch: main
+    autoDeploy: true
+    buildCommand: npm install --include=dev && npm run build && npx esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=server.js
+    startCommand: node server.js
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
