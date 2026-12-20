@@ -245,6 +245,11 @@ interface SchoolContextValue {
   chatMessages: SchoolChatMessage[];
   /** Strictly filtered to active school AND conversations involving currentUser. */
   privateMessages: PrivateMessage[];
+  /** Cross-school Master Admin collections (strictly empty unless isAdmin is true). */
+  masterUsers: SchoolUserAccount[];
+  masterAnnouncements: SchoolAnnouncement[];
+  masterChatMessages: SchoolChatMessage[];
+  masterPrivateMessages: PrivateMessage[];
   lastSeenAnnouncementsAt: string | null;
   unreadAnnouncementsCount: number;
   getSchoolBySlug: (slug: string) => RegisteredSchool | null;
@@ -304,6 +309,20 @@ interface SchoolContextValue {
   sendPrivateMessage: (recipientId: string, body: string) => ActionResult;
   editPrivateMessage: (id: string, body: string) => ActionResult;
   deletePrivateMessage: (id: string) => void;
+  masterUpdateUser: (
+    userId: string,
+    patch: {
+      displayName: string;
+      username: string;
+      role: SchoolRole;
+      studentNumber?: string;
+      newPassword?: string;
+    },
+  ) => Promise<ActionResult>;
+  masterDeleteUser: (userId: string) => ActionResult;
+  masterDeleteSchool: (schoolSlug: string) => ActionResult;
+  masterDeletePrivateMessage: (id: string) => void;
+  masterReloadFromStorage: () => void;
 }
 
 const SchoolContext = createContext<SchoolContextValue | null>(null);
@@ -1163,6 +1182,165 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     [isAdmin, activeSchool, allUsers, persistUsers],
   );
 
+  const masterUpdateUser = useCallback(
+    async (
+      userId: string,
+      patch: {
+        displayName: string;
+        username: string;
+        role: SchoolRole;
+        studentNumber?: string;
+        newPassword?: string;
+      },
+    ): Promise<ActionResult> => {
+      if (!isAdmin) return { ok: false, error: 'Master Admin permission required.' };
+      const target = allUsers.find((u) => u.id === userId);
+      if (!target) return { ok: false, error: 'Account not found.' };
+
+      const cleanUser = normalizeUsername(patch.username);
+      if (cleanUser.length < 3) {
+        return { ok: false, error: 'Username must be at least 3 characters.' };
+      }
+      if (patch.displayName.trim().length < 2) {
+        return { ok: false, error: 'Display name is required.' };
+      }
+      if (
+        allUsers.some(
+          (u) =>
+            u.schoolSlug === target.schoolSlug &&
+            u.id !== target.id &&
+            u.username.toLowerCase() === cleanUser,
+        )
+      ) {
+        return { ok: false, error: 'That username is already taken in that school.' };
+      }
+
+      let nextSalt = target.passwordSalt;
+      let nextHash = target.passwordHash;
+      if (patch.newPassword && patch.newPassword.length > 0) {
+        if (patch.newPassword.length < 6) {
+          return { ok: false, error: 'New password must be at least 6 characters.' };
+        }
+        nextSalt = generateSaltHex();
+        nextHash = await hashPassword(patch.newPassword, nextSalt);
+      }
+
+      persistUsers(
+        allUsers.map((u) =>
+          u.id === target.id
+            ? {
+                ...u,
+                displayName: patch.displayName.trim(),
+                username: cleanUser,
+                role: target.id === currentUser?.id ? u.role : patch.role,
+                studentNumber:
+                  patch.role === 'student' && patch.studentNumber !== undefined
+                    ? patch.studentNumber.trim() || undefined
+                    : u.studentNumber,
+                passwordSalt: nextSalt,
+                passwordHash: nextHash,
+              }
+            : u,
+        ),
+      );
+      return { ok: true };
+    },
+    [isAdmin, allUsers, currentUser?.id, persistUsers],
+  );
+
+  const masterDeleteUser = useCallback(
+    (userId: string): ActionResult => {
+      if (!isAdmin) return { ok: false, error: 'Master Admin permission required.' };
+      if (userId === currentUser?.id) {
+        return { ok: false, error: 'You cannot delete the account you are signed into.' };
+      }
+      persistUsers(allUsers.filter((u) => u.id !== userId));
+      return { ok: true };
+    },
+    [isAdmin, currentUser?.id, allUsers, persistUsers],
+  );
+
+  const masterDeleteSchool = useCallback(
+    (schoolSlug: string): ActionResult => {
+      if (!isAdmin) return { ok: false, error: 'Master Admin permission required.' };
+      const targetSlug = sanitizeSchoolSlug(schoolSlug);
+      const remainingSchools = schools.filter((s) => s.schoolSlug !== targetSlug);
+      persistSchools(remainingSchools);
+      persistUsers(allUsers.filter((u) => u.schoolSlug !== targetSlug));
+      persistAnnouncements(allAnnouncements.filter((a) => a.schoolSlug !== targetSlug));
+      persistChat(allChatMessages.filter((m) => m.schoolSlug !== targetSlug));
+      persistPrivateChat(allPrivateMessages.filter((m) => m.schoolSlug !== targetSlug));
+
+      if (currentUser?.schoolSlug === targetSlug) {
+        setSessionUserId(null);
+        try {
+          window.localStorage.removeItem(SESSION_KEY);
+        } catch {
+          // Ignore
+        }
+      }
+      if (activeSlug === targetSlug) {
+        const nextSlug = remainingSchools[0]?.schoolSlug ?? null;
+        setActiveSlug(nextSlug);
+        try {
+          if (nextSlug) window.localStorage.setItem(ACTIVE_SLUG_KEY, nextSlug);
+          else window.localStorage.removeItem(ACTIVE_SLUG_KEY);
+        } catch {
+          // Ignore
+        }
+      }
+      return { ok: true };
+    },
+    [
+      isAdmin,
+      schools,
+      allUsers,
+      allAnnouncements,
+      allChatMessages,
+      allPrivateMessages,
+      currentUser?.schoolSlug,
+      activeSlug,
+      persistSchools,
+      persistUsers,
+      persistAnnouncements,
+      persistChat,
+      persistPrivateChat,
+    ],
+  );
+
+  const masterDeletePrivateMessage = useCallback(
+    (id: string) => {
+      if (!isAdmin) return;
+      persistPrivateChat(allPrivateMessages.filter((m) => m.id !== id));
+    },
+    [isAdmin, allPrivateMessages, persistPrivateChat],
+  );
+
+  const masterReloadFromStorage = useCallback(() => {
+    if (!isAdmin) return;
+    const reloaded = loadInitialPortalState();
+    setSchools(reloaded.schools);
+    setAllUsers(reloaded.users);
+    setAllAnnouncements(reloaded.announcements);
+    setAllChatMessages(reloaded.chatMessages);
+    setAllPrivateMessages(reloaded.privateMessages);
+    setActiveSlug(reloaded.activeSlug);
+  }, [isAdmin]);
+
+  const masterUsers = useMemo(() => (isAdmin ? allUsers : []), [isAdmin, allUsers]);
+  const masterAnnouncements = useMemo(
+    () => (isAdmin ? allAnnouncements : []),
+    [isAdmin, allAnnouncements],
+  );
+  const masterChatMessages = useMemo(
+    () => (isAdmin ? allChatMessages : []),
+    [isAdmin, allChatMessages],
+  );
+  const masterPrivateMessages = useMemo(
+    () => (isAdmin ? allPrivateMessages : []),
+    [isAdmin, allPrivateMessages],
+  );
+
   const value: SchoolContextValue = useMemo(
     () => ({
       schools,
@@ -1179,6 +1357,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       announcements,
       chatMessages,
       privateMessages,
+      masterUsers,
+      masterAnnouncements,
+      masterChatMessages,
+      masterPrivateMessages,
       lastSeenAnnouncementsAt,
       unreadAnnouncementsCount,
       getSchoolBySlug,
@@ -1206,6 +1388,11 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       sendPrivateMessage,
       editPrivateMessage,
       deletePrivateMessage,
+      masterUpdateUser,
+      masterDeleteUser,
+      masterDeleteSchool,
+      masterDeletePrivateMessage,
+      masterReloadFromStorage,
     }),
     [
       schools,
@@ -1220,6 +1407,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       announcements,
       chatMessages,
       privateMessages,
+      masterUsers,
+      masterAnnouncements,
+      masterChatMessages,
+      masterPrivateMessages,
       lastSeenAnnouncementsAt,
       unreadAnnouncementsCount,
       getSchoolBySlug,
@@ -1247,6 +1438,11 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       sendPrivateMessage,
       editPrivateMessage,
       deletePrivateMessage,
+      masterUpdateUser,
+      masterDeleteUser,
+      masterDeleteSchool,
+      masterDeletePrivateMessage,
+      masterReloadFromStorage,
     ],
   );
 

@@ -7,6 +7,7 @@ import {
   Moon,
   Plus,
   Settings2,
+  ShieldCheck,
   Sun,
   Trash2,
   Upload,
@@ -14,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { MasterControlTab } from './MasterControlTab';
 import { PasswordInput } from '../ui/PasswordInput';
 import { useSchool } from '../../features/school/SchoolContext';
 import type {
@@ -53,7 +55,7 @@ export function AdminStudioDrawer() {
   const { theme, setTheme } = useTheme();
 
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'school' | 'users' | 'report'>('school');
+  const [tab, setTab] = useState<'master' | 'school' | 'users' | 'report'>('master');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedPortal, setCopiedPortal] = useState(false);
@@ -172,7 +174,7 @@ export function AdminStudioDrawer() {
 
   return (
     <>
-      {/* Discreet lower-right Admin Studio trigger (strictly visible to signed-in admins) */}
+      {/* Lower-right Master Admin Studio trigger (strictly visible to signed-in admins) */}
       <button
         type="button"
         onClick={() => {
@@ -180,11 +182,12 @@ export function AdminStudioDrawer() {
           setErrorMsg(null);
           setOpen(true);
         }}
-        aria-label="Open Admin Studio"
-        title="Admin Studio"
-        className="fixed bottom-4 right-4 z-40 inline-flex h-11 w-11 items-center justify-center rounded-full border border-line bg-surface/85 text-ink-muted opacity-65 shadow-sm backdrop-blur-sm transition-all duration-150 hover:border-navy hover:text-navy hover:opacity-100 focus-visible:opacity-100 print:hidden"
+        aria-label="Open Master Admin Studio"
+        title="Master Admin Studio"
+        className="fixed bottom-5 right-5 z-40 inline-flex h-12 items-center gap-2 rounded-full border border-navy/40 bg-surface px-4 text-xs font-semibold text-navy shadow-md backdrop-blur-sm transition-all duration-150 hover:border-navy hover:bg-navy hover:text-white focus-visible:opacity-100 print:hidden"
       >
-        <Settings2 className="h-[18px] w-[18px]" aria-hidden="true" />
+        <ShieldCheck className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+        <span className="hidden sm:inline">Master Admin</span>
       </button>
 
       {open && (
@@ -192,7 +195,7 @@ export function AdminStudioDrawer() {
           className="fixed inset-0 z-50 flex justify-end print:hidden"
           role="dialog"
           aria-modal="true"
-          aria-label="Admin Studio"
+          aria-label="Master Admin Studio"
         >
           <div
             className="fixed inset-0 bg-ink/35 backdrop-blur-[1px]"
@@ -200,17 +203,19 @@ export function AdminStudioDrawer() {
             aria-hidden="true"
           />
 
-          <div className="relative z-10 flex h-full w-full max-w-[540px] flex-col border-l border-line bg-surface shadow-xl">
+          <div className="relative z-10 flex h-full w-full max-w-[580px] flex-col border-l border-line bg-surface shadow-xl">
             {/* Header */}
             <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-5">
               <div>
                 <p className="font-mono text-[11px] font-medium text-navy">{brandDomain}</p>
-                <h2 className="text-base font-semibold text-ink">Admin Studio</h2>
+                <h2 className="font-display text-base font-semibold text-ink">
+                  Master Admin Studio
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                aria-label="Close Admin Studio"
+                aria-label="Close Master Admin Studio"
                 className="inline-flex h-10 w-10 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted hover:text-ink"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -218,8 +223,9 @@ export function AdminStudioDrawer() {
             </div>
 
             {/* Tabs */}
-            <div className="flex shrink-0 border-b border-line px-5">
+            <div className="flex shrink-0 overflow-x-auto border-b border-line px-5">
               {[
+                { id: 'master', label: 'Master Control', icon: ShieldCheck },
                 { id: 'school', label: 'School & Theme', icon: Settings2 },
                 { id: 'users', label: 'Users & Subjects', icon: Users },
                 { id: 'report', label: 'Report Format', icon: FileText },
@@ -231,11 +237,11 @@ export function AdminStudioDrawer() {
                     key={t.id}
                     type="button"
                     onClick={() => {
-                      setTab(t.id as 'school' | 'users' | 'report');
+                      setTab(t.id as 'master' | 'school' | 'users' | 'report');
                       setFeedback(null);
                       setErrorMsg(null);
                     }}
-                    className={`inline-flex min-h-[44px] items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors sm:text-sm ${
+                    className={`inline-flex min-h-[44px] shrink-0 items-center gap-1.5 border-b-2 px-3 text-xs font-medium transition-colors sm:text-sm ${
                       active
                         ? 'border-navy text-ink'
                         : 'border-transparent text-ink-muted hover:text-ink'
@@ -265,6 +271,19 @@ export function AdminStudioDrawer() {
                 >
                   {feedback}
                 </p>
+              )}
+
+              {tab === 'master' && (
+                <MasterControlTab
+                  onFeedback={(msg) => {
+                    setErrorMsg(null);
+                    setFeedback(msg);
+                  }}
+                  onError={(msg) => {
+                    setFeedback(null);
+                    setErrorMsg(msg || null);
+                  }}
+                />
               )}
 
               {tab === 'school' && (

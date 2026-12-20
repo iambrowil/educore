@@ -20,6 +20,7 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
+import { AdminStudioDrawer } from '../components/admin/AdminStudioDrawer';
 import { EcrTemplatesPanel } from '../components/admin/EcrTemplatesPanel';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import {
@@ -1136,6 +1137,7 @@ export function AdminPortalPage() {
           </div>
         )}
       </main>
+      <AdminStudioDrawer />
     </div>
   );
 }
