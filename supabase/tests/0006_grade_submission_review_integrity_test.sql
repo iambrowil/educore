@@ -26,6 +26,10 @@ begin
     raise exception 'FAIL: clients can directly mutate the grade submission event history.';
   end if;
 
+  if not has_function_privilege('authenticated', 'public.assert_teacher_offering_submission(uuid, uuid)', 'EXECUTE') then
+    raise exception 'FAIL: assigned-teacher preflight authorization is not executable by authenticated callers.';
+  end if;
+
   if not has_function_privilege('authenticated', 'public.submit_grade_batch(uuid, uuid, jsonb)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.review_grade_submission(uuid, text, text)', 'EXECUTE') then
     raise exception 'FAIL: authenticated users cannot execute the controlled submission/review RPCs.';
