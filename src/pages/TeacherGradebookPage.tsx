@@ -340,6 +340,12 @@ export function TeacherGradebookPage() {
       setError('Could not load the complete saved assessment evidence for calculation.');
       return;
     }
+    const expectedEvidenceRows = students.length * items.length;
+    if ((scoreRows ?? []).length !== expectedEvidenceRows) {
+      setSubmitting(false);
+      setError('Submission blocked. Record a score or explicitly mark each learner as missing, excused, or exempt for every assessment before calculating the class record.');
+      return;
+    }
     const itemInputs: AssessmentItemInput[] = items.map((item) => ({
       item_id: item.id,
       component_key: item.component_key,
