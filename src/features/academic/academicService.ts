@@ -275,12 +275,16 @@ export async function updateLearningArea(
   const client = getClient();
   if (!client) return { ok: false, error: 'Supabase is not configured.' };
 
-  const { error } = await client
+  const { data, error } = await client
     .from('learning_areas')
     .update(payload)
     .eq('school_id', schoolId)
-    .eq('id', learningAreaId);
-  return error ? { ok: false, error: error.message } : { ok: true };
+    .eq('id', learningAreaId)
+    .select('id')
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: 'Subject was not found or you do not have permission to update it.' };
+  return { ok: true };
 }
 
 export async function createSection(
