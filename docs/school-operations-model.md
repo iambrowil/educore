@@ -112,8 +112,8 @@ These are workflow references, not implementation dependencies:
 
 ## 9. Delivery order
 
-1. Database-backed masterlist, grade/subject/section setup, and teacher assignment overview.
-2. Secure staff invitation and student-account linking endpoints.
+1. Database-backed masterlist, grade/subject/section setup, teacher assignment overview, and read-only grading review (implemented in the current feature branch).
+2. Secure teacher invitation endpoint (implemented); student-account invitation/linking remains gated until the student-facing portal and its own-record RLS flows are ready.
 3. Teacher class workspace with section/subject tabs and assigned-only rosters.
 4. Live gradebook persistence and teacher submission workflow.
 5. Admin gradebook review, approvals, publishing, and audit trail.
