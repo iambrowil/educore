@@ -318,6 +318,7 @@ export function AcademicStructurePage() {
         {activeTab === 'students' && (
           <StudentsTab
             schoolId={schoolId}
+            accessToken={session?.access_token ?? null}
             canManage={canManage}
             canReadLrn={canReadLrn}
             canManageLrn={canManageLrn}
