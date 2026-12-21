@@ -64,16 +64,15 @@ export async function provisionStudentAccount(
 
   const userId = invitation.user.id;
   let profileCreated = false;
-  let studentLinked = false;
 
   const rollback = async () => {
-    if (studentLinked) {
-      await admin.from('student_profiles')
-        .update({ auth_user_id: null })
-        .eq('school_id', schoolId)
-        .eq('id', student.id)
-        .eq('auth_user_id', userId);
-    }
+    // Clear by the newly-created user ID even if the request lost its response
+    // after the database committed the conditional link update.
+    await admin.from('student_profiles')
+      .update({ auth_user_id: null })
+      .eq('school_id', schoolId)
+      .eq('id', student.id)
+      .eq('auth_user_id', userId);
     if (profileCreated) {
       await admin.from('profiles').delete().eq('id', userId);
     }
@@ -104,8 +103,6 @@ export async function provisionStudentAccount(
     if (linkError || !linked) {
       throw linkError ?? new Error('Learner account was linked by another request.');
     }
-    studentLinked = true;
-
     return { ok: true, studentId: student.id };
   } catch {
     await rollback();
