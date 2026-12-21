@@ -21,6 +21,7 @@ import {
   Users,
 } from 'lucide-react';
 import { EcrTemplatesPanel } from '../components/admin/EcrTemplatesPanel';
+import { SchoolPageDesignCard } from '../components/admin/SchoolPageDesignCard';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { useDeveloper } from '../features/school/DeveloperContext';
 import {
@@ -1000,9 +1001,19 @@ export function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 5: School Domain & PDF/Excel Format */}
+        {/* TAB 5: School Page, Domain & PDF/Excel Format */}
         {tab === 'format' && (
           <div className="grid gap-6 lg:grid-cols-2">
+            <SchoolPageDesignCard
+              onFeedback={(msg) => {
+                setErrorMsg(null);
+                setFeedback(msg);
+              }}
+              onError={(msg) => {
+                setFeedback(null);
+                setErrorMsg(msg);
+              }}
+            />
             <section className="space-y-4 rounded-lg border border-line bg-surface p-5">
               <h2 className="text-sm font-semibold text-ink">School Domain &amp; Calendar</h2>
               <div>

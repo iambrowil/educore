@@ -81,6 +81,62 @@
   color-scheme: dark;
 }
 
+/* Tenant / site brand accent presets (light & dark) */
+[data-accent="crimson"] {
+  --accent-primary: #880a27;
+  --accent-primary-hover: #6d071f;
+  --accent-primary-soft: #f9eef1;
+}
+.dark [data-accent="crimson"] {
+  --accent-primary: #b83252;
+  --accent-primary-hover: #9f2945;
+  --accent-primary-soft: #31171f;
+}
+
+[data-accent="navy"] {
+  --accent-primary: #14365d;
+  --accent-primary-hover: #0d2542;
+  --accent-primary-soft: #eef3f9;
+}
+.dark [data-accent="navy"] {
+  --accent-primary: #4b82be;
+  --accent-primary-hover: #3d6fa6;
+  --accent-primary-soft: #162436;
+}
+
+[data-accent="forest"] {
+  --accent-primary: #1b4d3e;
+  --accent-primary-hover: #13382d;
+  --accent-primary-soft: #edf5f2;
+}
+.dark [data-accent="forest"] {
+  --accent-primary: #4ca386;
+  --accent-primary-hover: #3f8a71;
+  --accent-primary-soft: #142a22;
+}
+
+[data-accent="plum"] {
+  --accent-primary: #522059;
+  --accent-primary-hover: #3c1641;
+  --accent-primary-soft: #f6eef7;
+}
+.dark [data-accent="plum"] {
+  --accent-primary: #a969b2;
+  --accent-primary-hover: #92559a;
+  --accent-primary-soft: #2a182d;
+}
+
+[data-accent="slate"] {
+  --accent-primary: #2d3748;
+  --accent-primary-hover: #1f2733;
+  --accent-primary-soft: #f0f2f5;
+}
+.dark [data-accent="slate"] {
+  --accent-primary: #8c9db5;
+  --accent-primary-hover: #7587a1;
+  --accent-primary-soft: #1f242c;
+}
+
 @layer base {
   html {
     background-color: var(--color-canvas);

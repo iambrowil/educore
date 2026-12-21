@@ -1,11 +1,13 @@
-import { useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
   Building2,
   Database,
   Download,
   Pencil,
+  Plus,
   Trash2,
   Upload,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
@@ -14,8 +16,14 @@ import {
   ECR_TEMPLATES_STORAGE_KEY,
   loadAllEcrTemplates,
 } from '../../features/school/ecrTemplateStorage';
-import { useSchool } from '../../features/school/SchoolContext';
-import { formatRoleLabel, type SchoolRole, type SchoolUserAccount } from '../../features/school/schoolTypes';
+import { SITE_DESIGN_STORAGE_KEY, useSchool } from '../../features/school/SchoolContext';
+import {
+  SITE_ACCENT_OPTIONS,
+  formatRoleLabel,
+  type SchoolRole,
+  type SchoolUserAccount,
+  type SiteAccentKey,
+} from '../../features/school/schoolTypes';
 import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from '../../pages/GradebookPage';
 
 const ROLE_OPTIONS: Array<{ value: SchoolRole; label: string }> = [
@@ -36,6 +44,7 @@ const BACKUP_KEYS = [
   'educore_portal_announcements_v2',
   'educore_portal_chat_v2',
   'educore_portal_private_chat_v2',
+  SITE_DESIGN_STORAGE_KEY,
   ECR_TEMPLATES_STORAGE_KEY,
   SNAPSHOTS_STORAGE_KEY,
 ];
@@ -55,7 +64,10 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
     masterChatMessages,
     masterPrivateMessages,
     selectSchool,
+    masterCreateSchool,
+    masterCreateUser,
     masterUpdateUser,
+    masterToggleUserActive,
     masterDeleteUser,
     masterDeleteSchool,
     masterDeleteAnnouncement,
@@ -76,6 +88,46 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
     newPassword: string;
   }>({ displayName: '', username: '', role: 'teacher', studentNumber: '', newPassword: '' });
   const [snapshotsVersion, setSnapshotsVersion] = useState(0);
+
+  // Manual Add School / Tenant form
+  const [showAddSchool, setShowAddSchool] = useState(false);
+  const [schoolDraft, setSchoolDraft] = useState<{
+    schoolSlug: string;
+    schoolName: string;
+    divisionLine: string;
+    schoolIdCode: string;
+    accent: SiteAccentKey;
+    adminDisplayName: string;
+    adminUsername: string;
+    adminPassword: string;
+  }>({
+    schoolSlug: '',
+    schoolName: '',
+    divisionLine: '',
+    schoolIdCode: '',
+    accent: 'crimson',
+    adminDisplayName: '',
+    adminUsername: '',
+    adminPassword: '',
+  });
+
+  // Manual Add User in ANY School form
+  const [showAddUser, setShowAddUser] = useState(false);
+  const [userDraft, setUserDraft] = useState<{
+    schoolSlug: string;
+    displayName: string;
+    username: string;
+    role: SchoolRole;
+    password: string;
+    studentNumber: string;
+  }>({
+    schoolSlug: activeSchool?.schoolSlug ?? schools[0]?.schoolSlug ?? '',
+    displayName: '',
+    username: '',
+    role: 'teacher',
+    password: '',
+    studentNumber: '',
+  });
 
   const gradeSnapshots = useMemo<StoredGradeSnapshot[]>(() => {
     try {
@@ -99,6 +151,49 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
         u.role.toLowerCase().includes(q),
     );
   }, [masterUsers, searchQuery]);
+
+  const handleCreateSchool = async (event: FormEvent) => {
+    event.preventDefault();
+    onError('');
+    const res = await masterCreateSchool(schoolDraft);
+    if (!res.ok) {
+      onError(res.error ?? 'Could not add school tenant.');
+      return;
+    }
+    setShowAddSchool(false);
+    setSchoolDraft({
+      schoolSlug: '',
+      schoolName: '',
+      divisionLine: '',
+      schoolIdCode: '',
+      accent: 'crimson',
+      adminDisplayName: '',
+      adminUsername: '',
+      adminPassword: '',
+    });
+    onFeedback(`Added tenant educore.${res.schoolSlug}.`);
+  };
+
+  const handleCreateUser = async (event: FormEvent) => {
+    event.preventDefault();
+    onError('');
+    const targetSlug = userDraft.schoolSlug || activeSchool?.schoolSlug || schools[0]?.schoolSlug || '';
+    const res = await masterCreateUser({ ...userDraft, schoolSlug: targetSlug });
+    if (!res.ok) {
+      onError(res.error ?? 'Could not add account.');
+      return;
+    }
+    setShowAddUser(false);
+    setUserDraft({
+      schoolSlug: targetSlug,
+      displayName: '',
+      username: '',
+      role: 'teacher',
+      password: '',
+      studentNumber: '',
+    });
+    onFeedback(`Created account in educore.${targetSlug}.`);
+  };
 
   const startEditUser = (u: SchoolUserAccount) => {
     setEditingUserId(u.id);
@@ -203,7 +298,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
 
   return (
     <div className="space-y-6">
-      {/* Omniscient Counters */}
+      {/* Cross-school counters */}
       <div className="grid grid-cols-3 gap-2">
         {[
           { label: 'Schools', value: schools.length },
@@ -230,12 +325,124 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
         ))}
       </div>
 
-      {/* Registered Schools */}
+      {/* Registered Schools + Manual Tenant Add */}
       <section className="space-y-2.5">
-        <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-          <Building2 className="h-3.5 w-3.5 text-navy" aria-hidden="true" />
-          All Registered Schools ({schools.length})
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <Building2 className="h-3.5 w-3.5 text-navy" aria-hidden="true" />
+            All Schools / Tenants ({schools.length})
+          </h3>
+          <button
+            type="button"
+            onClick={() => setShowAddSchool((prev) => !prev)}
+            className="inline-flex min-h-[32px] items-center gap-1 rounded-md bg-navy px-2.5 text-xs font-medium text-white hover:bg-navy-hover"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            {showAddSchool ? 'Close' : 'Add tenant'}
+          </button>
+        </div>
+
+        {showAddSchool && (
+          <form
+            onSubmit={handleCreateSchool}
+            className="space-y-3 rounded-lg border border-navy/25 bg-surface-muted/35 p-3.5 text-xs"
+          >
+            <p className="font-semibold text-ink">Manually provision school tenant</p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="flex min-h-[38px] items-center rounded-md border border-line-strong bg-surface px-2.5">
+                <span className="font-mono text-[11px] text-ink-muted">educore.</span>
+                <input
+                  type="text"
+                  required
+                  placeholder="slug"
+                  value={schoolDraft.schoolSlug}
+                  onChange={(e) =>
+                    setSchoolDraft((prev) => ({ ...prev, schoolSlug: e.target.value }))
+                  }
+                  className="w-full bg-transparent font-mono text-xs text-ink focus:outline-none"
+                />
+              </div>
+              <input
+                type="text"
+                required
+                placeholder="Official school name"
+                value={schoolDraft.schoolName}
+                onChange={(e) =>
+                  setSchoolDraft((prev) => ({ ...prev, schoolName: e.target.value }))
+                }
+                className="min-h-[38px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+              />
+              <input
+                type="text"
+                placeholder="Division / district (opt.)"
+                value={schoolDraft.divisionLine}
+                onChange={(e) =>
+                  setSchoolDraft((prev) => ({ ...prev, divisionLine: e.target.value }))
+                }
+                className="min-h-[38px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+              />
+              <select
+                value={schoolDraft.accent}
+                onChange={(e) =>
+                  setSchoolDraft((prev) => ({
+                    ...prev,
+                    accent: e.target.value as SiteAccentKey,
+                  }))
+                }
+                aria-label="Initial school accent"
+                className="min-h-[38px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+              >
+                {SITE_ACCENT_OPTIONS.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    Accent: {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-2 border-t border-line pt-2.5">
+              <p className="text-[11px] font-medium text-ink-muted">
+                Optional initial School Admin account
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3">
+                <input
+                  type="text"
+                  placeholder="Admin name"
+                  value={schoolDraft.adminDisplayName}
+                  onChange={(e) =>
+                    setSchoolDraft((prev) => ({ ...prev, adminDisplayName: e.target.value }))
+                  }
+                  className="min-h-[36px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+                />
+                <input
+                  type="text"
+                  placeholder="Username"
+                  value={schoolDraft.adminUsername}
+                  onChange={(e) =>
+                    setSchoolDraft((prev) => ({ ...prev, adminUsername: e.target.value }))
+                  }
+                  className="min-h-[36px] rounded-md border border-line-strong bg-surface px-2.5 font-mono text-xs text-ink"
+                />
+                <PasswordInput
+                  placeholder="Password (6+)"
+                  aria-label="Initial admin password"
+                  value={schoolDraft.adminPassword}
+                  onChange={(e) =>
+                    setSchoolDraft((prev) => ({ ...prev, adminPassword: e.target.value }))
+                  }
+                  className="min-h-[36px] w-full rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+                />
+              </div>
+            </div>
+            <button
+              type="submit"
+              className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md bg-navy px-3.5 text-xs font-medium text-white hover:bg-navy-hover"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              Create Tenant
+            </button>
+          </form>
+        )}
+
         <ul className="space-y-2">
           {schools.map((school) => {
             const isCurrent = activeSchool?.schoolSlug === school.schoolSlug;
@@ -256,6 +463,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
                   </p>
                   <p className="font-mono text-[11px] text-ink-muted">
                     educore.{school.schoolSlug}
+                    {school.pageDesign?.accent ? ` · ${school.pageDesign.accent}` : ''}
                   </p>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -309,21 +517,108 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
         </ul>
       </section>
 
-      {/* All Users Across All Schools */}
+      {/* All Users Across All Schools + Add Account */}
       <section className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
             <Users className="h-3.5 w-3.5 text-navy" aria-hidden="true" />
             All Accounts ({filteredUsers.length})
           </h3>
-          <input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter name, @user, school…"
-            className="min-h-[34px] w-48 rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter name, @user, school…"
+              className="min-h-[32px] w-40 rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+            />
+            {schools.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowAddUser((prev) => !prev)}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 text-xs font-medium text-ink hover:bg-surface-muted"
+              >
+                <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                {showAddUser ? 'Close' : 'Add user'}
+              </button>
+            )}
+          </div>
         </div>
+
+        {showAddUser && schools.length > 0 && (
+          <form
+            onSubmit={handleCreateUser}
+            className="space-y-2.5 rounded-lg border border-line bg-surface-muted/35 p-3.5 text-xs"
+          >
+            <div className="grid gap-2 sm:grid-cols-2">
+              <select
+                value={userDraft.schoolSlug || activeSchool?.schoolSlug || schools[0]?.schoolSlug}
+                onChange={(e) =>
+                  setUserDraft((prev) => ({ ...prev, schoolSlug: e.target.value }))
+                }
+                aria-label="Target school"
+                className="min-h-[36px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+              >
+                {schools.map((s) => (
+                  <option key={s.id} value={s.schoolSlug}>
+                    educore.{s.schoolSlug}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={userDraft.role}
+                onChange={(e) =>
+                  setUserDraft((prev) => ({ ...prev, role: e.target.value as SchoolRole }))
+                }
+                aria-label="Account role"
+                className="min-h-[36px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+              >
+                {ROLE_OPTIONS.map((r) => (
+                  <option key={r.value} value={r.value}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="text"
+                required
+                placeholder="Full name"
+                value={userDraft.displayName}
+                onChange={(e) =>
+                  setUserDraft((prev) => ({ ...prev, displayName: e.target.value }))
+                }
+                className="min-h-[36px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink"
+              />
+              <input
+                type="text"
+                required
+                placeholder="Username"
+                value={userDraft.username}
+                onChange={(e) =>
+                  setUserDraft((prev) => ({ ...prev, username: e.target.value }))
+                }
+                className="min-h-[36px] rounded-md border border-line-strong bg-surface px-2.5 font-mono text-xs text-ink"
+              />
+              <PasswordInput
+                required
+                minLength={6}
+                placeholder="Password (6+ chars)"
+                aria-label="Account password"
+                value={userDraft.password}
+                onChange={(e) =>
+                  setUserDraft((prev) => ({ ...prev, password: e.target.value }))
+                }
+                className="min-h-[36px] w-full rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink sm:col-span-2"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-md bg-navy px-3 text-xs font-medium text-white hover:bg-navy-hover"
+            >
+              Create Account
+            </button>
+          </form>
+        )}
 
         <ul className="space-y-2">
           {filteredUsers.map((u) => {
@@ -338,7 +633,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
                 {isEditing ? (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
-                      <span className="font-semibold text-navy">Edit Account</span>
+                      <span className="font-semibold text-navy">Edit Account / Reset Password</span>
                       <button
                         type="button"
                         onClick={() => setEditingUserId(null)}
@@ -412,12 +707,35 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
                             (you)
                           </span>
                         )}
+                        {!u.isActive && (
+                          <span className="ml-1 font-mono text-[10px] font-normal text-blocked">
+                            (disabled)
+                          </span>
+                        )}
                       </p>
                       <p className="truncate font-mono text-[11px] text-ink-muted">
                         @{u.username} · {formatRoleLabel(u.role)} · {u.schoolSlug}
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5">
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const res = masterToggleUserActive(u.id);
+                            if (res.ok) {
+                              onFeedback(
+                                u.isActive ? `Disabled @${u.username}.` : `Enabled @${u.username}.`,
+                              );
+                            } else {
+                              onError(res.error ?? 'Could not update status.');
+                            }
+                          }}
+                          className="min-h-[30px] rounded border border-line-strong px-2 text-[11px] font-medium text-ink-secondary hover:bg-surface-muted"
+                        >
+                          {u.isActive ? 'Disable' : 'Enable'}
+                        </button>
+                      )}
                       <button
                         type="button"
                         aria-label={`Edit ${u.displayName}`}
@@ -596,7 +914,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
       <section className="space-y-2.5 border-t border-line pt-4">
         <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
           <Database className="h-3.5 w-3.5 text-navy" aria-hidden="true" />
-          Full Data Backup &amp; Restore
+          Full Site Backup &amp; Restore
         </h3>
         <div className="flex flex-wrap gap-2">
           <button

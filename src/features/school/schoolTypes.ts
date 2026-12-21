@@ -67,6 +67,49 @@ export interface SchoolReportFormat {
   attachedTemplateName: string | null;
 }
 
+export type SiteAccentKey = 'crimson' | 'navy' | 'forest' | 'plum' | 'slate';
+
+export const SITE_ACCENT_OPTIONS: Array<{
+  key: SiteAccentKey;
+  label: string;
+  swatchClass: string;
+}> = [
+  { key: 'crimson', label: 'Crimson', swatchClass: 'bg-[#880a27]' },
+  { key: 'navy', label: 'Royal Navy', swatchClass: 'bg-[#14365d]' },
+  { key: 'forest', label: 'Forest Pine', swatchClass: 'bg-[#1b4d3e]' },
+  { key: 'plum', label: 'Deep Plum', swatchClass: 'bg-[#522059]' },
+  { key: 'slate', label: 'Slate', swatchClass: 'bg-[#2d3748]' },
+];
+
+export interface SchoolPageDesign {
+  heroEyebrow?: string;
+  heroHeadline?: string;
+  heroSubtitle?: string;
+  heroImageDataUrl?: string | null;
+  accent?: SiteAccentKey;
+  hideSchoolDirectory?: boolean;
+}
+
+export interface SiteDesignConfig {
+  heroEyebrow: string;
+  heroHeadline: string;
+  heroSubtitle: string;
+  heroImageDataUrl: string | null;
+  footerTagline: string;
+  defaultAccent: SiteAccentKey;
+  showSchoolDirectoryOnLanding: boolean;
+}
+
+export const DEFAULT_SITE_DESIGN: SiteDesignConfig = {
+  heroEyebrow: '',
+  heroHeadline: 'Select your access portal',
+  heroSubtitle: '',
+  heroImageDataUrl: null,
+  footerTagline: '',
+  defaultAccent: 'crimson',
+  showSchoolDirectoryOnLanding: true,
+};
+
 export interface SchoolSettings {
   schoolSlug: string; // renders as educore.<schoolSlug>
   schoolName: string;
@@ -75,6 +118,7 @@ export interface SchoolSettings {
   enableChat: boolean;
   enableTemplates: boolean;
   reportFormat: SchoolReportFormat;
+  pageDesign?: SchoolPageDesign;
 }
 
 export interface RegisteredSchool extends SchoolSettings {

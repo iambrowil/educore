@@ -13,7 +13,7 @@ import { useTheme } from '../features/theme/ThemeContext';
 
 export function PortalGatewayPage() {
   const { schoolSlug: routeSlug } = useParams<{ schoolSlug?: string }>();
-  const { schools, activeSchool, getSchoolBySlug } = useSchool();
+  const { schools, activeSchool, siteDesign, getSchoolBySlug } = useSchool();
   const { registerHiddenClick } = useDeveloper();
   const { theme, toggleTheme } = useTheme();
 
@@ -23,6 +23,27 @@ export function PortalGatewayPage() {
     activeSchool ??
     schools[0] ??
     null;
+
+  // Per-school page design overrides global site hero design.
+  const effectiveAccent = school?.pageDesign?.accent ?? siteDesign.defaultAccent;
+  const effectiveEyebrow =
+    school?.pageDesign?.heroEyebrow?.trim() ||
+    siteDesign.heroEyebrow.trim() ||
+    (school ? `${school.activeSchoolYear} · ${school.activePeriod}` : 'Official Portal');
+  const effectiveHeadline =
+    school?.pageDesign?.heroHeadline?.trim() ||
+    siteDesign.heroHeadline.trim() ||
+    'Select your access portal';
+  const effectiveSubtitle =
+    school?.pageDesign?.heroSubtitle?.trim() || siteDesign.heroSubtitle.trim() || '';
+  const effectiveHeroImage =
+    school?.pageDesign?.heroImageDataUrl !== undefined
+      ? school.pageDesign.heroImageDataUrl
+      : siteDesign.heroImageDataUrl;
+  const showDirectory =
+    schools.length > 1 &&
+    siteDesign.showSchoolDirectoryOnLanding &&
+    !school?.pageDesign?.hideSchoolDirectory;
 
   const domainLabel = school ? `educore.${school.schoolSlug}` : 'educore.school';
   const schoolTitle = school ? school.schoolName : 'EduCore School Portal';
@@ -59,7 +80,10 @@ export function PortalGatewayPage() {
   ];
 
   return (
-    <div className="flex min-h-dvh w-full flex-col bg-canvas text-ink">
+    <div
+      data-accent={effectiveAccent}
+      className="flex min-h-dvh w-full flex-col bg-canvas text-ink"
+    >
       {/* Official Institutional Header */}
       <header className="relative w-full border-b border-line bg-surface">
         <div className="h-[3px] w-full bg-navy" aria-hidden="true" />
@@ -109,17 +133,51 @@ export function PortalGatewayPage() {
         <div className="h-px w-full bg-gold/45" aria-hidden="true" />
       </header>
 
-      {/* Calm, Elegant Portal Entrance */}
+      {/* Customizable Hero & Portal Entrance */}
       <main className="mx-auto flex w-full max-w-[980px] flex-1 flex-col justify-center px-4 py-12 sm:px-6 sm:py-16">
-        <div className="mx-auto max-w-xl text-center">
-          <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-navy">
-            {school ? `${school.activeSchoolYear} · ${school.activePeriod}` : 'Official Portal'}
-          </p>
-          <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink sm:text-[40px] sm:leading-[1.12]">
-            Select your access portal
-          </h2>
-          <div className="mx-auto mt-4 h-[2px] w-14 bg-gold/75" aria-hidden="true" />
-        </div>
+        {effectiveHeroImage ? (
+          <div className="relative mx-auto w-full overflow-hidden rounded-2xl border border-line bg-surface px-6 py-12 text-center shadow-xs sm:px-10 sm:py-14">
+            <img
+              src={effectiveHeroImage}
+              alt=""
+              aria-hidden="true"
+              className="absolute inset-0 h-full w-full object-cover opacity-25"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-b from-canvas/55 via-canvas/75 to-canvas/90"
+              aria-hidden="true"
+            />
+            <div className="relative z-10 mx-auto max-w-xl">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-navy">
+                {effectiveEyebrow}
+              </p>
+              <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink sm:text-[40px] sm:leading-[1.12]">
+                {effectiveHeadline}
+              </h2>
+              {effectiveSubtitle && (
+                <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-ink-secondary">
+                  {effectiveSubtitle}
+                </p>
+              )}
+              <div className="mx-auto mt-4 h-[2px] w-14 bg-gold/75" aria-hidden="true" />
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto max-w-xl text-center">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.18em] text-navy">
+              {effectiveEyebrow}
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-semibold tracking-tight text-ink sm:text-[40px] sm:leading-[1.12]">
+              {effectiveHeadline}
+            </h2>
+            {effectiveSubtitle && (
+              <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-ink-secondary">
+                {effectiveSubtitle}
+              </p>
+            )}
+            <div className="mx-auto mt-4 h-[2px] w-14 bg-gold/75" aria-hidden="true" />
+          </div>
+        )}
 
         <section
           aria-label="Portal access links"
@@ -168,7 +226,7 @@ export function PortalGatewayPage() {
           >
             Register a new school under educore.school
           </Link>
-          {schools.length > 1 && (
+          {showDirectory && (
             <div className="flex flex-wrap items-center gap-2">
               <span>Schools:</span>
               {schools.map((s) => (
@@ -188,6 +246,7 @@ export function PortalGatewayPage() {
       <footer className="border-t border-line bg-surface px-4 py-4 text-center text-xs text-ink-muted">
         <span onClick={registerHiddenClick} className="select-none">
           {domainLabel} · {schoolTitle}
+          {siteDesign.footerTagline.trim() ? ` · ${siteDesign.footerTagline.trim()}` : ''}
         </span>
       </footer>
     </div>

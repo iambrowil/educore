@@ -7,9 +7,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { deleteEcrTemplatesForSchool } from './ecrTemplateStorage';
+import {
+  deleteEcrTemplatesForSchool,
+  loadAllEcrTemplates,
+  ECR_TEMPLATES_STORAGE_KEY,
+} from './ecrTemplateStorage';
 import { generateSaltHex, hashPassword, verifyPassword } from './passwordCrypto';
 import {
+  DEFAULT_SITE_DESIGN,
   isAdminOrCoordinatorRole,
   type ApplicantRecord,
   type ApplicationStatus,
@@ -18,10 +23,13 @@ import {
   type RegisteredSchool,
   type SchoolAnnouncement,
   type SchoolChatMessage,
+  type SchoolPageDesign,
   type SchoolReportFormat,
   type SchoolRole,
   type SchoolSettings,
   type SchoolUserAccount,
+  type SiteAccentKey,
+  type SiteDesignConfig,
   type TeacherSubjectAssignment,
 } from './schoolTypes';
 
@@ -41,6 +49,7 @@ const ANNOUNCEMENTS_KEY = 'educore_portal_announcements_v2';
 const CHAT_KEY = 'educore_portal_chat_v2';
 const PRIVATE_CHAT_KEY = 'educore_portal_private_chat_v2';
 const READ_ANNOUNCEMENTS_KEY = 'educore_announcements_read_at_v2';
+export const SITE_DESIGN_STORAGE_KEY = 'educore_site_design_v1';
 
 export const DEFAULT_SETTINGS: SchoolSettings = {
   schoolSlug: 'school',
@@ -246,6 +255,12 @@ interface SchoolContextValue {
   chatMessages: SchoolChatMessage[];
   /** Strictly filtered to active school AND conversations involving currentUser. */
   privateMessages: PrivateMessage[];
+  /** Global landing page UI/UX config managed by the Developer Console. */
+  siteDesign: SiteDesignConfig;
+  updateSiteDesign: (patch: Partial<SiteDesignConfig>) => void;
+  resetSiteDesign: () => void;
+  /** School/tenant custom landing page design (editable by school's own admin or Developer). */
+  updateSchoolPageDesign: (schoolSlug: string, patch: Partial<SchoolPageDesign>) => void;
   /** Cross-school Developer collections (strictly empty unless server-verified Developer Mode is unlocked). */
   developerAuthorized: boolean;
   setDeveloperAuthorized: (authorized: boolean) => void;
@@ -312,6 +327,24 @@ interface SchoolContextValue {
   sendPrivateMessage: (recipientId: string, body: string) => ActionResult;
   editPrivateMessage: (id: string, body: string) => ActionResult;
   deletePrivateMessage: (id: string) => void;
+  masterCreateSchool: (input: {
+    schoolSlug: string;
+    schoolName: string;
+    divisionLine?: string;
+    schoolIdCode?: string;
+    accent?: SiteAccentKey;
+    adminDisplayName?: string;
+    adminUsername?: string;
+    adminPassword?: string;
+  }) => Promise<ActionResult>;
+  masterCreateUser: (input: {
+    schoolSlug: string;
+    displayName: string;
+    username: string;
+    role: SchoolRole;
+    password: string;
+    studentNumber?: string;
+  }) => Promise<ActionResult>;
   masterUpdateUser: (
     userId: string,
     patch: {
@@ -322,11 +355,19 @@ interface SchoolContextValue {
       newPassword?: string;
     },
   ) => Promise<ActionResult>;
+  masterToggleUserActive: (userId: string) => ActionResult;
   masterDeleteUser: (userId: string) => ActionResult;
   masterDeleteSchool: (schoolSlug: string) => ActionResult;
   masterDeleteAnnouncement: (id: string) => void;
   masterDeleteChatMessage: (id: string) => void;
   masterDeletePrivateMessage: (id: string) => void;
+  masterRepairOrphanedData: () => {
+    usersRemoved: number;
+    announcementsRemoved: number;
+    chatsRemoved: number;
+    dmsRemoved: number;
+    templatesRemoved: number;
+  };
   masterReloadFromStorage: () => void;
 }
 
@@ -351,6 +392,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
   const [readMap, setReadMap] = useState<Record<string, string>>(() =>
     readJson<Record<string, string>>(READ_ANNOUNCEMENTS_KEY, {}),
   );
+  const [siteDesign, setSiteDesign] = useState<SiteDesignConfig>(() => ({
+    ...DEFAULT_SITE_DESIGN,
+    ...readJson<Partial<SiteDesignConfig>>(SITE_DESIGN_STORAGE_KEY, {}),
+  }));
   // Strictly held in memory; granted only after server verifies the Developer passcode.
   const [developerAuthorized, setDeveloperAuthorized] = useState(false);
 
@@ -1346,6 +1391,245 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     [developerAuthorized, allPrivateMessages, persistPrivateChat],
   );
 
+  const updateSiteDesign = useCallback(
+    (patch: Partial<SiteDesignConfig>) => {
+      if (!developerAuthorized) return;
+      setSiteDesign((prev) => {
+        const next = { ...prev, ...patch };
+        writeJson(SITE_DESIGN_STORAGE_KEY, next);
+        return next;
+      });
+    },
+    [developerAuthorized],
+  );
+
+  const resetSiteDesign = useCallback(() => {
+    if (!developerAuthorized) return;
+    setSiteDesign(DEFAULT_SITE_DESIGN);
+    writeJson(SITE_DESIGN_STORAGE_KEY, DEFAULT_SITE_DESIGN);
+  }, [developerAuthorized]);
+
+  const updateSchoolPageDesign = useCallback(
+    (schoolSlug: string, patch: Partial<SchoolPageDesign>) => {
+      const targetSlug = sanitizeSchoolSlug(schoolSlug);
+      const canEditOwn = isAdmin && activeSchool?.schoolSlug === targetSlug;
+      if (!canEditOwn && !developerAuthorized) return;
+      persistSchools(
+        schools.map((s) =>
+          s.schoolSlug === targetSlug
+            ? {
+                ...s,
+                pageDesign: {
+                  ...s.pageDesign,
+                  ...patch,
+                },
+              }
+            : s,
+        ),
+      );
+    },
+    [isAdmin, activeSchool?.schoolSlug, developerAuthorized, schools, persistSchools],
+  );
+
+  const masterCreateSchool = useCallback(
+    async (input: {
+      schoolSlug: string;
+      schoolName: string;
+      divisionLine?: string;
+      schoolIdCode?: string;
+      accent?: SiteAccentKey;
+      adminDisplayName?: string;
+      adminUsername?: string;
+      adminPassword?: string;
+    }): Promise<ActionResult> => {
+      if (!developerAuthorized) {
+        return { ok: false, error: 'Developer verification required.' };
+      }
+      const slug = sanitizeSchoolSlug(input.schoolSlug);
+      if (slug.length < 2) {
+        return { ok: false, error: 'School handle must be at least 2 characters.' };
+      }
+      if (RESERVED_SLUGS.has(slug)) {
+        return { ok: false, error: `"${slug}" is reserved. Choose another handle.` };
+      }
+      if (schools.some((s) => s.schoolSlug === slug)) {
+        return { ok: false, error: `educore.${slug} already exists.` };
+      }
+      if (input.schoolName.trim().length < 2) {
+        return { ok: false, error: 'School display name is required.' };
+      }
+
+      const wantsAdmin = Boolean(
+        input.adminDisplayName?.trim() || input.adminUsername?.trim() || input.adminPassword,
+      );
+      let newAdmin: SchoolUserAccount | null = null;
+      if (wantsAdmin) {
+        const cleanUser = normalizeUsername(input.adminUsername ?? '');
+        if (cleanUser.length < 3) {
+          return { ok: false, error: 'Admin username must be at least 3 characters.' };
+        }
+        if ((input.adminDisplayName ?? '').trim().length < 2) {
+          return { ok: false, error: 'Admin full name is required.' };
+        }
+        if ((input.adminPassword ?? '').length < 6) {
+          return { ok: false, error: 'Admin password must be at least 6 characters.' };
+        }
+        const salt = generateSaltHex();
+        const hash = await hashPassword(input.adminPassword!, salt);
+        newAdmin = {
+          id: crypto.randomUUID(),
+          schoolSlug: slug,
+          username: cleanUser,
+          displayName: input.adminDisplayName!.trim(),
+          role: 'admin',
+          passwordSalt: salt,
+          passwordHash: hash,
+          subjectsHandled: [],
+          isActive: true,
+          createdAt: new Date().toISOString(),
+        };
+      }
+
+      const newSchool: RegisteredSchool = {
+        ...DEFAULT_SETTINGS,
+        id: crypto.randomUUID(),
+        schoolSlug: slug,
+        schoolName: input.schoolName.trim(),
+        reportFormat: {
+          ...DEFAULT_SETTINGS.reportFormat,
+          divisionLine: input.divisionLine?.trim() || DEFAULT_SETTINGS.reportFormat.divisionLine,
+          schoolIdCode: input.schoolIdCode?.trim() || '',
+        },
+        pageDesign: input.accent ? { accent: input.accent } : undefined,
+        createdAt: new Date().toISOString(),
+      };
+
+      persistSchools([...schools, newSchool]);
+      if (newAdmin) {
+        persistUsers([...allUsers, newAdmin]);
+      }
+      if (!activeSlug) {
+        selectSchool(slug);
+      }
+      return { ok: true, schoolSlug: slug };
+    },
+    [developerAuthorized, schools, allUsers, activeSlug, persistSchools, persistUsers, selectSchool],
+  );
+
+  const masterCreateUser = useCallback(
+    async (input: {
+      schoolSlug: string;
+      displayName: string;
+      username: string;
+      role: SchoolRole;
+      password: string;
+      studentNumber?: string;
+    }): Promise<ActionResult> => {
+      if (!developerAuthorized) {
+        return { ok: false, error: 'Developer verification required.' };
+      }
+      const slug = sanitizeSchoolSlug(input.schoolSlug);
+      if (!schools.some((s) => s.schoolSlug === slug)) {
+        return { ok: false, error: 'Select a valid school tenant.' };
+      }
+      const cleanUser = normalizeUsername(input.username);
+      if (cleanUser.length < 3) {
+        return { ok: false, error: 'Username must be at least 3 characters.' };
+      }
+      if (input.displayName.trim().length < 2) {
+        return { ok: false, error: 'Full name is required.' };
+      }
+      if (input.password.length < 6) {
+        return { ok: false, error: 'Password must be at least 6 characters.' };
+      }
+      if (allUsers.some((u) => u.schoolSlug === slug && u.username.toLowerCase() === cleanUser)) {
+        return { ok: false, error: 'Username already exists in that school.' };
+      }
+      const salt = generateSaltHex();
+      const hash = await hashPassword(input.password, salt);
+      const account: SchoolUserAccount = {
+        id: crypto.randomUUID(),
+        schoolSlug: slug,
+        username: cleanUser,
+        displayName: input.displayName.trim(),
+        role: input.role,
+        studentNumber:
+          input.role === 'student' && input.studentNumber?.trim()
+            ? input.studentNumber.trim()
+            : undefined,
+        passwordSalt: salt,
+        passwordHash: hash,
+        subjectsHandled: [],
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      };
+      persistUsers([...allUsers, account]);
+      return { ok: true, schoolSlug: slug, role: input.role };
+    },
+    [developerAuthorized, schools, allUsers, persistUsers],
+  );
+
+  const masterToggleUserActive = useCallback(
+    (userId: string): ActionResult => {
+      if (!developerAuthorized) {
+        return { ok: false, error: 'Developer verification required.' };
+      }
+      if (userId === currentUser?.id) {
+        return { ok: false, error: 'You cannot disable the account you are currently signed into.' };
+      }
+      persistUsers(allUsers.map((u) => (u.id === userId ? { ...u, isActive: !u.isActive } : u)));
+      return { ok: true };
+    },
+    [developerAuthorized, currentUser?.id, allUsers, persistUsers],
+  );
+
+  const masterRepairOrphanedData = useCallback(() => {
+    if (!developerAuthorized) {
+      return {
+        usersRemoved: 0,
+        announcementsRemoved: 0,
+        chatsRemoved: 0,
+        dmsRemoved: 0,
+        templatesRemoved: 0,
+      };
+    }
+    const validSlugs = new Set(schools.map((s) => s.schoolSlug));
+    const nextUsers = allUsers.filter((u) => validSlugs.has(u.schoolSlug));
+    const nextAnn = allAnnouncements.filter((a) => validSlugs.has(a.schoolSlug));
+    const nextChat = allChatMessages.filter((m) => validSlugs.has(m.schoolSlug));
+    const nextDms = allPrivateMessages.filter((m) => validSlugs.has(m.schoolSlug));
+
+    const allTemplates = loadAllEcrTemplates();
+    const nextTemplates = allTemplates.filter((t) => validSlugs.has(t.schoolSlug));
+    const templatesRemoved = allTemplates.length - nextTemplates.length;
+
+    const usersRemoved = allUsers.length - nextUsers.length;
+    const announcementsRemoved = allAnnouncements.length - nextAnn.length;
+    const chatsRemoved = allChatMessages.length - nextChat.length;
+    const dmsRemoved = allPrivateMessages.length - nextDms.length;
+
+    if (usersRemoved > 0) persistUsers(nextUsers);
+    if (announcementsRemoved > 0) persistAnnouncements(nextAnn);
+    if (chatsRemoved > 0) persistChat(nextChat);
+    if (dmsRemoved > 0) persistPrivateChat(nextDms);
+    if (templatesRemoved > 0) {
+      writeJson(ECR_TEMPLATES_STORAGE_KEY, nextTemplates);
+    }
+
+    return { usersRemoved, announcementsRemoved, chatsRemoved, dmsRemoved, templatesRemoved };
+  }, [
+    developerAuthorized,
+    schools,
+    allUsers,
+    allAnnouncements,
+    allChatMessages,
+    allPrivateMessages,
+    persistUsers,
+    persistAnnouncements,
+    persistChat,
+    persistPrivateChat,
+  ]);
+
   const masterReloadFromStorage = useCallback(() => {
     if (!developerAuthorized) return;
     const reloaded = loadInitialPortalState();
@@ -1355,6 +1639,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     setAllChatMessages(reloaded.chatMessages);
     setAllPrivateMessages(reloaded.privateMessages);
     setActiveSlug(reloaded.activeSlug);
+    setSiteDesign({
+      ...DEFAULT_SITE_DESIGN,
+      ...readJson<Partial<SiteDesignConfig>>(SITE_DESIGN_STORAGE_KEY, {}),
+    });
   }, [developerAuthorized]);
 
   const masterUsers = useMemo(
@@ -1390,6 +1678,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       announcements,
       chatMessages,
       privateMessages,
+      siteDesign,
+      updateSiteDesign,
+      resetSiteDesign,
+      updateSchoolPageDesign,
       developerAuthorized,
       setDeveloperAuthorized,
       masterUsers,
@@ -1423,12 +1715,16 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       sendPrivateMessage,
       editPrivateMessage,
       deletePrivateMessage,
+      masterCreateSchool,
+      masterCreateUser,
       masterUpdateUser,
+      masterToggleUserActive,
       masterDeleteUser,
       masterDeleteSchool,
       masterDeleteAnnouncement,
       masterDeleteChatMessage,
       masterDeletePrivateMessage,
+      masterRepairOrphanedData,
       masterReloadFromStorage,
     }),
     [
@@ -1444,6 +1740,10 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       announcements,
       chatMessages,
       privateMessages,
+      siteDesign,
+      updateSiteDesign,
+      resetSiteDesign,
+      updateSchoolPageDesign,
       developerAuthorized,
       masterUsers,
       masterAnnouncements,
@@ -1476,12 +1776,16 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       sendPrivateMessage,
       editPrivateMessage,
       deletePrivateMessage,
+      masterCreateSchool,
+      masterCreateUser,
       masterUpdateUser,
+      masterToggleUserActive,
       masterDeleteUser,
       masterDeleteSchool,
       masterDeleteAnnouncement,
       masterDeleteChatMessage,
       masterDeletePrivateMessage,
+      masterRepairOrphanedData,
       masterReloadFromStorage,
     ],
   );
