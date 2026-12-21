@@ -186,11 +186,11 @@ export function GradeSubmissionReviewPage() {
       {error && <div role="alert" className="rounded-lg border border-line px-4 py-3 text-sm text-blocked">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-line px-4 py-3 text-sm text-verified">{notice}</div>}
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-ink-secondary">{submissions.length} pending submission(s)</p>
+        <p className="text-sm text-ink-secondary">{submissions.length} submission(s) awaiting review or publication</p>
         <button type="button" onClick={() => void load()} disabled={loading} className="min-h-[40px] rounded-md border border-line-strong px-3 text-sm font-medium text-ink disabled:opacity-60">{loading ? 'Refreshing…' : 'Refresh queue'}</button>
       </div>
       {loading && <p className="text-sm text-ink-muted">Loading submissions…</p>}
-      {!loading && submissions.length === 0 && <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">There are no pending grade submissions to review.</section>}
+      {!loading && submissions.length === 0 && <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">There are no grade submissions awaiting review or publication.</section>}
       {submissions.map((batch) => (
         <section key={batch.id} className="space-y-4 rounded-lg border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
