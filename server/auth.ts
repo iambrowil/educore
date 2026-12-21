@@ -84,7 +84,7 @@ export function requireSchoolPermission(permissionCode: PermissionCode, isProduc
 
     const authorization = req.headers.authorization;
     const tokenMatch = typeof authorization === 'string'
-      ? authorization.match(/^Bearer\\s+(.+)$/i)
+      ? authorization.match(/^Bearer\s+(.+)$/i)
       : null;
     const schoolId = req.headers['x-educore-school-id'];
 
