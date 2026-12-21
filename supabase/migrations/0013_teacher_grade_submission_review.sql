@@ -104,7 +104,7 @@ create or replace function private.prevent_submitted_grade_evidence_change()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
-as $
+as $fn$
 declare
   v_offering_id uuid;
 begin
@@ -125,9 +125,10 @@ begin
     raise exception 'Assessment evidence is locked while the class record is under administrator review.'
       using errcode = '55000';
   end if;
-  return coalesce(new, old);
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
 end;
-$;
+$fn$;
 
 drop trigger if exists trg_lock_submitted_assessment_items on public.assessment_items;
 create trigger trg_lock_submitted_assessment_items
@@ -143,7 +144,7 @@ create or replace function private.prevent_submitted_result_change()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
-as $
+as $fn$
 begin
   if exists (
     select 1 from public.grade_submission_batches b
@@ -165,9 +166,10 @@ begin
         using errcode = '55000';
     end if;
   end if;
+  if tg_op = 'DELETE' then return old; end if;
   return new;
 end;
-$;
+$fn$;
 
 drop trigger if exists trg_lock_submitted_computed_results on public.computed_results;
 create trigger trg_lock_submitted_computed_results
