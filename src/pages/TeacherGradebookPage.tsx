@@ -97,8 +97,7 @@ export function TeacherGradebookPage() {
       supabase.from('sections').select('id, name').eq('school_id', schoolId),
       supabase.from('learning_areas').select('id, title').eq('school_id', schoolId),
     ]);
-    const firstError = offeringRes.error || periodRes.error || sectionRes.error || subjectRes.error;
-    if (firstError) {
+    if (offeringRes.error) {
       setError('Could not load your assigned classes. Confirm academic migrations and teacher assignment permissions.');
       setOfferings([]);
       setLoading(false);
@@ -266,6 +265,10 @@ export function TeacherGradebookPage() {
 
   const handleSaveScores = async () => {
     if (!supabase || !schoolId || !selectedItem || !canManageScores) return;
+    if (Object.keys(scores).length === 0) {
+      setNotice('No score changes to save yet. Enter a score or update a learner status first.');
+      return;
+    }
     setSaving(true);
     setError(null);
     const rows = students.map((student) => {
@@ -277,7 +280,7 @@ export function TeacherGradebookPage() {
       return {
         school_id: schoolId,
         assessment_item_id: selectedItem.id,
-        student_id: student.id,
+        student_id: studentId,
         score_status: draft.status,
         numeric_score: numeric,
         descriptive_value: selectedItem.assessment_mode === 'descriptive' && isRecorded ? draft.descriptive.trim() || null : null,
@@ -290,7 +293,7 @@ export function TeacherGradebookPage() {
         remarks: draft.remarks.trim(),
         entered_by: session?.user.id ?? null,
       };
-    });
+    }));
     const invalidNumeric = rows.some((row) => row.score_status === 'recorded' && selectedItem.assessment_mode === 'numerical' &&
       (row.numeric_score === null || !Number.isFinite(row.numeric_score) || row.numeric_score < 0 ||
        (selectedItem.max_score !== null && row.numeric_score > selectedItem.max_score)));
@@ -373,7 +376,7 @@ export function TeacherGradebookPage() {
                   {items.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.assessment_mode}</option>)}
                 </select>
               </div>
-              {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
+              {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0 || Object.keys(scores).length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
             </div>
             {!assignment && <p className="mt-4 rounded-md border border-line bg-surface-muted p-3 text-sm text-ink-secondary">No published grading configuration is assigned to this offering. Ask the administrator to assign an approved version before creating assessments.</p>}
             {items.length === 0 && assignment && <p className="mt-4 text-sm text-ink-muted">No assessments yet. Create the first assessment above.</p>}
@@ -388,7 +391,7 @@ export function TeacherGradebookPage() {
                       return <tr key={student.id} className="border-b border-line align-top">
                         <td className="py-3 pr-3"><div className="font-medium text-ink">{student.last_name}, {student.first_name}</div><div className="font-mono text-xs text-ink-muted">{student.student_number}</div></td>
                         <td className="py-3 pr-3">
-                          {selectedItem.assessment_mode === 'numerical' && <input aria-label={`Score for ${student.first_name} ${student.last_name}`} type="number" min="0" max={selectedItem.max_score ?? undefined} step="0.01" value={draft.numeric} onChange={(event) => updateScore(student.id, { numeric: event.target.value, status: 'recorded' })} disabled={!canManageScores || draft.status !== 'recorded' && draft.numeric === ''} className="min-h-[40px] w-28 rounded-md border border-line-strong bg-surface px-2 text-sm disabled:opacity-60" placeholder={selectedItem.max_score ? `/ ${selectedItem.max_score}` : 'Score'} />}
+                          {selectedItem.assessment_mode === 'numerical' && <input aria-label={`Score for ${student.first_name} ${student.last_name}`} type="number" min="0" max={selectedItem.max_score ?? undefined} step="0.01" value={draft.numeric} onChange={(event) => updateScore(student.id, { numeric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-28 rounded-md border border-line-strong bg-surface px-2 text-sm disabled:opacity-60" placeholder={selectedItem.max_score ? `/ ${selectedItem.max_score}` : 'Score'} />}
                           {selectedItem.assessment_mode === 'descriptive' && <textarea aria-label={`Evidence for ${student.first_name} ${student.last_name}`} value={draft.descriptive} onChange={(event) => updateScore(student.id, { descriptive: event.target.value, status: 'recorded' })} disabled={!canManageScores} rows={2} className="min-h-[44px] w-64 rounded-md border border-line-strong bg-surface p-2 text-sm" placeholder="Describe evidence or achievement…" />}
                           {selectedItem.assessment_mode === 'rubric' && <select aria-label={`Rubric level for ${student.first_name} ${student.last_name}`} value={draft.rubric} onChange={(event) => updateScore(student.id, { rubric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-sm"><option value="">Choose level</option>{rubricLevels.map((level) => <option key={level.level_key} value={level.level_key}>{level.label} · {level.points} pts</option>)}</select>}
                           {selectedItem.assessment_mode === 'competency' && <select aria-label={`Competency rating for ${student.first_name} ${student.last_name}`} value={draft.competency} onChange={(event) => updateScore(student.id, { competency: event.target.value as CompetencyRating, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-sm"><option value="">Choose rating</option>{(['beginning','developing','proficient','advanced','not_observed'] as CompetencyRating[]).map((rating) => <option key={rating} value={rating}>{rating.replace('_',' ')}</option>)}</select>}
