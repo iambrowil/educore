@@ -18,7 +18,6 @@ declare
   v_role_princ uuid;
   v_cfg_a uuid := 'aaaaaaaa-4002-4000-8000-000000000001';
   v_ver_a uuid := 'aaaaaaaa-4003-4000-8000-000000000001';
-  v_audit_id uuid := 'aaaaaaaa-4004-4000-8000-000000000001';
   v_count integer;
 begin
   select id into v_role_admin from public.role_definitions where school_id is null and role_key = 'school_admin';
@@ -64,10 +63,15 @@ begin
   insert into public.grading_configuration_versions (id, school_id, configuration_id, version_number, status, is_synthetic_preset, definition_json)
   values (v_ver_a, v_school_a, v_cfg_a, 1, 'draft', true, '{"components":[]}'::jsonb);
 
-  insert into public.audit_logs (id, school_id, actor_profile_id, action_code, entity_table, entity_id)
-  values (v_audit_id, v_school_a, v_admin_a, 'CONFIG_DRAFT_CREATED', 'grading_configuration_versions', v_ver_a);
+  begin
+    insert into public.audit_logs (school_id, actor_profile_id, action_code, entity_table, entity_id)
+    values (v_school_a, v_admin_a, 'CONFIG_DRAFT_CREATED', 'grading_configuration_versions', v_ver_a);
+    raise exception 'FAIL: authenticated client inserted a forged audit event!';
+  exception when insufficient_privilege then
+    raise notice 'PASS 1: Direct client-created audit events are blocked.';
+  end;
 
-  raise notice 'PASS 1: Draft grading configuration and audit log created.';
+  raise notice 'PASS 1: Draft grading configuration created; audit provenance is server-controlled.';
 
   -- PASS 2: Publishing with 0 approvals blocked
   begin
@@ -114,14 +118,15 @@ begin
   end if;
   raise notice 'PASS 6: Cross-school grading config read denied.';
 
-  -- PASS 7: Audit log rows are append-only (UPDATE/DELETE blocked)
+  -- PASS 7: Authenticated clients cannot insert audit events or result revisions directly.
   reset role;
-  begin
-    update public.audit_logs set action_code = 'TAMPERED' where id = v_audit_id;
-    raise exception 'FAIL: audit log update succeeded!';
-  exception when others then
-    raise notice 'PASS 7: Audit log immutability enforced.';
-  end;
+  if has_table_privilege('authenticated', 'public.audit_logs', 'INSERT') then
+    raise exception 'FAIL: authenticated role can insert audit logs directly!';
+  end if;
+  if has_table_privilege('authenticated', 'public.result_revisions', 'INSERT') then
+    raise exception 'FAIL: authenticated role can insert result revisions directly!';
+  end if;
+  raise notice 'PASS 7: Audit events and result revisions must use trusted database operations.';
 end $$;
 
 rollback;
