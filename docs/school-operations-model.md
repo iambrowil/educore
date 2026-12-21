@@ -119,12 +119,13 @@ These are workflow references, not implementation dependencies:
 ## 9. Delivery order
 
 1. Database-backed masterlist, grade/subject/section setup, teacher assignment overview, and read-only grading review (implemented in the current feature branch).
-2. Secure teacher invitation endpoint (implemented). Initial student invitation is implemented for an existing active learner record, using the `auth_user_id` link and `is_student_self()` helper; existing-account linking, resend/revoke controls, account-status management, and student-facing portal validation remain follow-up work.
-3. Teacher class workspace with section/subject tabs and assigned-only rosters.
-4. Live gradebook persistence, deterministic calculation, and teacher class submission (first pass implemented in migration 0013 and the teacher workspace).
-5. Independent administrator review, return-for-correction, finalization, and official class-record / learner-progress snapshot publication (first pass implemented in migration 0013 and `/admin/grade-review`). The Reports page and student portal still need migration from localStorage to these database-backed snapshots before production enablement.
-6. Dedicated Supabase test project: apply migrations 0001–0013 and execute RLS, submission, reviewer separation, rollback, and immutable-record tests before any production enablement.
-7. Bulk CSV import with preview, validation, duplicate detection, and an explicit commit step.
-8. Parent/guardian access only after relationship verification and scoped RLS tests.
+2. Secure teacher invitation endpoint and initial student invitation/link workflow for an existing active learner record (implemented). Existing-account linking, invitation resend/revoke, and account-status management remain follow-up work.
+3. Teacher class workspace with assigned-offering tabs, enrolled subject rosters, version-pinned assessment definitions, and persisted numerical, descriptive, rubric, and competency evidence (first pass implemented).
+4. Trusted deterministic grade calculation and teacher class submission, with complete-roster and live-source snapshot checks (first pass implemented in migration 0013).
+5. Independent administrator review, return-for-correction, finalization, and immutable official class-record / learner-progress snapshot publication (first pass implemented in migration 0013 and `/admin/grade-review`).
+6. Database-backed Reports & Records page and production Student Academic Records portal (implemented in the feature branch). Staff production access remains gated until the remaining staff pages are migrated from browser-local identity and records.
+7. Dedicated non-production Supabase validation: apply migrations 0001–0014; execute SQL tests 0001–0007; run runtime RLS persona tests for teacher offering boundaries, reviewer separation, student own-record access, cross-student denial, rollback, and immutable publication before production enablement.
+8. Bulk CSV import with preview, validation, duplicate detection, and an explicit commit step.
+9. Parent/guardian access only after relationship verification and scoped RLS tests.
 
 A passing frontend CI run does not replace running the SQL migrations and RLS tests against a dedicated Supabase test project.
