@@ -31,6 +31,14 @@ export async function calculateAndSubmitGradeBatch(
   schoolId: string,
   classOfferingId: string,
 ): Promise<GradeSubmissionResult> {
+  const { error: authorizationError } = await userClient.rpc('assert_teacher_offering_submission', {
+    p_school_id: schoolId,
+    p_class_offering_id: classOfferingId,
+  });
+  if (authorizationError) {
+    throw new GradeSubmissionError(authorizationError.message, 403);
+  }
+
   const { data: offering, error: offeringError } = await userClient
     .from('class_offerings')
     .select('id')
