@@ -231,7 +231,7 @@ export function TeacherGradebookPage() {
       : activeComponent.assessment_mode === 'rubric'
         ? (activeComponent.rubric_levels ?? []).reduce((sum, level) => sum + level.points, 0)
         : null;
-    if (activeComponent.assessment_mode === 'numerical' && (!Number.isFinite(numericMax) || numericMax <= 0)) {
+    if (activeComponent.assessment_mode === 'numerical' && (numericMax === null || !Number.isFinite(numericMax) || numericMax <= 0)) {
       setError('Enter a valid maximum score greater than zero.');
       return;
     }
