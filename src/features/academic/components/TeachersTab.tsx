@@ -1,5 +1,4 @@
-import { useMemo, useState } from 'react';
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
