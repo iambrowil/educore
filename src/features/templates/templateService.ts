@@ -14,6 +14,7 @@ interface ServiceResult<T = void> {
 
 export async function inspectWorkbookFile(
   file: File,
+  schoolId?: string,
 ): Promise<ServiceResult<TemplateInspectionReport>> {
   if (!file.name.toLowerCase().endsWith('.xlsx')) {
     return {
@@ -34,9 +35,20 @@ export async function inspectWorkbookFile(
   formData.append('file', file);
 
   try {
+    const headers: Record<string, string> = { 'X-Requested-With': 'EduCore' };
+    if (schoolId && supabase) {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (sessionError || !accessToken) {
+        return { ok: false, error: 'Sign in with an active school account before inspecting a workbook.' };
+      }
+      headers.Authorization = `Bearer ${accessToken}`;
+      headers['X-EduCore-School-Id'] = schoolId;
+    }
+
     const response = await fetch('/api/templates/inspect', {
       method: 'POST',
-      headers: { 'X-Requested-With': 'EduCore' },
+      headers,
       body: formData,
     });
 
