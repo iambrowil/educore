@@ -28,6 +28,7 @@ import { RoadmapPage } from './pages/RoadmapPage';
 import { SchoolHubPage } from './pages/SchoolHubPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { TemplateLabPage } from './pages/TemplateLabPage';
+import { TeacherGradebookPage } from './pages/TeacherGradebookPage';
 
 function DeveloperRouteTrigger() {
   const { openDeveloper } = useDeveloper();
@@ -163,6 +164,7 @@ function AppRoutes() {
       <Route element={<AppShell />}>
         <Route index element={<OverviewPage />} />
         <Route path="gradebook" element={<GradebookPage />} />
+        <Route path="teacher/gradebook" element={<TeacherGradebookPage />} />
         <Route path="modules/gradebook" element={<Navigate to="/gradebook" replace />} />
         <Route path="records" element={<RecordsReportsPage />} />
         <Route path="modules/records" element={<Navigate to="/records" replace />} />
