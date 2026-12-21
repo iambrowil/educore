@@ -283,24 +283,7 @@ export function StudentsTab({
                 disabled={!isLive || !canManage || students.length === 0}
                 className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
               >
-                <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_180px]">
-          <label className="block">
-            <span className="sr-only">Search students</span>
-            <input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search by name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
-          </label>
-          <label className="block">
-            <span className="sr-only">Filter by student status</span>
-            <select value={studentStatus} onChange={(e) => setStudentStatus(e.target.value)} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
-              <option value="all">All statuses</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-              <option value="transferred_out">Transferred out</option>
-              <option value="graduated">Graduated</option>
-              <option value="archived">Archived</option>
-            </select>
-          </label>
-        </div>
-        {students.length === 0 ? (
+                {students.length === 0 ? (
                   <option value="">No students yet</option>
                 ) : (
                   students.map((s) => (
@@ -368,6 +351,24 @@ export function StudentsTab({
           <span className="text-xs text-ink-muted tabular-nums">
             {subjectEnrollments.length} subject enrollment(s) · {canReadLrn ? 'LRN access authorized' : 'LRN protected'}
           </span>
+        </div>
+
+        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <label className="block">
+            <span className="sr-only">Search students</span>
+            <input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search by name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
+          </label>
+          <label className="block">
+            <span className="sr-only">Filter by student status</span>
+            <select value={studentStatus} onChange={(e) => setStudentStatus(e.target.value)} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="transferred_out">Transferred out</option>
+              <option value="graduated">Graduated</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
         </div>
 
         {students.length === 0 ? (
