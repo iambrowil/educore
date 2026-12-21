@@ -122,6 +122,7 @@ export function TeacherGradebookPage() {
       setItems([]);
       setSelectedItemId('');
       setScores({});
+      setScoresDirty(false);
       return;
     }
     setError(null);
@@ -183,6 +184,7 @@ export function TeacherGradebookPage() {
   const loadScores = useCallback(async () => {
     if (!supabase || !schoolId || !selectedItemId) {
       setScores({});
+      setScoresDirty(false);
       return;
     }
     const { data, error: scoreError } = await supabase.from('assessment_scores')
@@ -381,7 +383,7 @@ export function TeacherGradebookPage() {
         <>
           <section className="rounded-lg border border-line bg-surface p-5">
             <label htmlFor="teacher-offering" className="block text-xs font-semibold text-ink">Class offering</label>
-            <select id="teacher-offering" value={selectedOfferingId} onChange={(event) => setSelectedOfferingId(event.target.value)} className="mt-2 min-h-[46px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
+            <select id="teacher-offering" value={selectedOfferingId} disabled={scoresDirty} onChange={(event) => setSelectedOfferingId(event.target.value)} className="mt-2 min-h-[46px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
               {offerings.map((offering) => <option key={offering.id} value={offering.id}>{offeringLabel(offering)}</option>)}
             </select>
             <p className="mt-2 text-xs text-ink-muted">{students.length} enrolled learner(s) · {items.length} assessment(s) · {config ? `Grading configuration v${config.version_number}` : 'No published grading configuration assigned'}</p>
@@ -405,7 +407,7 @@ export function TeacherGradebookPage() {
                     <input required type="number" min="0.01" step="0.01" value={newMaxScore} onChange={(event) => setNewMaxScore(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal" />
                   </label>
                 ) : <div className="flex items-end text-xs text-ink-muted">{activeComponent?.assessment_mode === 'rubric' ? 'Rubric levels from approved setup' : activeComponent?.assessment_mode === 'competency' ? 'Competency-based evidence' : 'Descriptive evidence'}</div>}
-                <div className="flex items-end"><button type="submit" disabled={creatingItem || !components.length} className="min-h-[44px] w-full rounded-md bg-navy px-4 text-sm font-medium text-white disabled:opacity-60">{creatingItem ? 'Creating…' : 'Add assessment'}</button></div>
+                <div className="flex items-end"><button type="submit" disabled={creatingItem || scoresDirty || !components.length} className="min-h-[44px] w-full rounded-md bg-navy px-4 text-sm font-medium text-white disabled:opacity-60">{creatingItem ? 'Creating…' : 'Add assessment'}</button></div>
               </form>
             </section>
           )}
