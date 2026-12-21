@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import {
   BookOpenCheck,
+  ClipboardCheck,
   FileSpreadsheet,
   GraduationCap,
   FolderKanban,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { NAVIGATION_GROUPS, type NavItemConfig } from '../../data/navigation';
 import { useSchool } from '../../features/school/SchoolContext';
+import { useAuth } from '../../features/auth/AuthContext';
 
 interface SidebarProps {
   collapsed: boolean;
@@ -37,6 +39,8 @@ function renderNavIcon(iconKey: NavItemConfig['iconKey']) {
       return <FileSpreadsheet className={iconClass} aria-hidden="true" />;
     case 'academic':
       return <GraduationCap className={iconClass} aria-hidden="true" />;
+    case 'review':
+      return <ClipboardCheck className={iconClass} aria-hidden="true" />;
     case 'account':
       return <UserRound className={iconClass} aria-hidden="true" />;
   }
@@ -127,6 +131,7 @@ function SidebarNavContent({
 }) {
   const showLabels = !collapsed || isMobile;
   const { settings, currentUser, unreadAnnouncementsCount, signOutSchool } = useSchool();
+  const { hasPermission } = useAuth();
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto px-3 py-4">
@@ -134,6 +139,7 @@ function SidebarNavContent({
         {NAVIGATION_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
             if (item.to === '/templates' && !settings.enableTemplates) return false;
+            if (item.to === '/admin/grade-review' && !hasPermission('results.finalize')) return false;
             return true;
           });
           if (visibleItems.length === 0) return null;
