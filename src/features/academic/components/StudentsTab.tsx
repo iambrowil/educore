@@ -44,6 +44,8 @@ export function StudentsTab({
   subjectEnrollments,
   onRefresh,
 }: StudentsTabProps) {
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentStatus, setStudentStatus] = useState('all');
   const [studentNumber, setStudentNumber] = useState('');
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -281,7 +283,24 @@ export function StudentsTab({
                 disabled={!isLive || !canManage || students.length === 0}
                 className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
               >
-                {students.length === 0 ? (
+                <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <label className="block">
+            <span className="sr-only">Search students</span>
+            <input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search by name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
+          </label>
+          <label className="block">
+            <span className="sr-only">Filter by student status</span>
+            <select value={studentStatus} onChange={(e) => setStudentStatus(e.target.value)} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="transferred_out">Transferred out</option>
+              <option value="graduated">Graduated</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
+        </div>
+        {students.length === 0 ? (
                   <option value="">No students yet</option>
                 ) : (
                   students.map((s) => (
@@ -347,8 +366,7 @@ export function StudentsTab({
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-5 py-4">
           <h2 className="text-sm font-semibold text-ink">Student Roster ({students.length})</h2>
           <span className="text-xs text-ink-muted tabular-nums">
-            {subjectEnrollments.length} subject enrollment(s) ·{' '}
-            {canReadLrn ? 'LRN visible (authorized role)' : 'LRN hidden by RLS'}
+            {subjectEnrollments.length} subject enrollment(s) · {canReadLrn ? 'LRN access authorized' : 'LRN protected'}
           </span>
         </div>
 
@@ -358,6 +376,12 @@ export function StudentsTab({
               ? 'No student records added yet.'
               : 'Zero fake student records displayed. Connect Supabase to load authorized learner records.'}
           </p>
+        ) : students.filter((stu) => {
+          const query = studentSearch.trim().toLowerCase();
+          const fullName = `${stu.last_name}, ${stu.first_name} ${stu.middle_name ?? ''} ${stu.suffix ?? ''}`.toLowerCase();
+          return (!query || fullName.includes(query) || stu.student_number.toLowerCase().includes(query)) && (studentStatus === 'all' || stu.status === studentStatus);
+        }).length === 0 ? (
+          <p className="px-5 py-6 text-sm text-ink-secondary">No students match these filters. Try another name, number, or status.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] border-collapse text-left text-sm">
@@ -370,7 +394,12 @@ export function StudentsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {students.map((stu) => (
+                {students.filter((stu) => {
+                  const query = studentSearch.trim().toLowerCase();
+                  const fullName = `${stu.last_name}, ${stu.first_name} ${stu.middle_name ?? ''} ${stu.suffix ?? ''}`.toLowerCase();
+                  const matchesQuery = !query || fullName.includes(query) || stu.student_number.toLowerCase().includes(query);
+                  return matchesQuery && (studentStatus === 'all' || stu.status === studentStatus);
+                }).map((stu) => (
                   <tr key={stu.id}>
                     <td className="px-5 py-3 font-mono text-xs text-ink tabular-nums">
                       {stu.student_number}

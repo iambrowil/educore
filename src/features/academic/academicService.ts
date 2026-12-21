@@ -70,7 +70,7 @@ export async function fetchAcademicSnapshot(
         .order('title', { ascending: true }),
       client
         .from('teacher_profiles')
-        .select('id, school_id, employee_number, position_title, employment_status')
+        .select('id, school_id, employee_number, position_title, employment_status, membership:school_memberships!teacher_profiles_membership_fk(profile:profiles(display_name,email))')
         .eq('school_id', schoolId)
         .order('employee_number', { ascending: true }),
       client
@@ -133,7 +133,11 @@ export async function fetchAcademicSnapshot(
         curricula: currRes.data ?? [],
         curriculumVersions: cvRes.data ?? [],
         learningAreas: laRes.data ?? [],
-        teachers: tpRes.data ?? [],
+        teachers: (tpRes.data ?? []).map((teacher) => ({
+          ...teacher,
+          display_name: teacher.membership?.profile?.display_name ?? '',
+          email: teacher.membership?.profile?.email ?? '',
+        })),
         sections: secRes.data ?? [],
         offerings: offRes.data ?? [],
         students: (stuRes.data ?? []) as StudentRecord[],

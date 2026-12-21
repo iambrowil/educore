@@ -66,13 +66,7 @@ function ProductionIdentityGate() {
     );
   }
 
-  return (
-    <main className="mx-auto max-w-2xl space-y-4 p-8">
-      <h1 className="text-2xl font-semibold text-ink">Production portal activation is pending</h1>
-      <p className="text-sm leading-relaxed text-ink-secondary">Your Supabase identity and school membership were verified. The existing school portal still uses browser-local accounts and records, so EduCore is intentionally withholding access until those screens are migrated to the database-backed identity model. This prevents a browser-edited role or session from granting school access.</p>
-      <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
-    </main>
-  );
+  return <AcademicStructurePage />;
 }
 
 function AppRoutes() {

@@ -85,6 +85,8 @@ export interface LearningAreaRecord {
 
 export interface TeacherSummaryRecord {
   id: string;
+  display_name?: string;
+  email?: string;
   school_id: string;
   employee_number: string | null;
   position_title: string;

@@ -9,8 +9,9 @@ import { CalendarTab } from '../features/academic/components/CalendarTab';
 import { CurriculumTab } from '../features/academic/components/CurriculumTab';
 import { SectionsTab } from '../features/academic/components/SectionsTab';
 import { StudentsTab } from '../features/academic/components/StudentsTab';
+import { TeachersTab } from '../features/academic/components/TeachersTab';
 
-type AcademicTabId = 'calendar' | 'curriculum' | 'sections' | 'students';
+type AcademicTabId = 'calendar' | 'curriculum' | 'sections' | 'students' | 'teachers';
 
 const EMPTY_SNAPSHOT: AcademicSnapshot = {
   schoolYears: [],
@@ -31,7 +32,8 @@ const TABS: Array<{ id: AcademicTabId; label: string }> = [
   { id: 'calendar', label: 'School Years & Periods' },
   { id: 'curriculum', label: 'Grades, Curricula & Subjects' },
   { id: 'sections', label: 'Sections & Offerings' },
-  { id: 'students', label: 'Students & Enrollments' },
+  { id: 'students', label: 'Student Masterlist' },
+  { id: 'teachers', label: 'Teachers & Assignments' },
 ];
 
 export function AcademicStructurePage() {
@@ -242,6 +244,16 @@ export function AcademicStructurePage() {
             sections={snapshot.sections}
             offerings={snapshot.offerings}
             onRefresh={loadSnapshot}
+          />
+        )}
+
+        {activeTab === 'teachers' && (
+          <TeachersTab
+            teachers={snapshot.teachers}
+            sections={snapshot.sections}
+            offerings={snapshot.offerings}
+            learningAreas={snapshot.learningAreas}
+            academicPeriods={snapshot.academicPeriods}
           />
         )}
 
