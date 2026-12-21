@@ -64,10 +64,7 @@ begin
   insert into public.grading_configuration_versions (id, school_id, configuration_id, version_number, status, is_synthetic_preset, definition_json)
   values (v_ver_a, v_school_a, v_cfg_a, 1, 'draft', true, '{"components":[]}'::jsonb);
 
-  insert into public.audit_logs (id, school_id, actor_profile_id, action_code, entity_table, entity_id)
-  values (v_audit_id, v_school_a, v_admin_a, 'CONFIG_DRAFT_CREATED', 'grading_configuration_versions', v_ver_a);
-
-  raise notice 'PASS 1: Draft grading configuration and audit log created.';
+  raise notice 'PASS 1: Draft grading configuration created.';
 
   -- PASS 2: Publishing with 0 approvals blocked
   begin
@@ -114,8 +111,13 @@ begin
   end if;
   raise notice 'PASS 6: Cross-school grading config read denied.';
 
-  -- PASS 7: Audit log rows are append-only (UPDATE/DELETE blocked)
+  -- PASS 7: Audit log rows are append-only (UPDATE/DELETE blocked).
+  -- Migration 0012 revokes direct client inserts, so create this fixture as the
+  -- database test owner after leaving the authenticated role.
   reset role;
+  insert into public.audit_logs (id, school_id, actor_profile_id, action_code, entity_table, entity_id)
+  values (v_audit_id, v_school_a, v_admin_a, 'CONFIG_DRAFT_CREATED', 'grading_configuration_versions', v_ver_a);
+
   begin
     update public.audit_logs set action_code = 'TAMPERED' where id = v_audit_id;
     raise exception 'FAIL: audit log update succeeded!';
