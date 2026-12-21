@@ -166,7 +166,9 @@ Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or 
 | `VITE_SUPABASE_ANON_KEY` | Client | Phase 1 | Public anon key constrained by RLS |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server Only | Phase 1 | Never prefix with `VITE_` or expose to browser |
 | `API_PORT` / `NODE_ENV` | Server Only | Phase 1 | Express server runtime config |
-| `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Used only for redacted template header mapping |\n| `DEVELOPER_PASSCODE` | Server Only | Production | Required server secret; production startup fails if it is missing |
+| `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Used only for redacted template header mapping |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Client + Server verification | Production | Public key; server uses it only with a caller's verified JWT |
+| `DEVELOPER_PASSCODE` | Server Only | Production | Required server secret; production startup fails if it is missing |
 
 ---
 
