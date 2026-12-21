@@ -19,6 +19,7 @@ import type {
 } from '../academicTypes';
 
 interface CurriculumTabProps {
+  view: 'catalog' | 'subjects';
   schoolId: string | null;
   canManage: boolean;
   isLive: boolean;
@@ -30,6 +31,7 @@ interface CurriculumTabProps {
 }
 
 export function CurriculumTab({
+  view,
   schoolId,
   canManage,
   isLive,
@@ -167,6 +169,7 @@ export function CurriculumTab({
   return (
     <div className="space-y-8">
       <div className="grid gap-6 lg:grid-cols-3">
+        {view === 'catalog' && (
         {/* Grade Level Form */}
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add Grade Level</h2>
@@ -240,6 +243,10 @@ export function CurriculumTab({
           </form>
         </section>
 
+        
+        )}
+
+        {view === 'catalog' && (
         {/* School Curriculum Form */}
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add School Curriculum</h2>
@@ -297,6 +304,10 @@ export function CurriculumTab({
           </form>
         </section>
 
+        
+        )}
+
+        {view === 'subjects' && (
         {/* Learning Area / Subject Form */}
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add Learning Area / Subject</h2>
@@ -373,11 +384,14 @@ export function CurriculumTab({
             </button>
           </form>
         </section>
-      </div>
+
+        )}
+
+              </div>
 
       {/* Live Records Summary */}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+        {view === 'catalog' && <section className="overflow-hidden rounded-lg border border-line bg-surface">
           <div className="border-b border-line px-5 py-3.5">
             <h3 className="text-sm font-semibold text-ink">Grade Levels ({gradeLevels.length})</h3>
           </div>
@@ -399,9 +413,9 @@ export function CurriculumTab({
               ))}
             </ul>
           )}
-        </section>
+        </section>}
 
-        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+        {view === 'subjects' && <section className="overflow-hidden rounded-lg border border-line bg-surface">
           <div className="border-b border-line px-5 py-3.5">
             <h3 className="text-sm font-semibold text-ink">Learning Areas ({learningAreas.length})</h3>
           </div>
@@ -421,7 +435,7 @@ export function CurriculumTab({
               ))}
             </ul>
           )}
-        </section>
+        </section>}
       </div>
     </div>
   );
