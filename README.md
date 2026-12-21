@@ -40,7 +40,7 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Icons | Lucide React | Active |
 | Backend API | Node.js + Express + Multer (memory-only uploads) | Active (Phase 3) |
 | Excel Inspection | ExcelJS (read-only, ZIP central-directory guard, no macro execution) | Active (Phase 3) |
-| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0010` + 4 tests) | SQL Ready |
+| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0012` + 5 tests) | SQL Ready |
 | Testing | Vitest (15/15 deterministic calculation QA scenarios) | Active (Phase 6) |
 
 > **Environment Note**: Google AI Studio runs a managed Node/Vite preview and does not provision Supabase projects natively. Phase 0 runs purely locally with no database lock-in so Phase 1 can connect either an external Supabase project or AI Studio's hosted PostgreSQL option.
@@ -156,7 +156,11 @@ npm run lint
 npm run build
 ```
 
-### Environment Variables
+### Database Security Updates
+
+Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and restricts official report snapshots to users with `results.finalize`. Apply it only after Migrations `0001`–`0010`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` has been updated to verify that client-forged audit events are rejected.
+
+## Environment Variables
 
 Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or real secret keys to GitHub.
 
