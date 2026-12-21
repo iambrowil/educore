@@ -142,7 +142,7 @@ export function RecordsReportsPage() {
       .order('created_at', { ascending: false });
     if (error) {
       setSnapshots([]);
-      setErrorNotice('Could not load official report snapshots. Check report_snapshots RLS and migrations 0010–0013.');
+      setErrorNotice('Could not load official report snapshots. Check report_snapshots RLS and migrations 0010–0014.');
       setLoading(false);
       return;
     }
@@ -466,7 +466,7 @@ export function RecordsReportsPage() {
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
         {visible.length === 0 ? (
           <div className="px-6 py-8 text-sm text-ink-secondary">
-            <p className="font-medium text-ink">No saved grade records yet.</p>
+            <p className="font-medium text-ink">No published grade records yet.</p>
             <p className="mt-1">
               Official records appear here only after a teacher submits grades and an authorized administrator approves and publishes them.
             </p>
@@ -480,7 +480,7 @@ export function RecordsReportsPage() {
                   <th className="px-5 py-3">Subject / Section</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3">Result</th>
-                  <th className="px-5 py-3">Saved</th>
+                  <th className="px-5 py-3">Published</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
