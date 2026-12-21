@@ -19,6 +19,8 @@ interface ResultRow {
   final_numeric_grade: number | null;
   final_descriptor: string | null;
   result_status: string;
+  input_snapshot_json: Record<string, unknown>;
+  competency_summary: Record<string, unknown>;
 }
 interface StudentLabel {
   id: string;
@@ -77,7 +79,7 @@ export function GradeSubmissionReviewPage() {
     }
     const [resultRes, offeringRes] = await Promise.all([
       supabase.from('computed_results')
-        .select('id, student_id, final_numeric_grade, final_descriptor, result_status')
+        .select('id, student_id, final_numeric_grade, final_descriptor, result_status, input_snapshot_json, competency_summary')
         .eq('school_id', schoolId).in('id', resultIds),
       supabase.from('class_offerings')
         .select('id, section_id, learning_area_id, academic_period_id')
@@ -191,7 +193,13 @@ export function GradeSubmissionReviewPage() {
                   return <tr key={result.id} className="border-b border-line">
                     <td className="py-2 pr-3"><div className="font-medium text-ink">{student ? student.last_name + ', ' + student.first_name : 'Learner'}</div><div className="font-mono text-xs text-ink-muted">{student?.student_number ?? ''}</div></td>
                     <td className="py-2 pr-3 tabular-nums">{result.final_numeric_grade ?? '—'}</td>
-                    <td className="py-2">{result.final_descriptor ?? '—'}</td>
+                    <td className="py-2">
+                      <div>{result.final_descriptor ?? '—'}</div>
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-xs text-ink-muted">Inspect calculation evidence</summary>
+                        <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-surface-muted p-3 text-[10px] text-ink-secondary">{JSON.stringify({ components: result.competency_summary, snapshot: result.input_snapshot_json }, null, 2)}</pre>
+                      </details>
+                    </td>
                   </tr>;
                 })}
               </tbody>
