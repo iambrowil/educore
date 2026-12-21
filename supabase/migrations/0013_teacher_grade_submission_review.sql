@@ -107,18 +107,33 @@ set search_path = public, pg_temp
 as $fn$
 declare
   v_offering_id uuid;
+  v_school_id uuid;
+  v_item_id uuid;
 begin
   if tg_table_name = 'assessment_items' then
-    v_offering_id := old.class_offering_id;
+    if tg_op = 'DELETE' then
+      v_offering_id := old.class_offering_id;
+      v_school_id := old.school_id;
+    else
+      v_offering_id := new.class_offering_id;
+      v_school_id := new.school_id;
+    end if;
   else
+    if tg_op = 'DELETE' then
+      v_item_id := old.assessment_item_id;
+      v_school_id := old.school_id;
+    else
+      v_item_id := new.assessment_item_id;
+      v_school_id := new.school_id;
+    end if;
     select ai.class_offering_id into v_offering_id
     from public.assessment_items ai
-    where ai.school_id = old.school_id and ai.id = old.assessment_item_id;
+    where ai.school_id = v_school_id and ai.id = v_item_id;
   end if;
 
   if exists (
     select 1 from public.grade_submission_batches b
-    where b.school_id = old.school_id
+    where b.school_id = v_school_id
       and b.class_offering_id = v_offering_id
       and b.status = 'submitted'
   ) then
@@ -132,13 +147,49 @@ $fn$;
 
 drop trigger if exists trg_lock_submitted_assessment_items on public.assessment_items;
 create trigger trg_lock_submitted_assessment_items
-  before update or delete on public.assessment_items
+  before insert or update or delete on public.assessment_items
   for each row execute function private.prevent_submitted_grade_evidence_change();
 
 drop trigger if exists trg_lock_submitted_assessment_scores on public.assessment_scores;
 create trigger trg_lock_submitted_assessment_scores
-  before update or delete on public.assessment_scores
+  before insert or update or delete on public.assessment_scores
   for each row execute function private.prevent_submitted_grade_evidence_change();
+
+create or replace function private.prevent_submitted_enrollment_change()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_school_id uuid;
+  v_offering_id uuid;
+begin
+  if tg_op = 'DELETE' then
+    v_school_id := old.school_id;
+    v_offering_id := old.class_offering_id;
+  else
+    v_school_id := new.school_id;
+    v_offering_id := new.class_offering_id;
+  end if;
+
+  if exists (
+    select 1 from public.grade_submission_batches b
+    where b.school_id = v_school_id
+      and b.class_offering_id = v_offering_id
+      and b.status = 'submitted'
+  ) then
+    raise exception 'The learner roster is locked while the class record is under administrator review.'
+      using errcode = '55000';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$fn$;
+
+drop trigger if exists trg_lock_submitted_subject_enrollments on public.student_subject_enrollments;
+create trigger trg_lock_submitted_subject_enrollments
+  before insert or update or delete on public.student_subject_enrollments
+  for each row execute function private.prevent_submitted_enrollment_change();
 
 create or replace function private.prevent_submitted_result_change()
 returns trigger
@@ -146,6 +197,19 @@ language plpgsql
 set search_path = public, pg_temp
 as $fn$
 begin
+  if tg_op = 'INSERT' then
+    if exists (
+      select 1 from public.grade_submission_batches b
+      where b.school_id = new.school_id
+        and b.class_offering_id = new.class_offering_id
+        and b.status = 'submitted'
+    ) then
+      raise exception 'Computed results are locked while the class record is awaiting review.'
+        using errcode = '55000';
+    end if;
+    return new;
+  end if;
+
   if exists (
     select 1 from public.grade_submission_batches b
     where b.school_id = old.school_id
@@ -172,6 +236,10 @@ end;
 $fn$;
 
 drop trigger if exists trg_lock_submitted_computed_results on public.computed_results;
+create trigger trg_lock_submitted_computed_results
+  before insert or update or delete on public.computed_results
+  for each row execute function private.prevent_submitted_result_change();
+
 create trigger trg_lock_submitted_computed_results
   before update or delete on public.computed_results
   for each row execute function private.prevent_submitted_result_change();
