@@ -1,0 +1,107 @@
+name: Supabase Non-Production Integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_ref:
+        description: "Supabase NON-PRODUCTION project ref (20-character project ID)"
+        required: true
+        type: string
+      confirm_non_production:
+        description: "Confirm this is a disposable/dedicated non-production project"
+        required: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-non-production-integration
+  cancel-in-progress: false
+
+jobs:
+  database-integration:
+    name: Apply migrations and run SQL integrity tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out selected branch
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Verify dedicated non-production target
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          PROJECT_REF: ${{ inputs.project_ref }}
+          CONFIRM_NON_PRODUCTION: ${{ inputs.confirm_non_production }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_NON_PRODUCTION" = "true" || {
+            echo "::error::Explicit non-production confirmation is required."
+            exit 1
+          }
+          test -n "$SUPABASE_TEST_DB_URL" || {
+            echo "::error::Add the SUPABASE_TEST_DB_URL repository secret for a dedicated test project."
+            exit 1
+          }
+          [[ "$PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || {
+            echo "::error::Project ref must be a 20-character Supabase project ID."
+            exit 1
+          }
+          python3 - "$SUPABASE_TEST_DB_URL" "$PROJECT_REF" <<'PY'
+          import sys
+          from urllib.parse import urlparse
+
+          parsed = urlparse(sys.argv[1])
+          expected = f"db.{sys.argv[2]}.supabase.co"
+          if parsed.scheme not in ("postgres", "postgresql") or parsed.hostname != expected:
+              raise SystemExit(
+                  f"Refusing database host {parsed.hostname!r}; expected dedicated test host {expected!r}."
+              )
+          if not parsed.username or not parsed.password:
+              raise SystemExit("Database URL must include its username and password.")
+          print(f"Verified dedicated Supabase database host: {expected}")
+          PY
+
+      - name: Apply migrations and run integrity tests
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          run_sql() {
+            echo "::group::$1"
+            psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --set ON_ERROR_STOP=1 --file "$1"
+            echo "::endgroup::"
+          }
+
+          run_sql supabase/migrations/0001_extensions_and_private_security.sql
+          run_sql supabase/migrations/0002_identity_schools_and_rbac.sql
+          run_sql supabase/migrations/0003_rls_helpers_and_identity_policies.sql
+          run_sql supabase/tests/0001_identity_rls_isolation_test.sql
+
+          run_sql supabase/migrations/0004_academic_calendar_and_curriculum.sql
+          run_sql supabase/migrations/0005_people_assignments_and_enrollments.sql
+          run_sql supabase/migrations/0006_academic_rls_and_lrn_policies.sql
+          run_sql supabase/tests/0002_academic_rls_isolation_test.sql
+
+          run_sql supabase/migrations/0007_excel_template_lab_and_storage.sql
+          run_sql supabase/tests/0003_template_lab_rls_test.sql
+
+          run_sql supabase/migrations/0008_policies_and_grading_configs.sql
+          run_sql supabase/migrations/0009_hybrid_assessments.sql
+          run_sql supabase/migrations/0010_results_revisions_and_audit.sql
+          run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+
+          run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
+          run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
+          run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
+
+          run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
+          run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
+
+          run_sql supabase/migrations/0014_published_report_portal_metadata.sql
+          run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
