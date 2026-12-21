@@ -197,6 +197,15 @@ begin
   if v_actor is null then
     raise exception 'Authentication is required.' using errcode = '42501';
   end if;
+  if exists (
+    select 1 from public.grade_submission_batches b
+    where b.school_id = p_school_id
+      and b.class_offering_id = p_class_offering_id
+      and b.status = 'submitted'
+  ) then
+    raise exception 'This class already has a submission awaiting review.' using errcode = '55000';
+  end if;
+
   if not private.has_permission(p_school_id, 'assessments.manage_assigned')
      or not private.is_assigned_teacher(p_school_id, p_class_offering_id) then
     raise exception 'You are not authorized to submit this class offering.' using errcode = '42501';
