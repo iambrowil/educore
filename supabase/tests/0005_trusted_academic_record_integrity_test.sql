@@ -49,11 +49,21 @@ begin
 
   if v_report_check is null
      or position('is_official' in v_report_check) = 0
-     or position('is_assigned_teacher' in v_report_check) = 0 then
+     or position('is_assigned_teacher' in v_report_check) = 0
+     or position('generated_by' in v_report_check) = 0 then
     raise exception 'FAIL: report snapshot policy does not distinguish official from draft snapshots.';
   end if;
 
-  raise notice 'PASS: direct revision/audit inserts are revoked; controlled revision RPC and official snapshot policy are present.';
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'trg_report_snapshots_prepare'
+      and tgrelid = 'public.report_snapshots'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: report snapshot provenance/tenant validation trigger is missing.';
+  end if;
+
+  raise notice 'PASS: direct revision/audit inserts are revoked; controlled revision RPC and scoped report snapshot protections are present.';
 end;
 $$;
 
