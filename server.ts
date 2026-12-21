@@ -18,6 +18,7 @@ import {
   TemplateValidationError,
   inspectXlsxBuffer,
 } from './server/templateInspector.ts';
+import { assertApiAuthConfigured, requireSchoolPermission } from './server/auth.ts';
 import {
   createConcurrencyGate,
   createRateLimiter,
@@ -80,7 +81,8 @@ function enforceSameOriginPost(req: Request, res: Response, next: NextFunction):
 async function startServer() {
   // Never expose first-run developer setup on a public production deployment.
   // Fail closed rather than allowing the first visitor to claim owner access.
-  assertDeveloperPasscodeConfigured(isProduction);\n  assertApiAuthConfigured(isProduction);
+  assertDeveloperPasscodeConfigured(isProduction);
+  assertApiAuthConfigured(isProduction);
 
   const app = express();
   app.disable('x-powered-by');
@@ -184,6 +186,7 @@ async function startServer() {
   // Uploaded bytes are never written to local disk and formulas/macros are never executed.
   app.post(
     '/api/templates/inspect',
+    requireSchoolPermission('templates.manage', isProduction),
     heavyRateLimit,
     heavyGate,
     upload.single('file'),
@@ -205,6 +208,7 @@ async function startServer() {
   // Formatted .xlsx report generator for grading sheets, summaries, and consolidated reports.
   app.post(
     '/api/reports/xlsx',
+    requireSchoolPermission('results.read_school', isProduction),
     heavyRateLimit,
     heavyGate,
     express.json({ limit: '1mb' }),
