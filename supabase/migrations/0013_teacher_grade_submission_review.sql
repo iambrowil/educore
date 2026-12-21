@@ -160,6 +160,7 @@ declare
   v_batch_id uuid := gen_random_uuid();
   v_config_version_id uuid;
   v_expected_count integer;
+  v_assignment_count integer;
   v_result_count integer;
   v_distinct_count integer;
   v_result_id uuid;
@@ -175,7 +176,8 @@ begin
     raise exception 'At least one learner result is required.' using errcode = '22023';
   end if;
 
-  select ca.config_version_id into v_config_version_id
+  select count(*), (array_agg(ca.config_version_id))[1]
+    into v_assignment_count, v_config_version_id
   from public.configuration_assignments ca
   join public.grading_configuration_versions gcv
     on gcv.school_id = ca.school_id and gcv.id = ca.config_version_id
@@ -184,8 +186,8 @@ begin
     and ca.status = 'active'
     and gcv.status = 'published';
 
-  if v_config_version_id is null then
-    raise exception 'No active published grading configuration is assigned.' using errcode = '22000';
+  if v_assignment_count <> 1 or v_config_version_id is null then
+    raise exception 'Exactly one active published grading configuration must be assigned.' using errcode = '22000';
   end if;
 
   select count(*) into v_expected_count
