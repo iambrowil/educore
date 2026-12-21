@@ -135,8 +135,8 @@ export async function fetchAcademicSnapshot(
         learningAreas: laRes.data ?? [],
         teachers: (tpRes.data ?? []).map((teacher) => ({
           ...teacher,
-          display_name: teacher.membership?.profile?.display_name ?? '',
-          email: teacher.membership?.profile?.email ?? '',
+          display_name: teacher.membership?.[0]?.profile?.[0]?.display_name ?? '',
+          email: teacher.membership?.[0]?.profile?.[0]?.email ?? '',
         })),
         sections: secRes.data ?? [],
         offerings: offRes.data ?? [],
