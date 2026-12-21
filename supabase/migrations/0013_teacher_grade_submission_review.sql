@@ -356,7 +356,7 @@ returns void
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $fn$
 begin
   if auth.uid() is null
      or not private.has_permission(p_school_id, 'assessments.manage_assigned')
@@ -372,7 +372,7 @@ begin
     raise exception 'This class already has a submission awaiting review.' using errcode = '55000';
   end if;
 end;
-$;
+$fn$;
 
 revoke all on function public.assert_teacher_offering_submission(uuid, uuid) from public, anon;
 grant execute on function public.assert_teacher_offering_submission(uuid, uuid) to authenticated;
