@@ -205,9 +205,23 @@ create policy report_snapshots_insert_authorized
   on public.report_snapshots for insert
   to authenticated
   with check (
-    (is_official = false and private.has_permission(school_id, 'results.read_school'))
+    (
+      is_official = false
+      and (
+        private.has_permission(school_id, 'results.read_school')
+        or (
+          class_offering_id is not null
+          and private.is_assigned_teacher(school_id, class_offering_id)
+        )
+      )
+    )
     or
-    (is_official = true and private.has_permission(school_id, 'results.finalize'))
+    (
+      is_official = true
+      and private.has_permission(school_id, 'results.finalize')
+      and class_offering_id is not null
+      and private.is_assigned_teacher(school_id, class_offering_id)
+    )
   );
 
 commit;
