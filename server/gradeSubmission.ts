@@ -72,7 +72,7 @@ export async function calculateAndSubmitGradeBatch(
       .eq('class_offering_id', classOfferingId)
       .eq('enrollment_status', 'enrolled'),
     userClient.from('assessment_items')
-      .select('id, item_code, title, component_key, assessment_mode, max_score, rubric_criteria, competency_code, sequence_no')
+      .select('id, item_code, title, component_key, config_version_id, assessment_mode, max_score, rubric_criteria, competency_code, sequence_no')
       .eq('school_id', schoolId)
       .eq('class_offering_id', classOfferingId)
       .eq('is_archived', false)
@@ -109,6 +109,16 @@ export async function calculateAndSubmitGradeBatch(
   const expectedEvidenceRows = students.length * items.length;
   if ((scoreRes.data ?? []).length !== expectedEvidenceRows) {
     throw new GradeSubmissionError('Record a score or explicitly mark every learner as missing, excused, or exempt for every assessment before submitting.');
+  }
+
+  for (const item of items) {
+    const component = config.components.find((candidate) => candidate.key === item.component_key);
+    if (item.config_version_id !== configRow.id || !component || component.assessment_mode !== item.assessment_mode) {
+      throw new GradeSubmissionError('An assessment does not match the active published grading configuration. Ask an administrator to correct the class setup.');
+    }
+    if (item.assessment_mode === 'numerical' && (!item.max_score || Number(item.max_score) <= 0)) {
+      throw new GradeSubmissionError('A numerical assessment has an invalid maximum score.');
+    }
   }
 
   const itemInputs: AssessmentItemInput[] = items.map((item) => ({
