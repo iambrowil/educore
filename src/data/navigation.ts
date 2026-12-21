@@ -23,7 +23,7 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
     heading: 'Workspace',
     items: [
       { label: 'Dashboard', to: '/', iconKey: 'overview' },
-      { label: 'Gradebook', to: '/gradebook', iconKey: 'gradebook' },
+      { label: 'Class Gradebook', to: '/teacher/gradebook', iconKey: 'gradebook' },
       { label: 'Reports & Exports', to: '/records', iconKey: 'records' },
       { label: 'School Hub', to: '/community', iconKey: 'community' },
       { label: 'Templates', to: '/templates', iconKey: 'templates' },
@@ -41,7 +41,8 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
 
 export const ROUTE_BREADCRUMBS: Record<string, { section: string; page: string }> = {
   '/': { section: 'Workspace', page: 'Dashboard' },
-  '/gradebook': { section: 'Workspace', page: 'Gradebook' },
+  '/gradebook': { section: 'Workspace', page: 'Gradebook Sandbox' },
+  '/teacher/gradebook': { section: 'Workspace', page: 'Class Gradebook' },
   '/modules/gradebook': { section: 'Workspace', page: 'Gradebook' },
   '/records': { section: 'Workspace', page: 'Reports & Exports' },
   '/modules/records': { section: 'Workspace', page: 'Reports & Exports' },
