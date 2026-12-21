@@ -32,6 +32,14 @@ interface AssessmentItem {
   competency_code: string | null;
   sequence_no: number;
 }
+interface SubmissionStatus {
+  id: string;
+  status: 'submitted' | 'returned' | 'approved' | 'published';
+  review_note: string;
+  submitted_at: string;
+  reviewed_at: string | null;
+}
+
 interface ScoreDraft {
   status: ScoreStatus;
   numeric: string;
@@ -77,6 +85,7 @@ export function TeacherGradebookPage() {
   const [creatingItem, setCreatingItem] = useState(false);
   const [scoresDirty, setScoresDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [submissionStatus, setSubmissionStatus] = useState<SubmissionStatus | null>(null);
 
   const selectedOffering = offerings.find((offering) => offering.id === selectedOfferingId) ?? null;
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
@@ -214,6 +223,32 @@ export function TeacherGradebookPage() {
 
   useEffect(() => { void loadOfferings(); }, [loadOfferings]);
   useEffect(() => { void loadOfferingData(); }, [loadOfferingData]);
+
+  useEffect(() => {
+    let active = true;
+    const loadSubmissionStatus = async () => {
+      if (!supabase || !schoolId || !selectedOfferingId) {
+        setSubmissionStatus(null);
+        return;
+      }
+      const { data, error: statusError } = await supabase.from('grade_submission_batches')
+        .select('id, status, review_note, submitted_at, reviewed_at')
+        .eq('school_id', schoolId)
+        .eq('class_offering_id', selectedOfferingId)
+        .order('submitted_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!active) return;
+      if (statusError) {
+        setSubmissionStatus(null);
+        return;
+      }
+      setSubmissionStatus(data as SubmissionStatus | null);
+    };
+    void loadSubmissionStatus();
+    return () => { active = false; };
+  }, [schoolId, selectedOfferingId, notice]);
+
   useEffect(() => { void loadScores(); }, [loadScores]);
 
   const updateScore = (studentId: string, patch: Partial<ScoreDraft>) => {
@@ -326,6 +361,10 @@ export function TeacherGradebookPage() {
       setError('A valid signed-in school session is required to submit grades.');
       return;
     }
+    if (submissionStatus && ['submitted', 'approved', 'published'].includes(submissionStatus.status)) {
+      setError('This class record has already been submitted or finalized. Wait for administrator review or start a new academic period.');
+      return;
+    }
     if (scoresDirty) {
       setError('Save your current assessment edits before calculating and submitting the class record.');
       return;
@@ -350,6 +389,13 @@ export function TeacherGradebookPage() {
       }
       setNotice('Calculated and submitted ' + (payload.learnerCount ?? students.length) +
         ' learner result(s) for independent administrator review. Submission reference: ' + payload.batchId);
+      setSubmissionStatus({
+        id: payload.batchId,
+        status: 'submitted',
+        review_note: '',
+        submitted_at: new Date().toISOString(),
+        reviewed_at: null,
+      });
     } catch {
       setError('The trusted grade submission service could not be reached. Your saved assessment evidence remains unchanged.');
     } finally {
