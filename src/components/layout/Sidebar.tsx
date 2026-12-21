@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import {
   BookOpenCheck,
   FileSpreadsheet,
+  GraduationCap,
   FolderKanban,
   LayoutGrid,
   LogOut,
@@ -34,6 +35,8 @@ function renderNavIcon(iconKey: NavItemConfig['iconKey']) {
       return <MessageSquareText className={iconClass} aria-hidden="true" />;
     case 'templates':
       return <FileSpreadsheet className={iconClass} aria-hidden="true" />;
+    case 'academic':
+      return <GraduationCap className={iconClass} aria-hidden="true" />;
     case 'account':
       return <UserRound className={iconClass} aria-hidden="true" />;
   }

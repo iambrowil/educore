@@ -7,6 +7,7 @@ export interface NavItemConfig {
     | 'records'
     | 'community'
     | 'templates'
+    | 'academic'
     | 'account';
 }
 
@@ -26,6 +27,7 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
       { label: 'Reports & Exports', to: '/records', iconKey: 'records' },
       { label: 'School Hub', to: '/community', iconKey: 'community' },
       { label: 'Templates', to: '/templates', iconKey: 'templates' },
+      { label: 'Academic Setup', to: '/academic', iconKey: 'academic' },
     ],
   },
   {
