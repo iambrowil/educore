@@ -267,6 +267,22 @@ export async function createLearningArea(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
+export async function updateLearningArea(
+  schoolId: string,
+  learningAreaId: string,
+  payload: { code: string; title: string; track: string },
+): Promise<ServiceResult> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { error } = await client
+    .from('learning_areas')
+    .update(payload)
+    .eq('school_id', schoolId)
+    .eq('id', learningAreaId);
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
 export async function createSection(
   schoolId: string,
   payload: {
