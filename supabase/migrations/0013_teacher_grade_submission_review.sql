@@ -275,10 +275,6 @@ create trigger trg_lock_submitted_computed_results
   before insert or update or delete on public.computed_results
   for each row execute function private.prevent_submitted_result_change();
 
-create trigger trg_lock_submitted_computed_results
-  before update or delete on public.computed_results
-  for each row execute function private.prevent_submitted_result_change();
-
 create or replace function public.submit_grade_batch(
   p_school_id uuid,
   p_class_offering_id uuid,
