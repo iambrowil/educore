@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -47,6 +47,7 @@ export function AcademicStructurePage() {
   const [gradingResults, setGradingResults] = useState<ComputedResultSummary[]>([]);
   const [gradingLoading, setGradingLoading] = useState(false);
   const [gradingError, setGradingError] = useState<string | null>(null);
+  const requestSequence = useRef(0);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -58,6 +59,7 @@ export function AcademicStructurePage() {
   const canManageLrn = hasPermission('students.manage_lrn');
 
   const loadSnapshot = useCallback(async () => {
+    const requestId = ++requestSequence.current;
     if (!isLive || !schoolId) {
       setSnapshot(EMPTY_SNAPSHOT);
       setGradingResults([]);
@@ -68,10 +70,16 @@ export function AcademicStructurePage() {
 
     setIsLoading(true);
     setLoadError(null);
+    setSnapshot(EMPTY_SNAPSHOT);
+    setGradingResults([]);
+    setGradingError(null);
+    setGradingLoading(canReviewResults);
     const result = await fetchAcademicSnapshot(schoolId, canReadLrn);
+    if (requestId !== requestSequence.current) return;
     setIsLoading(false);
 
     if (!result.ok || !result.data) {
+      setGradingLoading(false);
       setLoadError(result.error ?? 'Could not load academic structure records.');
       return;
     }
@@ -80,6 +88,7 @@ export function AcademicStructurePage() {
     if (canReviewResults) {
       setGradingLoading(true);
       const grading = await fetchComputedResults(schoolId);
+      if (requestId !== requestSequence.current) return;
       setGradingLoading(false);
       if (grading.ok && grading.data) {
         setGradingResults(grading.data);
