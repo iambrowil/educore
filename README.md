@@ -147,7 +147,7 @@ npm install
 npm run dev
 
 # Run deterministic calculation engine QA tests
-npx vitest run
+npm test
 
 # Type-check with TypeScript
 npm run lint
@@ -158,7 +158,7 @@ npm run build
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or real secret keys to GitHub.
+Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or real secret keys to GitHub. Before deploying, configure `DEVELOPER_PASSCODE` as a strong server-side secret in Render. Production startup intentionally fails if it is absent; public first-run passcode claiming is disabled.
 
 | Variable | Scope | Needed In | Notes |
 | :--- | :--- | :--- | :--- |
@@ -166,7 +166,7 @@ Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or 
 | `VITE_SUPABASE_ANON_KEY` | Client | Phase 1 | Public anon key constrained by RLS |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server Only | Phase 1 | Never prefix with `VITE_` or expose to browser |
 | `API_PORT` / `NODE_ENV` | Server Only | Phase 1 | Express server runtime config |
-| `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Used only for redacted template header mapping |
+| `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Used only for redacted template header mapping |\n| `DEVELOPER_PASSCODE` | Server Only | Production | Required server secret; production startup fails if it is missing |
 
 ---
 
