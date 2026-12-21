@@ -75,7 +75,8 @@ export async function calculateAndSubmitGradeBatch(
       .eq('school_id', schoolId)
       .eq('class_offering_id', classOfferingId)
       .eq('is_archived', false)
-      .order('sequence_no', { ascending: true }),
+      .order('sequence_no', { ascending: true })
+      .order('id', { ascending: true }),
   ]);
   if (enrollmentRes.error || itemRes.error) {
     throw new GradeSubmissionError('Could not load the assigned class roster or assessments.', 403);
