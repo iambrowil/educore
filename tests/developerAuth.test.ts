@@ -1,6 +1,9 @@
 import { env } from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { assertDeveloperPasscodeConfigured } from '../server/developerAuth';
+import {
+  assertDeveloperPasscodeConfigured,
+  claimInitialDeveloperPasscode,
+} from '../server/developerAuth';
 
 const originalPasscode = env.DEVELOPER_PASSCODE;
 
@@ -28,5 +31,21 @@ describe('production developer passcode configuration', () => {
   it('keeps first-run setup available in non-production environments', () => {
     delete env.DEVELOPER_PASSCODE;
     expect(() => assertDeveloperPasscodeConfigured(false)).not.toThrow();
+  });
+});
+
+describe('developer first-run passcode claiming', () => {
+  it('allows only one winner when two setup requests arrive concurrently', async () => {
+    delete env.DEVELOPER_PASSCODE;
+
+    const results = await Promise.all([
+      claimInitialDeveloperPasscode('first-test-passcode'),
+      claimInitialDeveloperPasscode('second-test-passcode'),
+    ]);
+
+    expect(results.filter((result) => result.ok)).toHaveLength(1);
+    expect(
+      results.filter((result) => !result.ok && result.status === 409),
+    ).toHaveLength(1);
   });
 });
