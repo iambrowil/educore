@@ -9,6 +9,7 @@ import {
   createGradeLevel,
   createLearningArea,
   createSchoolCurriculum,
+  updateLearningArea,
 } from '../academicService';
 import type {
   CurriculumRecord,
@@ -455,6 +456,7 @@ export function CurriculumTab({
         </section>}
 
         {view === 'subjects' && <section className="overflow-hidden rounded-lg border border-line bg-surface">
+          {editSubjectNotice && <p role="status" className="border-b border-line px-5 py-3 text-xs text-verified">{editSubjectNotice}</p>}
           <div className="border-b border-line px-5 py-3.5">
             <h3 className="text-sm font-semibold text-ink">Subjects ({learningAreas.length})</h3>
           </div>
