@@ -11,6 +11,11 @@ import {
   TemplateValidationError,
   inspectXlsxBuffer,
 } from './server/templateInspector.ts';
+import {
+  createConcurrencyGate,
+  createRateLimiter,
+  statusFromHttpError,
+} from './server/apiGuards.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -29,6 +34,14 @@ const upload = multer({
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  // Render sits behind a proxy; trust one hop so req.ip is the real client (needed for rate limiting).
+  app.set('trust proxy', 1);
+
+  // Stopgap abuse guards for the two expensive endpoints (see server/apiGuards.ts).
+  const heavyRateLimit = createRateLimiter({ windowMs: 60_000, max: 20 });
+  // One at a time: inspecting a real DepEd class record peaks near 170 MB above baseline (measured),
+  // so two in parallel would not fit a 512 MB instance.
+  const heavyGate = createConcurrencyGate(1);
 
   // Baseline response hardening headers (iframe embedding remains permitted for preview).
   app.use((_req, res, next) => {
@@ -45,6 +58,8 @@ async function startServer() {
   // Uploaded bytes are never written to local disk and formulas/macros are never executed.
   app.post(
     '/api/templates/inspect',
+    heavyRateLimit,
+    heavyGate,
     upload.single('file'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -64,7 +79,9 @@ async function startServer() {
   // Formatted .xlsx report generator for grading sheets, summaries, and consolidated reports.
   app.post(
     '/api/reports/xlsx',
-    express.json({ limit: '4mb' }),
+    heavyRateLimit,
+    heavyGate,
+    express.json({ limit: '1mb' }),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { buffer, filename } = await buildReportWorkbookBuffer(req.body);
@@ -81,6 +98,11 @@ async function startServer() {
     },
   );
 
+  // Unknown API routes must return a JSON 404, not the SPA's index.html.
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Not found.' });
+  });
+
   // API error handler — return safe, plain-language errors without stack traces.
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof multer.MulterError) {
@@ -94,6 +116,12 @@ async function startServer() {
 
     if (err instanceof TemplateValidationError || err instanceof ReportValidationError) {
       res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+
+    const httpError = statusFromHttpError(err);
+    if (httpError) {
+      res.status(httpError.status).json({ error: httpError.message });
       return;
     }
 
