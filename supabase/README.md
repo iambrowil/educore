@@ -55,7 +55,7 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 
 | `migrations/0011_school_hub_chat_announcements.sql` | Adds school hub announcements and chat persistence. | `0001`–`0010` |
 | `migrations/0012_trusted_academic_record_integrity.sql` | Hardens result revision provenance, trusted report snapshot checksums, and direct revision/audit write restrictions. | `0001`–`0011` |
-| `migrations/0013_teacher_grade_submission_review.sql` | Adds teacher submission batches, append-only review events, complete-roster checks, database SHA-256 checksums, evidence locks during review, reviewer separation, and atomic approval/finalization. Authenticated clients cannot write computed results directly; the trusted server calculator is the only draft writer. | `0001`–`0012` |
+| `migrations/0013_teacher_grade_submission_review.sql` | Adds teacher submission batches, append-only review events, complete-roster checks, live snapshot verification against the published config and saved evidence, database SHA-256 checksums, roster/assessment/config/result locks during review, reviewer separation, and atomic approval/finalization. Authenticated clients cannot write computed results directly; the trusted server calculator is the only draft writer. | `0001`–`0012` |
 | `tests/0005_trusted_academic_record_integrity_test.sql` | Catalog/privilege verification for trusted revisions and report publication. | `0001`–`0012` |
 | `tests/0006_grade_submission_review_integrity_test.sql` | Catalog/privilege verification for trusted grade calculation, submission/review RPCs, immutable review events, and submitted-evidence locks. | `0001`–`0013` |
 
