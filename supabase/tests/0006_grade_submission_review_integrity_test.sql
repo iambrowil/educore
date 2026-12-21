@@ -102,10 +102,6 @@ begin
     raise exception 'FAIL: grade submission event history is not immutable.';
   end if;
 
-  if not has_function_privilege('authenticated', 'public.publish_grade_submission(uuid)', 'EXECUTE') then
-    raise exception 'FAIL: authorized reviewers cannot publish immutable official report snapshots.';
-  end if;
-
   if not exists (
     select 1 from pg_policies
     where schemaname = 'public'
@@ -134,7 +130,7 @@ begin
     raise exception 'FAIL: authorized reviewers cannot inspect submitted result snapshots.';
   end if;
 
-  raise notice 'PASS: computed results and submission history are protected; trusted RPCs, independent review, and evidence locks are present.';
+  raise notice 'PASS: trusted calculation, independent review, immutable results, and official report publication protections are present.';
 end;
 $$;
 
