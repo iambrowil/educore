@@ -346,7 +346,7 @@ export function SectionsTab({
                 <option value="">Unassigned</option>
                 {teachers.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.employee_number || 'Teacher'} {t.position_title ? `· ${t.position_title}` : ''}
+                    {t.display_name || t.employee_number || 'Teacher'} {t.position_title ? `· ${t.position_title}` : ''}
                   </option>
                 ))}
               </select>
