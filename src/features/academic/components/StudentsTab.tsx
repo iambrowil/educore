@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   extractFieldErrors,
   studentSchema,
@@ -48,6 +48,7 @@ export function StudentsTab({
   onRefresh,
 }: StudentsTabProps) {
   const [studentSearch, setStudentSearch] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
   const [studentStatus, setStudentStatus] = useState('all');
   const [studentNumber, setStudentNumber] = useState('');
   const [firstName, setFirstName] = useState('');
@@ -72,6 +73,18 @@ export function StudentsTab({
   const activeStuId = enrStudentId || students[0]?.id || '';
   const activeSectionStudentId = sectionStudentId || students[0]?.id || '';
   const activeSectionId = sectionId || sections.find((section) => section.status === 'active')?.id || '';
+  const filteredStudents = useMemo(() => students.filter((student) => {
+    const query = studentSearch.trim().toLowerCase();
+    const fullName = `${student.last_name}, ${student.first_name} ${student.middle_name ?? ''} ${student.suffix ?? ''}`.toLowerCase();
+    const matchesQuery = !query || fullName.includes(query) || student.student_number.toLowerCase().includes(query);
+    return matchesQuery && (studentStatus === 'all' || student.status === studentStatus);
+  }), [students, studentSearch, studentStatus]);
+  const studentPageSize = 25;
+  const studentPageCount = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
+  const safeStudentPage = Math.min(studentPage, studentPageCount);
+  const visibleStudents = filteredStudents.slice((safeStudentPage - 1) * studentPageSize, safeStudentPage * studentPageSize);
+
+
   const activeOffId = enrOfferingId || offerings[0]?.id || '';
 
   const handleCreateStudent = async (event: FormEvent) => {
@@ -422,11 +435,11 @@ export function StudentsTab({
         <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_180px]">
           <label className="block">
             <span className="sr-only">Search students</span>
-            <input value={studentSearch} onChange={(e) => setStudentSearch(e.target.value)} placeholder="Search by name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
+            <input value={studentSearch} onChange={(e) => { setStudentSearch(e.target.value); setStudentPage(1); }} placeholder="Search by name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
           </label>
           <label className="block">
             <span className="sr-only">Filter by student status</span>
-            <select value={studentStatus} onChange={(e) => setStudentStatus(e.target.value)} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
+            <select value={studentStatus} onChange={(e) => { setStudentStatus(e.target.value); setStudentPage(1); }} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
               <option value="all">All statuses</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -443,11 +456,7 @@ export function StudentsTab({
               ? 'No student records added yet.'
               : 'Zero fake student records displayed. Connect Supabase to load authorized learner records.'}
           </p>
-        ) : students.filter((stu) => {
-          const query = studentSearch.trim().toLowerCase();
-          const fullName = `${stu.last_name}, ${stu.first_name} ${stu.middle_name ?? ''} ${stu.suffix ?? ''}`.toLowerCase();
-          return (!query || fullName.includes(query) || stu.student_number.toLowerCase().includes(query)) && (studentStatus === 'all' || stu.status === studentStatus);
-        }).length === 0 ? (
+        ) : filteredStudents.length === 0 ? (
           <p className="px-5 py-6 text-sm text-ink-secondary">No students match these filters. Try another name, number, or status.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -462,12 +471,7 @@ export function StudentsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {students.filter((stu) => {
-                  const query = studentSearch.trim().toLowerCase();
-                  const fullName = `${stu.last_name}, ${stu.first_name} ${stu.middle_name ?? ''} ${stu.suffix ?? ''}`.toLowerCase();
-                  const matchesQuery = !query || fullName.includes(query) || stu.student_number.toLowerCase().includes(query);
-                  return matchesQuery && (studentStatus === 'all' || stu.status === studentStatus);
-                }).map((stu) => (
+                {visibleStudents.map((stu) => (
                   <tr key={stu.id}>
                     <td className="px-5 py-3 font-mono text-xs text-ink tabular-nums">
                       {stu.student_number}
@@ -490,6 +494,16 @@ export function StudentsTab({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {filteredStudents.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+            <p className="text-xs text-ink-muted">Showing {(safeStudentPage - 1) * studentPageSize + 1}–{Math.min(safeStudentPage * studentPageSize, filteredStudents.length)} of {filteredStudents.length} matching students</p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setStudentPage((page) => Math.max(1, page - 1))} disabled={safeStudentPage <= 1} className="min-h-[36px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-40">Previous</button>
+              <span className="text-xs tabular-nums text-ink-muted">Page {safeStudentPage} of {studentPageCount}</span>
+              <button type="button" onClick={() => setStudentPage((page) => Math.min(studentPageCount, page + 1))} disabled={safeStudentPage >= studentPageCount} className="min-h-[36px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-40">Next</button>
+            </div>
           </div>
         )}
       </section>
