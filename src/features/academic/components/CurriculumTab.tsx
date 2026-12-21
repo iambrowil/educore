@@ -168,9 +168,9 @@ export function CurriculumTab({
 
   return (
     <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className={view === 'subjects' ? "grid gap-6 lg:grid-cols-1" : "grid gap-6 lg:grid-cols-2"}>
         {view === 'catalog' && (
-        {/* Grade Level Form */}
+        /* Grade Level Form */
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add Grade Level</h2>
           <form onSubmit={handleAddGrade} noValidate className="mt-4 space-y-3">
@@ -247,7 +247,7 @@ export function CurriculumTab({
         )}
 
         {view === 'catalog' && (
-        {/* School Curriculum Form */}
+        /* School Curriculum Form */
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add School Curriculum</h2>
           <p className="mt-1 text-xs text-ink-muted">
@@ -308,7 +308,7 @@ export function CurriculumTab({
         )}
 
         {view === 'subjects' && (
-        {/* Learning Area / Subject Form */}
+        /* Learning Area / Subject Form */
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add Learning Area / Subject</h2>
           <form onSubmit={handleAddSubject} noValidate className="mt-4 space-y-3">
