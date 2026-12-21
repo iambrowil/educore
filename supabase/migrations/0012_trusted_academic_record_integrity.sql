@@ -107,7 +107,119 @@ begin
 
   if p_input_snapshot_json is null
      or p_competency_summary is null
-     or p_snapshot_checksum !~ '^[0-9a-f]{64}$'
+     or p_snapshot_checksum is null
+     or p_snapshot_checksum !~ '^[0-9a-f]{64}
+     or char_length(btrim(coalesce(p_engine_version, ''))) not between 1 and 40 then
+    raise exception 'Revision snapshot, checksum, and engine version are required and must be valid.'
+      using errcode = '22023';
+  end if;
+
+  select *
+  into v_result
+  from public.computed_results
+  where id = p_computed_result_id
+  for update;
+
+  if not found then
+    raise exception 'Computed result not found.'
+      using errcode = 'P0002';
+  end if;
+
+  if v_result.result_status not in ('finalized', 'revised') then
+    raise exception 'Only finalized results can use the revision workflow.'
+      using errcode = '22000';
+  end if;
+
+  if not private.has_permission(v_result.school_id, 'results.revise') then
+    raise exception 'The results.revise permission is required.'
+      using errcode = '42501';
+  end if;
+
+  v_previous_snapshot := jsonb_build_object(
+    'result_status', v_result.result_status,
+    'raw_weighted_score', v_result.raw_weighted_score,
+    'final_numeric_grade', v_result.final_numeric_grade,
+    'final_descriptor', v_result.final_descriptor,
+    'competency_summary', v_result.competency_summary,
+    'input_snapshot_json', v_result.input_snapshot_json,
+    'snapshot_checksum', v_result.snapshot_checksum,
+    'engine_version', v_result.engine_version
+  );
+
+  v_new_snapshot := jsonb_build_object(
+    'result_status', 'revised',
+    'raw_weighted_score', p_raw_weighted_score,
+    'final_numeric_grade', p_final_numeric_grade,
+    'final_descriptor', p_final_descriptor,
+    'competency_summary', p_competency_summary,
+    'input_snapshot_json', p_input_snapshot_json,
+    'snapshot_checksum', p_snapshot_checksum,
+    'engine_version', p_engine_version
+  );
+
+  insert into public.result_revisions (
+    id, school_id, computed_result_id, previous_snapshot, new_snapshot,
+    reason, requested_by
+  ) values (
+    v_revision_id, v_result.school_id, v_result.id,
+    v_previous_snapshot, v_new_snapshot, btrim(p_reason), auth.uid()
+  );
+
+  update public.computed_results
+  set result_status = 'revised',
+      raw_weighted_score = p_raw_weighted_score,
+      final_numeric_grade = p_final_numeric_grade,
+      final_descriptor = p_final_descriptor,
+      competency_summary = p_competency_summary,
+      input_snapshot_json = p_input_snapshot_json,
+      snapshot_checksum = p_snapshot_checksum,
+      engine_version = p_engine_version
+  where id = v_result.id;
+
+  insert into public.audit_logs (
+    school_id, actor_profile_id, action_code, entity_table, entity_id, details_json
+  ) values (
+    v_result.school_id,
+    auth.uid(),
+    'result.revised',
+    'computed_results',
+    v_result.id,
+    jsonb_build_object('revision_id', v_revision_id, 'reason', btrim(p_reason))
+  );
+
+  return v_revision_id;
+end;
+$$;
+
+revoke all on function public.revise_computed_result(
+  uuid, text, numeric, numeric, text, jsonb, jsonb, text, text
+) from public, anon;
+grant execute on function public.revise_computed_result(
+  uuid, text, numeric, numeric, text, jsonb, jsonb, text, text
+) to authenticated;
+
+-- No client can manufacture a revision or audit event independently of the RPC.
+drop policy if exists result_revisions_insert_authorized on public.result_revisions;
+revoke insert on public.result_revisions from anon, authenticated;
+revoke insert on public.audit_logs from anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 2. Only users authorized to finalize may create official report snapshots.
+--    School-wide readers may create draft/non-official snapshots only.
+-- ---------------------------------------------------------------------------
+drop policy if exists report_snapshots_insert_authorized on public.report_snapshots;
+
+create policy report_snapshots_insert_authorized
+  on public.report_snapshots for insert
+  to authenticated
+  with check (
+    (is_official = false and private.has_permission(school_id, 'results.read_school'))
+    or
+    (is_official = true and private.has_permission(school_id, 'results.finalize'))
+  );
+
+commit;
+
      or char_length(btrim(coalesce(p_engine_version, ''))) not between 1 and 40 then
     raise exception 'Revision snapshot, checksum, and engine version are required and must be valid.'
       using errcode = '22023';
