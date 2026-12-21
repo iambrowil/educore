@@ -22,6 +22,7 @@ interface ResultRow {
   input_snapshot_json: Record<string, unknown>;
   competency_summary: Record<string, unknown>;
 }
+interface PublishedSnapshot { id: string; payload_checksum: string; created_at: string; }
 interface StudentLabel {
   id: string;
   first_name: string;
@@ -43,6 +44,7 @@ export function GradeSubmissionReviewPage() {
   const [results, setResults] = useState<Record<string, ResultRow[]>>({});
   const [students, setStudents] = useState<Record<string, StudentLabel>>({});
   const [offeringLabels, setOfferingLabels] = useState<Record<string, string>>({});
+  const [publishedSnapshots, setPublishedSnapshots] = useState<Record<string, PublishedSnapshot>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -59,7 +61,7 @@ export function GradeSubmissionReviewPage() {
     setError(null);
     const { data, error: batchError } = await supabase.from('grade_submission_batches')
       .select('id, school_id, class_offering_id, config_version_id, submitted_by, status, result_ids, submitted_at')
-      .eq('school_id', schoolId).in('status', ['submitted', 'approved'])
+      .eq('school_id', schoolId).in('status', ['submitted', 'approved', 'published'])
       .order('submitted_at', { ascending: true });
     if (batchError) {
       setError('Could not load pending grade submissions. Confirm migration 0013 and review permissions.');
@@ -74,6 +76,7 @@ export function GradeSubmissionReviewPage() {
       setResults({});
       setStudents({});
       setOfferingLabels({});
+      setPublishedSnapshots({});
       setLoading(false);
       return;
     }
@@ -117,11 +120,37 @@ export function GradeSubmissionReviewPage() {
         periodMap[offering.academic_period_id] ?? 'Period',
       ].join(' · ');
     }
+    const publishedOfferingIds = rows.filter((row) => row.status === 'published').map((row) => row.class_offering_id);
+    const snapshotMap: Record<string, PublishedSnapshot> = {};
+    if (publishedOfferingIds.length > 0) {
+      const snapshotRes = await supabase.from('report_snapshots')
+        .select('id, payload_json, payload_checksum, created_at')
+        .eq('school_id', schoolId)
+        .eq('report_type', 'class_record')
+        .eq('is_official', true)
+        .in('class_offering_id', [...new Set(publishedOfferingIds)]);
+      if (snapshotRes.error) {
+        setError('Could not load published report snapshot references.');
+        setLoading(false);
+        return;
+      }
+      for (const batch of rows.filter((row) => row.status === 'published')) {
+        const match = (snapshotRes.data ?? []).find((snapshot) =>
+          (snapshot.payload_json as Record<string, unknown>)?.submission_batch_id === batch.id
+        );
+        if (match) snapshotMap[batch.id] = {
+          id: match.id,
+          payload_checksum: match.payload_checksum,
+          created_at: match.created_at,
+        };
+      }
+    }
     const resultMap: Record<string, ResultRow[]> = {};
     for (const batch of rows) resultMap[batch.id] = resultRows.filter((result) => batch.result_ids.includes(result.id));
     setResults(resultMap);
     setStudents(studentMap);
     setOfferingLabels(labelMap);
+    setPublishedSnapshots(snapshotMap);
     setLoading(false);
   }, [schoolId, canReview]);
 
@@ -186,11 +215,11 @@ export function GradeSubmissionReviewPage() {
       {error && <div role="alert" className="rounded-lg border border-line px-4 py-3 text-sm text-blocked">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-line px-4 py-3 text-sm text-verified">{notice}</div>}
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-ink-secondary">{submissions.length} submission(s) awaiting review or publication</p>
+        <p className="text-sm text-ink-secondary">{submissions.length} submission(s) in review, publication, or history</p>
         <button type="button" onClick={() => void load()} disabled={loading} className="min-h-[40px] rounded-md border border-line-strong px-3 text-sm font-medium text-ink disabled:opacity-60">{loading ? 'Refreshing…' : 'Refresh queue'}</button>
       </div>
       {loading && <p className="text-sm text-ink-muted">Loading submissions…</p>}
-      {!loading && submissions.length === 0 && <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">There are no grade submissions awaiting review or publication.</section>}
+      {!loading && submissions.length === 0 && <section className="rounded-lg border border-line bg-surface p-6 text-sm text-ink-secondary">There are no grade submissions to review or publication history yet.</section>}
       {submissions.map((batch) => (
         <section key={batch.id} className="space-y-4 rounded-lg border border-line bg-surface p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -199,7 +228,7 @@ export function GradeSubmissionReviewPage() {
               <p className="mt-1 text-xs text-ink-muted">Submitted {new Date(batch.submitted_at).toLocaleString()} · {results[batch.id]?.length ?? 0} learner result(s)</p>
               <p className="mt-1 break-all font-mono text-[10px] text-ink-muted">Submission {batch.id}</p>
             </div>
-            <span className="rounded-full border border-line px-3 py-1 text-xs font-medium text-ink-secondary">{batch.status === 'approved' ? 'Approved · ready to publish' : 'Awaiting review'}</span>
+            <span className="rounded-full border border-line px-3 py-1 text-xs font-medium text-ink-secondary">{batch.status === 'published' ? 'Published' : batch.status === 'approved' ? 'Approved · ready to publish' : 'Awaiting review'}</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[520px] text-left text-sm">
@@ -222,7 +251,18 @@ export function GradeSubmissionReviewPage() {
               </tbody>
             </table>
           </div>
-          {batch.status === 'submitted' ? (
+          {batch.status === 'published' ? (
+            <div className="rounded-md border border-line bg-surface-muted p-3 text-xs text-ink-secondary">
+              <p className="font-medium text-ink">Immutable official report published</p>
+              {publishedSnapshots[batch.id] ? (
+                <>
+                  <p className="mt-1 break-all font-mono">Snapshot ID: {publishedSnapshots[batch.id].id}</p>
+                  <p className="mt-1 break-all font-mono">SHA-256: {publishedSnapshots[batch.id].payload_checksum}</p>
+                  <p className="mt-1">Published {new Date(publishedSnapshots[batch.id].created_at).toLocaleString()}</p>
+                </>
+              ) : <p className="mt-1">The batch is published; its immutable snapshot reference could not be loaded.</p>}
+            </div>
+          ) : batch.status === 'submitted' ? (
             <>
               <label className="block text-xs font-medium text-ink">Review note (required when returning)
                 <textarea value={notes[batch.id] ?? ''} onChange={(event) => setNotes((current) => ({ ...current, [batch.id]: event.target.value }))} maxLength={1000} rows={2} className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal" placeholder="Explain corrections needed, or leave blank to approve." />
