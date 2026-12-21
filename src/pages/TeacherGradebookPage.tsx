@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
-import type { GradingComponentDefinition, GradingConfigDefinition, CompetencyRating, ScoreStatus } from '../features/grading/calculationTypes';
+import { calculateLearnerResult, ENGINE_VERSION } from '../features/grading/calculationEngine';
+import type { AssessmentItemInput, LearnerScoreInput, GradingComponentDefinition, GradingConfigDefinition, CompetencyRating, ScoreStatus } from '../features/grading/calculationTypes';
 
 interface Offering {
   id: string;
@@ -75,6 +76,8 @@ export function TeacherGradebookPage() {
   const [newComponent, setNewComponent] = useState('');
   const [newMaxScore, setNewMaxScore] = useState('20');
   const [creatingItem, setCreatingItem] = useState(false);
+  const [scoresDirty, setScoresDirty] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedOffering = offerings.find((offering) => offering.id === selectedOfferingId) ?? null;
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
@@ -205,6 +208,7 @@ export function TeacherGradebookPage() {
       };
     }
     setScores(next);
+    setScoresDirty(false);
   }, [schoolId, selectedItemId]);
 
   useEffect(() => { void loadOfferings(); }, [loadOfferings]);
@@ -212,6 +216,7 @@ export function TeacherGradebookPage() {
   useEffect(() => { void loadScores(); }, [loadScores]);
 
   const updateScore = (studentId: string, patch: Partial<ScoreDraft>) => {
+    setScoresDirty(true);
     setScores((current) => ({
       ...current,
       [studentId]: { ...(current[studentId] ?? EMPTY_SCORE), ...patch },
@@ -309,7 +314,111 @@ export function TeacherGradebookPage() {
       setError('Scores were not saved. Check your class assignment, assessment permissions, and score limits.');
       return;
     }
+    setScoresDirty(false);
     setNotice(`Saved ${rows.length} learner score record(s).`);
+  };
+
+  const handleCalculateAndSubmit = async () => {
+    if (!supabase || !schoolId || !selectedOffering || !config || !canManageScores) return;
+    if (scoresDirty) {
+      setError('Save your current assessment edits before calculating and submitting the class record.');
+      return;
+    }
+    if (items.length === 0 || students.length === 0) {
+      setError('Add assessments and confirm the enrolled learner roster before submission.');
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    setNotice(null);
+    const { data: scoreRows, error: scoreLoadError } = await supabase.from('assessment_scores')
+      .select('student_id, assessment_item_id, score_status, numeric_score, descriptive_value, rubric_levels_json, competency_rating')
+      .eq('school_id', schoolId)
+      .in('assessment_item_id', items.map((item) => item.id));
+    if (scoreLoadError) {
+      setSubmitting(false);
+      setError('Could not load the complete saved assessment evidence for calculation.');
+      return;
+    }
+    const itemInputs: AssessmentItemInput[] = items.map((item) => ({
+      item_id: item.id,
+      component_key: item.component_key,
+      title: item.title,
+      assessment_mode: item.assessment_mode,
+      ...(item.max_score !== null ? { max_score: item.max_score } : {}),
+    }));
+    const resultRows = [];
+    const resultErrors: string[] = [];
+    for (const student of students) {
+      const learnerScores: LearnerScoreInput[] = (scoreRows ?? [])
+        .filter((row) => row.student_id === student.id)
+        .map((row) => {
+          const rubric = row.rubric_levels_json && typeof row.rubric_levels_json === 'object'
+            ? String((row.rubric_levels_json as Record<string, unknown>).level_key ?? '')
+            : '';
+          return {
+            item_id: row.assessment_item_id,
+            status: row.score_status as ScoreStatus,
+            numeric_score: row.numeric_score === null ? null : Number(row.numeric_score),
+            descriptive_value: row.descriptive_value,
+            rubric_level_key: rubric || null,
+            competency_rating: (row.competency_rating ?? null) as CompetencyRating | null,
+          };
+        });
+      const computed = calculateLearnerResult(config.definition_json, itemInputs, learnerScores);
+      if (computed.status !== 'complete' || (computed.final_numeric_grade === null && !computed.final_descriptor)) {
+        resultErrors.push(student.last_name + ', ' + student.first_name + ': ' +
+          (computed.validation_errors.join(' ') || 'Incomplete evidence; no publishable result yet.'));
+        continue;
+      }
+      resultRows.push({
+        school_id: schoolId,
+        class_offering_id: selectedOffering.id,
+        student_id: student.id,
+        config_version_id: config.id,
+        engine_version: ENGINE_VERSION,
+        result_status: 'draft',
+        raw_weighted_score: computed.raw_weighted_score,
+        final_numeric_grade: computed.final_numeric_grade,
+        final_descriptor: computed.final_descriptor,
+        competency_summary: {
+          component_details: computed.component_details,
+          warnings: computed.warnings,
+          passed: computed.passed,
+        },
+        input_snapshot_json: computed.input_snapshot,
+        // Replaced with a database-generated SHA-256 checksum by the submission RPC.
+        snapshot_checksum: '0'.repeat(64),
+      });
+    }
+    if (resultErrors.length > 0) {
+      setSubmitting(false);
+      const preview = resultErrors.slice(0, 4).join(' | ');
+      setError('Submission blocked. Resolve incomplete or invalid learner results first: ' + preview +
+        (resultErrors.length > 4 ? ' (+' + (resultErrors.length - 4) + ' more)' : ''));
+      return;
+    }
+    const { data: savedResults, error: resultSaveError } = await supabase.from('computed_results')
+      .upsert(resultRows, { onConflict: 'school_id,class_offering_id,student_id' })
+      .select('id');
+    if (resultSaveError || !savedResults || savedResults.length !== students.length) {
+      setSubmitting(false);
+      setError('Calculated drafts could not be saved for every enrolled learner. No submission was sent for review.');
+      return;
+    }
+    const { data: batchId, error: submitError } = await supabase.rpc('submit_grade_batch', {
+      p_school_id: schoolId,
+      p_class_offering_id: selectedOffering.id,
+      p_result_ids: savedResults.map((row) => row.id),
+    });
+    setSubmitting(false);
+    if (submitError || !batchId) {
+      setError(submitError?.message?.includes('permission')
+        ? 'Submission was not accepted. Confirm your class assignment and submission permission.'
+        : 'Calculated drafts were saved, but submission was not accepted. Check the class roster and active grading configuration, then retry.');
+      return;
+    }
+    setNotice('Class record submitted for independent administrator review. Submission reference: ' + batchId);
   };
 
   const offeringLabel = (offering: Offering) => {
@@ -376,6 +485,7 @@ export function TeacherGradebookPage() {
                 </select>
               </div>
               {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0 || Object.keys(scores).length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
+              {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
             </div>
             {!assignment && <p className="mt-4 rounded-md border border-line bg-surface-muted p-3 text-sm text-ink-secondary">No published grading configuration is assigned to this offering. Ask the administrator to assign an approved version before creating assessments.</p>}
             {items.length === 0 && assignment && <p className="mt-4 text-sm text-ink-muted">No assessments yet. Create the first assessment above.</p>}
@@ -403,7 +513,7 @@ export function TeacherGradebookPage() {
                 </table>
               </div>
             )}
-            <p className="mt-4 text-xs leading-relaxed text-ink-muted">This workspace saves assessment evidence only. It does not finalize grades or publish report cards. Official grade calculation, submission, review, and approval remain separate controlled steps.</p>
+            <p className="mt-4 text-xs leading-relaxed text-ink-muted">Save every assessment first, then calculate and submit the class record. The grading engine uses the assigned published configuration; an authorized administrator must independently review and approve it before results are finalized.</p>
           </section>
         </>
       )}
