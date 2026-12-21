@@ -1,7 +1,36 @@
-import { describe, expect, it } from 'vitest';
-import { isEffectiveToday, membershipHasPermission } from '../server/auth';
+import { env } from 'node:process';
+import { afterEach, describe, expect, it } from 'vitest';
+import { assertApiAuthConfigured, isEffectiveToday, membershipHasPermission } from '../server/auth';
+
+const originalUrl = env.VITE_SUPABASE_URL;
+const originalPublishableKey = env.VITE_SUPABASE_PUBLISHABLE_KEY;
+const originalAnonKey = env.VITE_SUPABASE_ANON_KEY;
+
+afterEach(() => {
+  if (originalUrl === undefined) delete env.VITE_SUPABASE_URL;
+  else env.VITE_SUPABASE_URL = originalUrl;
+  if (originalPublishableKey === undefined) delete env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  else env.VITE_SUPABASE_PUBLISHABLE_KEY = originalPublishableKey;
+  if (originalAnonKey === undefined) delete env.VITE_SUPABASE_ANON_KEY;
+  else env.VITE_SUPABASE_ANON_KEY = originalAnonKey;
+});
 
 describe('school API authorization helpers', () => {
+  it('fails closed when production Supabase verification is not configured', () => {
+    delete env.VITE_SUPABASE_URL;
+    delete env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    delete env.VITE_SUPABASE_ANON_KEY;
+    expect(() => assertApiAuthConfigured(true)).toThrow(/VITE_SUPABASE_URL/);
+  });
+
+  it('requires Supabase configuration in production but not local preview', () => {
+    env.VITE_SUPABASE_URL = 'https://example.supabase.co';
+    env.VITE_SUPABASE_PUBLISHABLE_KEY = 'public-test-key';
+    expect(() => assertApiAuthConfigured(true)).not.toThrow();
+    delete env.VITE_SUPABASE_URL;
+    delete env.VITE_SUPABASE_PUBLISHABLE_KEY;
+    expect(() => assertApiAuthConfigured(false)).not.toThrow();
+  });
   it('treats membership end dates as inclusive', () => {
     expect(isEffectiveToday('2026-12-01', '2026-12-21', '2026-12-21')).toBe(true);
     expect(isEffectiveToday('2026-12-01', '2026-12-20', '2026-12-21')).toBe(false);
