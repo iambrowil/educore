@@ -59,6 +59,33 @@ begin
 
   if not exists (
     select 1 from pg_trigger
+    where tgname = 'trg_lock_submitted_assessment_items'
+      and tgrelid = 'public.assessment_items'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: assessment definitions are not frozen during independent review.';
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.grade_submission_batches'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) like '%published%'
+  ) then
+    raise exception 'FAIL: published submission status is not allowed.';
+  end if;
+
+  if not exists (
+    select 1 from pg_constraint
+    where conrelid = 'public.grade_submission_events'::regclass
+      and contype = 'c'
+      and pg_get_constraintdef(oid) like '%published%'
+  ) then
+    raise exception 'FAIL: published review event is not allowed.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
     where tgname = 'trg_lock_submitted_assessment_scores'
       and tgrelid = 'public.assessment_scores'::regclass
       and not tgisinternal
