@@ -1,3 +1,4 @@
+import { supabase } from '../../lib/supabase';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import type { StoredGradeSnapshot } from '../../pages/GradebookPage';
@@ -441,20 +442,32 @@ export async function downloadReportXlsx(options: {
   settings: SchoolSettings;
   brandDomain: string;
   snapshots: StoredGradeSnapshot[];
+  schoolId?: string;
 }): Promise<void> {
-  const { kind, settings, brandDomain, snapshots } = options;
+  const { kind, settings, brandDomain, snapshots, schoolId } = options;
   const built = buildSheetsForReport(kind, snapshots);
   const title =
     kind === 'initial_grading' && settings.reportFormat.reportTitle.trim()
       ? settings.reportFormat.reportTitle.trim()
       : built.defaultTitle;
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'EduCore',
+  };
+  if (schoolId && supabase) {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    const accessToken = sessionData.session?.access_token;
+    if (sessionError || !accessToken) {
+      throw new Error('Sign in with an active school account before exporting this report.');
+    }
+    headers.Authorization = `Bearer ${accessToken}`;
+    headers['X-EduCore-School-Id'] = schoolId;
+  }
+
   const response = await fetch('/api/reports/xlsx', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'EduCore',
-    },
+    headers,
     body: JSON.stringify({
       filename: `${slugifyFilename(settings.schoolSlug)}-${slugifyFilename(title)}`,
       reportTitle: title,

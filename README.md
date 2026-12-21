@@ -123,7 +123,7 @@ educore/
 
 ```text
 educore/
-├── server/                         # Express REST API, middleware & domain services (Phase 1+)
+├── server/                         # Express REST API, Supabase JWT authorization & domain services
 ├── supabase/migrations/            # Numbered, incremental PostgreSQL + RLS migrations (Phase 1+)
 ├── src/features/                   # Feature modules (auth, academic, templates, gradebook, reports)
 └── tests/                          # Vitest unit/integration & Playwright E2E tests (Phase 6 & 9)
@@ -147,7 +147,7 @@ npm install
 npm run dev
 
 # Run deterministic calculation engine QA tests
-npx vitest run
+npm test
 
 # Type-check with TypeScript
 npm run lint
@@ -158,7 +158,7 @@ npm run build
 
 ### Environment Variables
 
-Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or real secret keys to GitHub.
+Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or real secret keys to GitHub. Before deploying, configure `DEVELOPER_PASSCODE`, `VITE_SUPABASE_URL`, and either `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` in Render. Production startup intentionally fails if required server configuration is absent; public first-run passcode claiming is disabled. The production SPA blocks legacy localStorage-backed school accounts until the portal UI has been migrated to Supabase-backed identity.
 
 | Variable | Scope | Needed In | Notes |
 | :--- | :--- | :--- | :--- |
@@ -167,6 +167,8 @@ Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or 
 | `SUPABASE_SERVICE_ROLE_KEY` | Server Only | Phase 1 | Never prefix with `VITE_` or expose to browser |
 | `API_PORT` / `NODE_ENV` | Server Only | Phase 1 | Express server runtime config |
 | `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Used only for redacted template header mapping |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Client + Server verification | Production | Public key; server uses it only with a caller's verified JWT |
+| `DEVELOPER_PASSCODE` | Server Only | Production | Required server secret; production startup fails if it is missing |
 
 ---
 
