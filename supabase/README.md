@@ -81,7 +81,7 @@ A guarded GitHub Actions workflow is available at `.github/workflows/supabase-no
 1. Create a dedicated Supabase test project. Do not use the production project or a project containing real learner data; the workflow applies all migrations from `0001` through `0014`.
 2. In the repository's GitHub Actions secrets, add `SUPABASE_TEST_DB_URL` using that project's PostgreSQL connection string. Keep it out of source files and chat.
 3. Open **Actions → Supabase Non-Production Integration → Run workflow**. Select the feature branch, enter that test project's 20-character project ref, and explicitly confirm that it is non-production.
-4. The workflow verifies either the project's direct database host or its Supabase session-pooler host with the matching `postgres.<project-ref>` username, applies migrations and runs SQL tests `0001`–`0007` in dependency order. It stops at the first SQL error.
+4. The workflow verifies either the project's direct database host or its Supabase session-pooler host with the matching `postgres.<project-ref>` username, refuses to run if EduCore tables already exist, then applies migrations and runs SQL tests `0001`–`0007` in dependency order. Use a fresh, disposable project for each full run. It stops at the first SQL error.
 5. A successful run validates migration execution and the included SQL integrity/catalog tests. It does **not** replace runtime persona tests using separate student, teacher, and reviewer accounts, nor a real invitation-email test.
 
 The workflow is manual-only and does not deploy the application. Never add a production database URL to `SUPABASE_TEST_DB_URL`.
