@@ -337,6 +337,12 @@ export function AdminPortalPage() {
 
           <div className="flex shrink-0 items-center gap-2">
             <Link
+              to="/academic"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md border border-line-strong bg-surface px-3 text-xs font-semibold text-ink transition-colors hover:bg-surface-muted"
+            >
+              Academic Setup
+            </Link>
+            <Link
               to="/"
               className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md border border-navy/35 bg-navy-soft/70 px-3 text-xs font-semibold text-navy transition-colors hover:border-navy hover:bg-navy hover:text-white"
             >

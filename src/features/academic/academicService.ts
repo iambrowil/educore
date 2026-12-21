@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase';
-import type { AcademicSnapshot, StudentRecord } from './academicTypes';
+import type { AcademicSnapshot, ComputedResultSummary, StudentRecord } from './academicTypes';
 
 interface ServiceResult<T = void> {
   ok: boolean;
@@ -394,17 +394,6 @@ export async function createSectionEnrollment(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
-
-export interface ComputedResultSummary {
-  id: string;
-  class_offering_id: string;
-  student_id: string;
-  result_status: 'draft' | 'finalized' | 'revised';
-  final_numeric_grade: number | null;
-  final_descriptor: string | null;
-  updated_at: string;
-  finalized_at: string | null;
-}
 
 export async function fetchComputedResults(
   schoolId: string,
