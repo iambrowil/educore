@@ -195,6 +195,7 @@ grant execute on function public.revise_computed_result(
 ) to authenticated;
 
 drop policy if exists result_revisions_insert_authorized on public.result_revisions;
+drop policy if exists audit_logs_insert_member on public.audit_logs;
 revoke insert on public.result_revisions from anon, authenticated;
 revoke insert on public.audit_logs from anon, authenticated;
 
