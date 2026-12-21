@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { provisionTeacherAccount, teacherInviteSchema } from './server/memberProvisioning.ts';
+import { provisionStudentAccount, studentInviteSchema } from './server/studentProvisioning.ts';
 import multer from 'multer';
 import {
   assertDeveloperPasscodeConfigured,
@@ -159,6 +160,43 @@ async function startServer() {
           return;
         }
         res.status(201).json({ ok: true, teacherId: result.teacherId, invitationSent: true });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Invite an existing learner record without granting staff membership or permissions.
+  app.post(
+    '/api/admin/students/invite',
+    memberProvisioningLimiter,
+    requireSchoolPermission('academics.manage', true),
+    express.json({ limit: '8kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = studentInviteSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Provide a valid learner record ID and email address.' });
+          return;
+        }
+
+        const schoolId = String(req.headers['x-educore-school-id'] ?? '');
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !serviceRoleKey) {
+          res.status(503).json({ error: 'Student invitations are not configured. Add the server-only SUPABASE_SERVICE_ROLE_KEY.' });
+          return;
+        }
+
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const result = await provisionStudentAccount(admin, schoolId, parsed.data);
+        if (!result.ok) {
+          res.status(result.status ?? 500).json({ error: result.error ?? 'Could not provision learner account.' });
+          return;
+        }
+        res.status(201).json({ ok: true, studentId: result.studentId, invitationSent: true });
       } catch (err) {
         next(err);
       }
