@@ -109,6 +109,11 @@ export function TemplateLabPage() {
   };
 
   const handleInspect = async () => {
+    if (isLive && !canManageTemplates) {
+      setInspectError('Your school role does not include templates.manage. Ask a school administrator for access.');
+      return;
+    }
+
     if (!selectedFile) {
       setInspectError('Select a macro-free .xlsx workbook first.');
       return;
@@ -299,7 +304,7 @@ export function TemplateLabPage() {
               <button
                 type="button"
                 onClick={() => void handleInspect()}
-                disabled={!selectedFile || isInspecting}
+                disabled={!selectedFile || isInspecting || (isLive && !canManageTemplates)}
                 className="inline-flex min-h-[44px] items-center justify-center rounded-md bg-navy px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-60"
               >
                 {isInspecting ? 'Inspecting…' : 'Inspect Workbook'}
