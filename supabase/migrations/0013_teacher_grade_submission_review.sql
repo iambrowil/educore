@@ -226,6 +226,55 @@ create trigger trg_lock_submitted_subject_enrollments
   before insert or update or delete on public.student_subject_enrollments
   for each row execute function private.prevent_submitted_enrollment_change();
 
+create or replace function private.prevent_submitted_configuration_assignment_change()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_school_id uuid;
+  v_old_offering_id uuid;
+  v_new_offering_id uuid;
+begin
+  if tg_op <> 'INSERT' then
+    v_school_id := old.school_id;
+    v_old_offering_id := old.class_offering_id;
+  end if;
+  if tg_op <> 'DELETE' then
+    v_school_id := new.school_id;
+    v_new_offering_id := new.class_offering_id;
+  end if;
+
+  if v_old_offering_id is not null then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_old_offering_id
+    for update;
+  end if;
+  if v_new_offering_id is not null and v_new_offering_id is distinct from v_old_offering_id then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_new_offering_id
+    for update;
+  end if;
+
+  if exists (
+    select 1 from public.grade_submission_batches b
+    where b.school_id = v_school_id
+      and b.status = 'submitted'
+      and b.class_offering_id in (v_old_offering_id, v_new_offering_id)
+  ) then
+    raise exception 'The grading configuration assignment is locked while the class record is under administrator review.'
+      using errcode = '55000';
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$fn$;
+
+drop trigger if exists trg_lock_submitted_configuration_assignments on public.configuration_assignments;
+create trigger trg_lock_submitted_configuration_assignments
+  before insert or update or delete on public.configuration_assignments
+  for each row execute function private.prevent_submitted_configuration_assignment_change();
+
 create or replace function private.prevent_submitted_result_change()
 returns trigger
 language plpgsql
