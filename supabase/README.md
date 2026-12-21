@@ -72,3 +72,16 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 
 7. Run `0011` → `0012` → `tests/0005_trusted_academic_record_integrity_test.sql` → `0013` → `tests/0006_grade_submission_review_integrity_test.sql` → `0014` → `tests/0007_published_report_portal_metadata_test.sql`.
 8. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, immutable result snapshots, and student-own-record versus cross-student denial. The Reports page reads official class-record snapshots; the production student portal resolves the linked student profile and reads only its own published progress snapshots.
+
+
+## Automated non-production database validation
+
+A guarded GitHub Actions workflow is available at `.github/workflows/supabase-non-production.yml`.
+
+1. Create a dedicated Supabase test project. Do not use the production project or a project containing real learner data; the workflow applies all migrations from `0001` through `0014`.
+2. In the repository's GitHub Actions secrets, add `SUPABASE_TEST_DB_URL` using that project's PostgreSQL connection string. Keep it out of source files and chat.
+3. Open **Actions → Supabase Non-Production Integration → Run workflow**. Select the feature branch, enter that test project's 20-character project ref, and explicitly confirm that it is non-production.
+4. The workflow verifies that the connection hostname is exactly `db.<project-ref>.supabase.co`, applies migrations and runs SQL tests `0001`–`0007` in dependency order. It stops at the first SQL error.
+5. A successful run validates migration execution and the included SQL integrity/catalog tests. It does **not** replace runtime persona tests using separate student, teacher, and reviewer accounts, nor a real invitation-email test.
+
+The workflow is manual-only and does not deploy the application. Never add a production database URL to `SUPABASE_TEST_DB_URL`.
