@@ -201,11 +201,67 @@ revoke insert on public.audit_logs from anon, authenticated;
 
 drop policy if exists report_snapshots_insert_authorized on public.report_snapshots;
 
+create or replace function private.prepare_report_snapshot()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+begin
+  if auth.uid() is null or new.generated_by is distinct from auth.uid() then
+    raise exception 'Report snapshot actor must match the authenticated user.'
+      using errcode = '42501';
+  end if;
+
+  if new.school_year_id is not null and not exists (
+    select 1 from public.school_years sy
+    where sy.id = new.school_year_id and sy.school_id = new.school_id
+  ) then
+    raise exception 'Report snapshot school year belongs to a different school.'
+      using errcode = '23503';
+  end if;
+
+  if new.academic_period_id is not null and not exists (
+    select 1 from public.academic_periods ap
+    where ap.id = new.academic_period_id and ap.school_id = new.school_id
+  ) then
+    raise exception 'Report snapshot academic period belongs to a different school.'
+      using errcode = '23503';
+  end if;
+
+  if new.student_id is not null and not exists (
+    select 1 from public.student_profiles sp
+    where sp.id = new.student_id and sp.school_id = new.school_id
+  ) then
+    raise exception 'Report snapshot learner belongs to a different school.'
+      using errcode = '23503';
+  end if;
+
+  if new.class_offering_id is not null and not exists (
+    select 1 from public.class_offerings co
+    where co.id = new.class_offering_id and co.school_id = new.school_id
+  ) then
+    raise exception 'Report snapshot class offering belongs to a different school.'
+      using errcode = '23503';
+  end if;
+
+  new.payload_checksum := encode(public.digest(new.payload_json::text, 'sha256'), 'hex');
+  new.created_at := now();
+  return new;
+end;
+$;
+
+drop trigger if exists trg_report_snapshots_prepare on public.report_snapshots;
+create trigger trg_report_snapshots_prepare
+  before insert on public.report_snapshots
+  for each row execute function private.prepare_report_snapshot();
+
 create policy report_snapshots_insert_authorized
   on public.report_snapshots for insert
   to authenticated
   with check (
-    (
+    generated_by = auth.uid()
+    and (
       is_official = false
       and (
         private.has_permission(school_id, 'results.read_school')
