@@ -53,6 +53,12 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 | `migrations/0010_results_revisions_and_audit.sql` | Creates `computed_results` (pinned to `config_version_id` + checksum + finalization lock), append-only `result_revisions`, `report_snapshots`, and immutable `audit_logs`. | `0001`–`0009` |
 | `tests/0004_grading_and_results_rls_test.sql` | Self-rolling-back verification (`PASS 1`–`PASS 7`) covering draft config, approval requirement, dual-approval enforcement, published immutability, cross-school denial, and append-only audit logs. | `0001`–`0010` |
 
+| `migrations/0011_school_hub_chat_announcements.sql` | Adds school hub announcements and chat persistence. | `0001`–`0010` |
+| `migrations/0012_trusted_academic_record_integrity.sql` | Hardens result revision provenance, trusted report snapshot checksums, and direct revision/audit write restrictions. | `0001`–`0011` |
+| `migrations/0013_teacher_grade_submission_review.sql` | Adds teacher submission batches, append-only review events, complete-roster checks, database SHA-256 checksums, evidence locks during review, reviewer separation, and atomic approval/finalization. Authenticated clients cannot write computed results directly; the trusted server calculator is the only draft writer. | `0001`–`0012` |
+| `tests/0005_trusted_academic_record_integrity_test.sql` | Catalog/privilege verification for trusted revisions and report publication. | `0001`–`0012` |
+| `tests/0006_grade_submission_review_integrity_test.sql` | Catalog/privilege verification for trusted grade calculation, submission/review RPCs, immutable review events, and submitted-evidence locks. | `0001`–`0013` |
+
 ## Review & Apply Order (Supabase SQL Editor or CLI)
 
 1. Run `0001` → `0002` → `0003` (skip any already applied and verified in your project).
@@ -61,3 +67,6 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 4. Run `tests/0002_academic_rls_isolation_test.sql` → confirm `PASS 1`–`PASS 12`.
 5. Run `0007` → `tests/0003_template_lab_rls_test.sql` → confirm `PASS 1`–`PASS 6`.
 6. Run `0008` → `0009` → `0010` → `tests/0004_grading_and_results_rls_test.sql` → confirm `PASS 1`–`PASS 7`. Because all test scripts end with `rollback;`, zero synthetic data stays in your database.
+
+7. Run `0011` → `0012` → `tests/0005_trusted_academic_record_integrity_test.sql` → `0013` → `tests/0006_grade_submission_review_integrity_test.sql`.
+8. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, and immutable result snapshots.
