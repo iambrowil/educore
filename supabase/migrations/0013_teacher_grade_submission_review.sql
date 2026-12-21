@@ -50,6 +50,27 @@ alter table public.grade_submission_events enable row level security;
 -- Authenticated users may read results through RLS but cannot submit client-forged grade values.
 revoke insert, update, delete on public.computed_results from anon, authenticated;
 
+-- Reviewers need scoped learner and class labels to inspect submitted class records.
+create policy student_profiles_select_grade_reviewers
+  on public.student_profiles for select to authenticated
+  using (private.has_permission(school_id, 'results.finalize'));
+
+create policy class_offerings_select_grade_reviewers
+  on public.class_offerings for select to authenticated
+  using (private.has_permission(school_id, 'results.finalize'));
+
+create policy sections_select_grade_reviewers
+  on public.sections for select to authenticated
+  using (private.has_permission(school_id, 'results.finalize'));
+
+create policy learning_areas_select_grade_reviewers
+  on public.learning_areas for select to authenticated
+  using (private.has_permission(school_id, 'results.finalize'));
+
+create policy academic_periods_select_grade_reviewers
+  on public.academic_periods for select to authenticated
+  using (private.has_permission(school_id, 'results.finalize'));
+
 create policy computed_results_select_reviewers
   on public.computed_results for select to authenticated
   using (private.has_permission(school_id, 'results.finalize'));
