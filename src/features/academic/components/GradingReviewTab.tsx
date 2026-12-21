@@ -35,6 +35,7 @@ export function GradingReviewTab({
   const [activeOfferingId, setActiveOfferingId] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
 
   const selectedOfferingId = activeOfferingId || offerings[0]?.id || '';
   const selectedOffering = offerings.find((offering) => offering.id === selectedOfferingId) ?? null;
@@ -51,6 +52,10 @@ export function GradingReviewTab({
       const haystack = `${student?.student_number ?? ''} ${student?.first_name ?? ''} ${student?.last_name ?? ''}`.toLowerCase();
       return !query.trim() || haystack.includes(query.trim().toLowerCase());
     }), [results, selectedOfferingId, statusFilter, query, students]);
+  const pageSize = 25;
+  const pageCount = Math.max(1, Math.ceil(offeringResults.length / pageSize));
+  const safePage = Math.min(page, pageCount);
+  const visibleResults = offeringResults.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   const countByStatus = (status: string) => results.filter((result) => result.result_status === status).length;
 
@@ -89,7 +94,7 @@ export function GradingReviewTab({
               const section = sections.find((item) => item.id === offering.section_id);
               const subject = learningAreas.find((item) => item.id === offering.learning_area_id);
               return (
-                <button key={offering.id} type="button" role="tab" aria-selected={active} onClick={() => setActiveOfferingId(offering.id)} className={`min-h-[48px] shrink-0 border-b-2 px-3 text-left text-xs transition-colors ${active ? 'border-navy text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}>
+                <button key={offering.id} type="button" role="tab" aria-selected={active} onClick={() => { setActiveOfferingId(offering.id); setPage(1); }} className={`min-h-[48px] shrink-0 border-b-2 px-3 text-left text-xs transition-colors ${active ? 'border-navy text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}>
                   <span className="block font-semibold">{section?.name ?? 'Section'}</span>
                   <span className="block">{subject?.title ?? 'Subject'}</span>
                 </button>
@@ -106,8 +111,8 @@ export function GradingReviewTab({
             <p className="mt-1 text-xs text-ink-muted">{selectedPeriod?.label ?? 'No academic period'}{selectedTeacher ? ` · ${selectedTeacher.display_name || selectedTeacher.employee_number || 'Assigned teacher'}` : ' · Teacher unassigned'}</p>
           </div>
           <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_180px]">
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search learner name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
+            <input value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); }} placeholder="Search learner name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
+            <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
               <option value="all">All result states</option>
               <option value="draft">Draft</option>
               <option value="finalized">Finalized</option>
@@ -134,7 +139,7 @@ export function GradingReviewTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {offeringResults.map((result) => {
+                {visibleResults.map((result) => {
                   const student = students.find((item) => item.id === result.student_id);
                   return (
                     <tr key={result.id}>
@@ -148,6 +153,16 @@ export function GradingReviewTab({
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+        {offeringResults.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+            <p className="text-xs text-ink-muted">Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, offeringResults.length)} of {offeringResults.length} learners</p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={safePage <= 1} className="min-h-[36px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-40">Previous</button>
+              <span className="text-xs tabular-nums text-ink-muted">Page {safePage} of {pageCount}</span>
+              <button type="button" onClick={() => setPage((current) => Math.min(pageCount, current + 1))} disabled={safePage >= pageCount} className="min-h-[36px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-40">Next</button>
+            </div>
           </div>
         )}
       </section>
