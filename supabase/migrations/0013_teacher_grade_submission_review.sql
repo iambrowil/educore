@@ -70,6 +70,81 @@ create policy grade_submission_events_read_scoped
 revoke insert, update, delete on public.grade_submission_batches from anon, authenticated;
 revoke insert, update, delete on public.grade_submission_events from anon, authenticated;
 
+-- Freeze the submitted evidence and its calculated drafts until review is completed.
+create or replace function private.prevent_submitted_grade_evidence_change()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+declare
+  v_offering_id uuid;
+begin
+  if tg_table_name = 'assessment_items' then
+    v_offering_id := old.class_offering_id;
+  else
+    select ai.class_offering_id into v_offering_id
+    from public.assessment_items ai
+    where ai.school_id = old.school_id and ai.id = old.assessment_item_id;
+  end if;
+
+  if exists (
+    select 1 from public.grade_submission_batches b
+    where b.school_id = old.school_id
+      and b.class_offering_id = v_offering_id
+      and b.status = 'submitted'
+  ) then
+    raise exception 'Assessment evidence is locked while the class record is under administrator review.'
+      using errcode = '55000';
+  end if;
+  return coalesce(new, old);
+end;
+$;
+
+drop trigger if exists trg_lock_submitted_assessment_items on public.assessment_items;
+create trigger trg_lock_submitted_assessment_items
+  before update or delete on public.assessment_items
+  for each row execute function private.prevent_submitted_grade_evidence_change();
+
+drop trigger if exists trg_lock_submitted_assessment_scores on public.assessment_scores;
+create trigger trg_lock_submitted_assessment_scores
+  before update or delete on public.assessment_scores
+  for each row execute function private.prevent_submitted_grade_evidence_change();
+
+create or replace function private.prevent_submitted_result_change()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  if exists (
+    select 1 from public.grade_submission_batches b
+    where b.school_id = old.school_id
+      and b.class_offering_id = old.class_offering_id
+      and b.status = 'submitted'
+      and b.result_ids @> jsonb_build_array(old.id::text)
+  ) then
+    if not private.has_permission(old.school_id, 'results.finalize')
+       or exists (
+         select 1 from public.grade_submission_batches b
+         where b.school_id = old.school_id
+           and b.class_offering_id = old.class_offering_id
+           and b.status = 'submitted'
+           and b.result_ids @> jsonb_build_array(old.id::text)
+           and b.submitted_by = auth.uid()
+       ) then
+      raise exception 'Calculated results are locked while awaiting independent review.'
+        using errcode = '55000';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_lock_submitted_computed_results on public.computed_results;
+create trigger trg_lock_submitted_computed_results
+  before update or delete on public.computed_results
+  for each row execute function private.prevent_submitted_result_change();
+
 create or replace function public.submit_grade_batch(
   p_school_id uuid,
   p_class_offering_id uuid,
