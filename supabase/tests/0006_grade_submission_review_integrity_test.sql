@@ -5,6 +5,7 @@ begin;
 
 do $$
 declare
+  v_preflight_definer boolean;
   v_submit_definer boolean;
   v_review_definer boolean;
 begin
@@ -35,6 +36,10 @@ begin
     raise exception 'FAIL: authenticated users cannot execute the controlled submission/review RPCs.';
   end if;
 
+  select prosecdef into v_preflight_definer
+  from pg_proc
+  where oid = 'public.assert_teacher_offering_submission(uuid, uuid)'::regprocedure;
+
   select prosecdef into v_submit_definer
   from pg_proc
   where oid = 'public.submit_grade_batch(uuid, uuid, jsonb)'::regprocedure;
@@ -43,7 +48,7 @@ begin
   from pg_proc
   where oid = 'public.review_grade_submission(uuid, text, text)'::regprocedure;
 
-  if v_submit_definer is distinct from true or v_review_definer is distinct from true then
+  if v_preflight_definer is distinct from true or v_submit_definer is distinct from true or v_review_definer is distinct from true then
     raise exception 'FAIL: submission and review RPCs must run as SECURITY DEFINER.';
   end if;
 
