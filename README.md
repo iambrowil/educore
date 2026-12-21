@@ -158,7 +158,7 @@ npm run build
 
 ### Database Security Updates
 
-Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and restricts official report snapshots to users with `results.finalize`. Apply it only after Migrations `0001`–`0010`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` has been updated to verify that client-forged audit events are rejected.
+Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and restricts official report snapshots to users with `results.finalize`. Apply it only after Migrations `0001`–`0011`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` has been updated to verify that client-forged audit events are rejected.
 
 ## Environment Variables
 
