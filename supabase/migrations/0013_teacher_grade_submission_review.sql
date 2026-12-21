@@ -299,6 +299,35 @@ create trigger trg_lock_submitted_computed_results
   before insert or update or delete on public.computed_results
   for each row execute function private.prevent_submitted_result_change();
 
+create or replace function public.assert_teacher_offering_submission(
+  p_school_id uuid,
+  p_class_offering_id uuid
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+begin
+  if auth.uid() is null
+     or not private.has_permission(p_school_id, 'assessments.manage_assigned')
+     or not private.is_assigned_teacher(p_school_id, p_class_offering_id) then
+    raise exception 'You are not authorized to submit this class offering.' using errcode = '42501';
+  end if;
+  if exists (
+    select 1 from public.grade_submission_batches b
+    where b.school_id = p_school_id
+      and b.class_offering_id = p_class_offering_id
+      and b.status = 'submitted'
+  ) then
+    raise exception 'This class already has a submission awaiting review.' using errcode = '55000';
+  end if;
+end;
+$;
+
+revoke all on function public.assert_teacher_offering_submission(uuid, uuid) from public, anon;
+grant execute on function public.assert_teacher_offering_submission(uuid, uuid) to authenticated;
+
 create or replace function public.submit_grade_batch(
   p_school_id uuid,
   p_class_offering_id uuid,
