@@ -16,6 +16,13 @@ begin
     raise exception 'FAIL: authenticated clients can insert audit logs directly.';
   end if;
 
+  if exists (
+    select 1 from pg_policies
+    where schemaname = 'public' and tablename = 'audit_logs' and cmd = 'INSERT'
+  ) then
+    raise exception 'FAIL: a client-facing audit-log insert policy remains enabled.';
+  end if;
+
   if not has_function_privilege(
     'authenticated',
     'public.revise_computed_result(uuid, text, numeric, numeric, text, jsonb, jsonb, text, text)',
