@@ -63,6 +63,8 @@ export function AcademicStructurePage() {
     if (!isLive || !schoolId) {
       setSnapshot(EMPTY_SNAPSHOT);
       setGradingResults([]);
+      setIsLoading(false);
+      setGradingLoading(false);
       setLoadError(null);
       setGradingError(null);
       return;
