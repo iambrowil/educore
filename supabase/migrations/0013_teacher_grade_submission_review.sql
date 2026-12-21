@@ -144,14 +144,7 @@ begin
         and cr.class_offering_id = p_class_offering_id
         and cr.config_version_id = v_config_version_id
         and cr.result_status = 'draft'
-        and cr.final_numeric_grade is not null
-          or (
-            cr.school_id = p_school_id and cr.id = v_result_id
-            and cr.class_offering_id = p_class_offering_id
-            and cr.config_version_id = v_config_version_id
-            and cr.result_status = 'draft'
-            and cr.final_descriptor is not null
-          )
+        and (cr.final_numeric_grade is not null or cr.final_descriptor is not null)
     ) then
       raise exception 'Each result must be a valid draft for an enrolled learner using the active published configuration.' using errcode = '22023';
     end if;
