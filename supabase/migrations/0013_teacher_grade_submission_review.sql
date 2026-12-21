@@ -1,0 +1,280 @@
+-- EduCore Migration 0013: Teacher grade submission and independent review workflow
+-- Apply after migrations 0001-0012 on a dedicated test project first.
+-- No production data is modified by adding this migration.
+
+begin;
+
+create table if not exists public.grade_submission_batches (
+  id uuid primary key default gen_random_uuid(),
+  school_id uuid not null references public.schools(id) on delete restrict,
+  class_offering_id uuid not null,
+  config_version_id uuid not null,
+  submitted_by uuid not null references public.profiles(id) on delete restrict,
+  reviewed_by uuid references public.profiles(id) on delete restrict,
+  status text not null check (status in ('submitted', 'returned', 'approved')),
+  result_ids jsonb not null check (jsonb_typeof(result_ids) = 'array' and jsonb_array_length(result_ids) > 0),
+  review_note text not null default '',
+  submitted_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique (school_id, id),
+  foreign key (school_id, class_offering_id)
+    references public.class_offerings(school_id, id) on delete restrict,
+  foreign key (school_id, config_version_id)
+    references public.grading_configuration_versions(school_id, id) on delete restrict
+);
+
+create index if not exists idx_grade_submission_batches_offering
+  on public.grade_submission_batches (school_id, class_offering_id, submitted_at desc);
+
+create table if not exists public.grade_submission_events (
+  id uuid primary key default gen_random_uuid(),
+  school_id uuid not null references public.schools(id) on delete restrict,
+  batch_id uuid not null,
+  actor_profile_id uuid not null references public.profiles(id) on delete restrict,
+  event_code text not null check (event_code in ('submitted', 'returned', 'approved')),
+  note text not null default '',
+  created_at timestamptz not null default now(),
+  foreign key (school_id, batch_id)
+    references public.grade_submission_batches(school_id, id) on delete restrict
+);
+
+create trigger trg_grade_submission_events_immutable
+  before update or delete on public.grade_submission_events
+  for each row execute function private.prevent_mutation();
+
+alter table public.grade_submission_batches enable row level security;
+alter table public.grade_submission_events enable row level security;
+
+create policy grade_submission_batches_read_scoped
+  on public.grade_submission_batches for select to authenticated
+  using (
+    private.has_permission(school_id, 'results.read_school')
+    or private.has_permission(school_id, 'results.finalize')
+    or private.is_assigned_teacher(school_id, class_offering_id)
+  );
+
+create policy grade_submission_events_read_scoped
+  on public.grade_submission_events for select to authenticated
+  using (
+    private.has_permission(school_id, 'results.read_school')
+    or private.has_permission(school_id, 'results.finalize')
+    or exists (
+      select 1 from public.grade_submission_batches b
+      where b.school_id = grade_submission_events.school_id
+        and b.id = grade_submission_events.batch_id
+        and private.is_assigned_teacher(b.school_id, b.class_offering_id)
+    )
+  );
+
+revoke insert, update, delete on public.grade_submission_batches from anon, authenticated;
+revoke insert, update, delete on public.grade_submission_events from anon, authenticated;
+
+create or replace function public.submit_grade_batch(
+  p_school_id uuid,
+  p_class_offering_id uuid,
+  p_result_ids jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_actor uuid := auth.uid();
+  v_batch_id uuid := gen_random_uuid();
+  v_config_version_id uuid;
+  v_expected_count integer;
+  v_result_count integer;
+  v_distinct_count integer;
+  v_result_id uuid;
+begin
+  if v_actor is null then
+    raise exception 'Authentication is required.' using errcode = '42501';
+  end if;
+  if not private.has_permission(p_school_id, 'assessments.manage_assigned')
+     or not private.is_assigned_teacher(p_school_id, p_class_offering_id) then
+    raise exception 'You are not authorized to submit this class offering.' using errcode = '42501';
+  end if;
+  if jsonb_typeof(p_result_ids) <> 'array' or jsonb_array_length(p_result_ids) = 0 then
+    raise exception 'At least one learner result is required.' using errcode = '22023';
+  end if;
+
+  select ca.config_version_id into v_config_version_id
+  from public.configuration_assignments ca
+  join public.grading_configuration_versions gcv
+    on gcv.school_id = ca.school_id and gcv.id = ca.config_version_id
+  where ca.school_id = p_school_id
+    and ca.class_offering_id = p_class_offering_id
+    and ca.status = 'active'
+    and gcv.status = 'published';
+
+  if v_config_version_id is null then
+    raise exception 'No active published grading configuration is assigned.' using errcode = '22000';
+  end if;
+
+  select count(*) into v_expected_count
+  from public.student_subject_enrollments sse
+  where sse.school_id = p_school_id
+    and sse.class_offering_id = p_class_offering_id
+    and sse.enrollment_status = 'enrolled';
+
+  select count(*), count(distinct value::uuid)
+    into v_result_count, v_distinct_count
+  from jsonb_array_elements_text(p_result_ids);
+
+  if v_result_count <> v_distinct_count then
+    raise exception 'Duplicate result IDs are not allowed.' using errcode = '22023';
+  end if;
+  if v_result_count <> v_expected_count then
+    raise exception 'Submit one computed result for every currently enrolled learner.' using errcode = '22023';
+  end if;
+
+  for v_result_id in select value::uuid from jsonb_array_elements_text(p_result_ids)
+  loop
+    if not exists (
+      select 1 from public.computed_results cr
+      join public.student_subject_enrollments sse
+        on sse.school_id = cr.school_id
+       and sse.class_offering_id = cr.class_offering_id
+       and sse.student_id = cr.student_id
+       and sse.enrollment_status = 'enrolled'
+      where cr.school_id = p_school_id
+        and cr.id = v_result_id
+        and cr.class_offering_id = p_class_offering_id
+        and cr.config_version_id = v_config_version_id
+        and cr.result_status = 'draft'
+        and cr.final_numeric_grade is not null
+          or (
+            cr.school_id = p_school_id and cr.id = v_result_id
+            and cr.class_offering_id = p_class_offering_id
+            and cr.config_version_id = v_config_version_id
+            and cr.result_status = 'draft'
+            and cr.final_descriptor is not null
+          )
+    ) then
+      raise exception 'Each result must be a valid draft for an enrolled learner using the active published configuration.' using errcode = '22023';
+    end if;
+  end loop;
+
+  -- The database, not the browser, generates the SHA-256 checksum stored with each result.
+  update public.computed_results cr
+  set snapshot_checksum = encode(public.digest(cr.input_snapshot_json::text, 'sha256'), 'hex')
+  where cr.school_id = p_school_id
+    and cr.id in (select value::uuid from jsonb_array_elements_text(p_result_ids));
+
+  insert into public.grade_submission_batches (
+    id, school_id, class_offering_id, config_version_id, submitted_by, status, result_ids
+  ) values (
+    v_batch_id, p_school_id, p_class_offering_id, v_config_version_id, v_actor, 'submitted', p_result_ids
+  );
+
+  insert into public.grade_submission_events (
+    school_id, batch_id, actor_profile_id, event_code
+  ) values (p_school_id, v_batch_id, v_actor, 'submitted');
+
+  insert into public.audit_logs (
+    school_id, actor_profile_id, action_code, entity_table, entity_id, details_json
+  ) values (
+    p_school_id, v_actor, 'grades.submitted', 'grade_submission_batches', v_batch_id,
+    jsonb_build_object('class_offering_id', p_class_offering_id, 'result_count', v_result_count)
+  );
+
+  return v_batch_id;
+end;
+$$;
+
+create or replace function public.review_grade_submission(
+  p_batch_id uuid,
+  p_decision text,
+  p_note text default ''
+)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_batch public.grade_submission_batches%rowtype;
+  v_actor uuid := auth.uid();
+  v_result_id uuid;
+begin
+  if v_actor is null then
+    raise exception 'Authentication is required.' using errcode = '42501';
+  end if;
+  if p_decision not in ('returned', 'approved') then
+    raise exception 'Decision must be returned or approved.' using errcode = '22023';
+  end if;
+  if char_length(btrim(coalesce(p_note, ''))) > 1000 then
+    raise exception 'Review note cannot exceed 1000 characters.' using errcode = '22023';
+  end if;
+
+  select * into v_batch
+  from public.grade_submission_batches
+  where id = p_batch_id
+  for update;
+
+  if not found then
+    raise exception 'Submission not found.' using errcode = 'P0002';
+  end if;
+  if not private.has_permission(v_batch.school_id, 'results.finalize') then
+    raise exception 'The results.finalize permission is required.' using errcode = '42501';
+  end if;
+  if v_batch.submitted_by = v_actor then
+    raise exception 'A teacher cannot review or approve their own submission.' using errcode = '42501';
+  end if;
+  if v_batch.status <> 'submitted' then
+    raise exception 'Only submitted batches can be reviewed.' using errcode = '22000';
+  end if;
+  if p_decision = 'returned' and char_length(btrim(coalesce(p_note, ''))) < 5 then
+    raise exception 'A return note of at least 5 characters is required.' using errcode = '22023';
+  end if;
+
+  if p_decision = 'approved' then
+    for v_result_id in select value::uuid from jsonb_array_elements_text(v_batch.result_ids)
+    loop
+      update public.computed_results
+      set result_status = 'finalized',
+          finalized_by = v_actor,
+          finalized_at = now()
+      where school_id = v_batch.school_id
+        and id = v_result_id
+        and class_offering_id = v_batch.class_offering_id
+        and config_version_id = v_batch.config_version_id
+        and result_status = 'draft';
+      if not found then
+        raise exception 'A submitted result changed or is no longer a draft; approval was cancelled.' using errcode = '22000';
+      end if;
+    end loop;
+  end if;
+
+  update public.grade_submission_batches
+  set status = p_decision,
+      reviewed_by = v_actor,
+      review_note = btrim(coalesce(p_note, '')),
+      reviewed_at = now()
+  where id = v_batch.id;
+
+  insert into public.grade_submission_events (
+    school_id, batch_id, actor_profile_id, event_code, note
+  ) values (
+    v_batch.school_id, v_batch.id, v_actor, p_decision, btrim(coalesce(p_note, ''))
+  );
+
+  insert into public.audit_logs (
+    school_id, actor_profile_id, action_code, entity_table, entity_id, details_json
+  ) values (
+    v_batch.school_id, v_actor,
+    case when p_decision = 'approved' then 'grades.approved' else 'grades.returned' end,
+    'grade_submission_batches', v_batch.id,
+    jsonb_build_object('submitted_by', v_batch.submitted_by, 'note', btrim(coalesce(p_note, '')))
+  );
+end;
+$$;
+
+revoke all on function public.submit_grade_batch(uuid, uuid, jsonb) from public, anon;
+revoke all on function public.review_grade_submission(uuid, text, text) from public, anon;
+grant execute on function public.submit_grade_batch(uuid, uuid, jsonb) to authenticated;
+grant execute on function public.review_grade_submission(uuid, text, text) to authenticated;
+
+commit;
