@@ -38,7 +38,7 @@ const TABS: Array<{ id: AcademicTabId; label: string }> = [
 ];
 
 export function AcademicStructurePage() {
-  const { isConfigured, activeMembership, hasPermission, dataError, signOut } = useAuth();
+  const { isConfigured, activeMembership, hasPermission, dataError, signOut, session } = useAuth();
 
   const [activeTab, setActiveTab] = useState<AcademicTabId>('calendar');
   const [snapshot, setSnapshot] = useState<AcademicSnapshot>(EMPTY_SNAPSHOT);
@@ -254,6 +254,10 @@ export function AcademicStructurePage() {
 
         {activeTab === 'teachers' && (
           <TeachersTab
+            schoolId={schoolId}
+            accessToken={session?.access_token ?? null}
+            canInviteTeachers={hasPermission('memberships.manage')}
+            onRefresh={loadSnapshot}
             teachers={snapshot.teachers}
             sections={snapshot.sections}
             offerings={snapshot.offerings}

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -8,6 +9,10 @@ import type {
 } from '../academicTypes';
 
 interface TeachersTabProps {
+  schoolId: string | null;
+  accessToken: string | null;
+  canInviteTeachers: boolean;
+  onRefresh: () => Promise<void>;
   teachers: TeacherSummaryRecord[];
   sections: SectionRecord[];
   offerings: ClassOfferingRecord[];
@@ -16,12 +21,23 @@ interface TeachersTabProps {
 }
 
 export function TeachersTab({
+  schoolId,
+  accessToken,
+  canInviteTeachers,
+  onRefresh,
   teachers,
   sections,
   offerings,
   learningAreas,
   academicPeriods,
 }: TeachersTabProps) {
+  const [inviteName, setInviteName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [employeeNumber, setEmployeeNumber] = useState('');
+  const [positionTitle, setPositionTitle] = useState('Teacher');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('active');
 
@@ -36,6 +52,48 @@ export function TeachersTab({
       assignments: offerings.filter((offering) => offering.primary_teacher_id === teacher.id),
     })), [teachers, offerings, query, status]);
 
+  const handleInviteTeacher = async (event: FormEvent) => {
+    event.preventDefault();
+    setInviteError(null);
+    setInviteNotice(null);
+    if (!schoolId || !accessToken || !canInviteTeachers) {
+      setInviteError('Your account does not have permission to invite teachers.');
+      return;
+    }
+    setInviteBusy(true);
+    try {
+      const response = await fetch('/api/admin/teachers/invite', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-EduCore-School-Id': schoolId,
+        },
+        body: JSON.stringify({
+          displayName: inviteName,
+          email: inviteEmail,
+          employeeNumber,
+          positionTitle,
+        }),
+      });
+      const payload = await response.json() as { error?: string; invitationSent?: boolean };
+      if (!response.ok) {
+        setInviteError(payload.error ?? 'Teacher invitation failed.');
+        return;
+      }
+      setInviteName('');
+      setInviteEmail('');
+      setEmployeeNumber('');
+      setPositionTitle('Teacher');
+      setInviteNotice(payload.invitationSent ? 'Teacher account created and invitation email sent.' : 'Teacher account created.');
+      await onRefresh();
+    } catch {
+      setInviteError('Could not reach the invitation service. Check your connection and try again.');
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
   const labelForOffering = (offering: ClassOfferingRecord) => {
     const section = sections.find((item) => item.id === offering.section_id);
     const subject = learningAreas.find((item) => item.id === offering.learning_area_id);
@@ -45,6 +103,34 @@ export function TeachersTab({
 
   return (
     <div className="space-y-5">
+      {canInviteTeachers && (
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <div>
+            <h2 className="text-sm font-semibold text-ink">Add a teacher account</h2>
+            <p className="mt-1 text-xs text-ink-muted">EduCore creates the staff account, links it to this school, assigns the Teacher role, and sends an invitation email. No password is stored or shared by the school.</p>
+          </div>
+          <form onSubmit={handleInviteTeacher} className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-medium text-ink">Full name
+              <input required minLength={2} maxLength={120} value={inviteName} onChange={(event) => setInviteName(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal text-ink focus:border-navy focus:outline-none" />
+            </label>
+            <label className="block text-xs font-medium text-ink">Email address
+              <input required type="email" maxLength={254} value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal text-ink focus:border-navy focus:outline-none" />
+            </label>
+            <label className="block text-xs font-medium text-ink">Employee number (optional)
+              <input maxLength={40} value={employeeNumber} onChange={(event) => setEmployeeNumber(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal text-ink focus:border-navy focus:outline-none" />
+            </label>
+            <label className="block text-xs font-medium text-ink">Position
+              <input maxLength={120} value={positionTitle} onChange={(event) => setPositionTitle(event.target.value)} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm font-normal text-ink focus:border-navy focus:outline-none" />
+            </label>
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
+              <button type="submit" disabled={inviteBusy || !schoolId || !accessToken} className="min-h-[44px] rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">{inviteBusy ? 'Sending invitation…' : 'Create teacher & send invite'}</button>
+              {inviteError && <p role="alert" className="text-xs text-blocked">{inviteError}</p>}
+              {inviteNotice && <p role="status" className="text-xs text-verified">{inviteNotice}</p>}
+            </div>
+          </form>
+        </section>
+      )}
+
       <section className="grid gap-3 sm:grid-cols-3">
         <div className="rounded-lg border border-line bg-surface p-4">
           <p className="text-xs text-ink-muted">Teacher records</p>

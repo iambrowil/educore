@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
+import { provisionTeacherAccount, teacherInviteSchema } from './server/memberProvisioning.ts';
 import multer from 'multer';
 import {
   assertDeveloperPasscodeConfigured,
@@ -91,6 +93,7 @@ async function startServer() {
 
   const generalApiLimiter = createRateLimiter({ windowMs: 60_000, max: 90 });
   const developerAuthLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
+  const memberProvisioningLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 8 });
 
   // Stopgap abuse guards for the two expensive endpoints (see server/apiGuards.ts).
   const heavyRateLimit = createRateLimiter({ windowMs: 60_000, max: 20 });
@@ -123,6 +126,44 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'educore-api' });
   });
+
+  // Trusted teacher invitation and school-membership provisioning.
+  // This route always verifies a real JWT + memberships.manage permission, even in preview.
+  app.post(
+    '/api/admin/teachers/invite',
+    memberProvisioningLimiter,
+    requireSchoolPermission('memberships.manage', true),
+    express.json({ limit: '16kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = teacherInviteSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Check the teacher name, email, employee number, and position title.' });
+          return;
+        }
+
+        const schoolId = String(req.headers['x-educore-school-id'] ?? '');
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !serviceRoleKey) {
+          res.status(503).json({ error: 'Teacher invitations are not configured. Add the server-only SUPABASE_SERVICE_ROLE_KEY.' });
+          return;
+        }
+
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const result = await provisionTeacherAccount(admin, schoolId, parsed.data);
+        if (!result.ok) {
+          res.status(result.status ?? 500).json({ error: result.error ?? 'Could not provision teacher.' });
+          return;
+        }
+        res.status(201).json({ ok: true, teacherId: result.teacherId, invitationSent: true });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   // Hidden Original Owner / Developer passcode verification routes.
   app.get('/api/developer/status', (req: Request, res: Response) => {
