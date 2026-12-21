@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import {
+  assertDeveloperPasscodeConfigured,
   claimInitialDeveloperPasscode,
   getDeveloperStatus,
   revokeDeveloperSession,
@@ -77,6 +78,10 @@ function enforceSameOriginPost(req: Request, res: Response, next: NextFunction):
 }
 
 async function startServer() {
+  // Never expose first-run developer setup on a public production deployment.
+  // Fail closed rather than allowing the first visitor to claim owner access.
+  assertDeveloperPasscodeConfigured(isProduction);
+
   const app = express();
   app.disable('x-powered-by');
   // Render sits behind a proxy; trust one hop so req.ip is the real client (needed for rate limiting).
@@ -128,6 +133,10 @@ async function startServer() {
     express.json({ limit: '8kb' }),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
+        if (isProduction) {
+          res.status(404).json({ error: 'Developer first-run setup is disabled in production.' });
+          return;
+        }
         const result = await claimInitialDeveloperPasscode(req.body?.passcode);
         if (!result.ok) {
           res.status(result.status).json({ error: result.error });
