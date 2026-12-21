@@ -104,7 +104,7 @@ export async function provisionTeacherAccount(
     if (teacherError || !teacher) throw teacherError ?? new Error('Teacher profile creation failed.');
     teacherId = teacher.id;
 
-    return { ok: true, teacherId };
+    return { ok: true, teacherId: teacher.id };
   } catch {
     await rollback();
     return {
