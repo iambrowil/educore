@@ -393,3 +393,45 @@ export async function createSectionEnrollment(
   });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+
+export interface ComputedResultSummary {
+  id: string;
+  class_offering_id: string;
+  student_id: string;
+  result_status: 'draft' | 'finalized' | 'revised';
+  final_numeric_grade: number | null;
+  final_descriptor: string | null;
+  updated_at: string;
+  finalized_at: string | null;
+}
+
+export async function fetchComputedResults(
+  schoolId: string,
+): Promise<ServiceResult<ComputedResultSummary[]>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  try {
+    const results: ComputedResultSummary[] = [];
+    const pageSize = 500;
+    const maxRows = 5000;
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const { data, error } = await client
+        .from('computed_results')
+        .select('id, class_offering_id, student_id, result_status, final_numeric_grade, final_descriptor, updated_at, finalized_at')
+        .eq('school_id', schoolId)
+        .order('updated_at', { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (error) {
+        return { ok: false, error: 'Could not load grading results. Confirm results.read_school permission and the grading migrations.' };
+      }
+      const page = (data ?? []) as ComputedResultSummary[];
+      results.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return { ok: true, data: results };
+  } catch {
+    return { ok: false, error: 'Network error while loading grading results.' };
+  }
+}
