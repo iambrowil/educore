@@ -423,6 +423,23 @@ export function TeacherGradebookPage() {
       {schoolId && !canManageScores && <section className="rounded-lg border border-line bg-surface p-5 text-sm text-ink-secondary">Your account can view authorized class records, but score entry requires the <code>assessments.manage_assigned</code> permission.</section>}
       {error && <div role="alert" className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-blocked">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-line bg-surface px-4 py-3 text-sm text-verified">{notice}</div>}
+      {submissionStatus && (
+        <div className="rounded-lg border border-line bg-surface-muted px-4 py-3 text-sm">
+          <p className="font-semibold text-ink">
+            {submissionStatus.status === 'submitted' ? 'Submitted · awaiting administrator review'
+              : submissionStatus.status === 'returned' ? 'Returned · corrections required'
+              : submissionStatus.status === 'approved' ? 'Approved · awaiting official publication'
+              : 'Published · official report snapshots created'}
+          </p>
+          {submissionStatus.status === 'returned' && submissionStatus.review_note && (
+            <p className="mt-1 text-ink-secondary">Administrator note: {submissionStatus.review_note}</p>
+          )}
+          {submissionStatus.reviewed_at && (
+            <p className="mt-1 text-xs text-ink-muted">Reviewed {new Date(submissionStatus.reviewed_at).toLocaleString()}</p>
+          )}
+        </div>
+      )}
+
       {loading ? <p className="text-sm text-ink-muted">Loading assigned classes…</p> : null}
       {schoolId && !loading && offerings.length === 0 && <section className="rounded-lg border border-line bg-surface p-5 text-sm text-ink-secondary">No active class offerings are visible to your account. Ask an administrator to assign you to a section and subject for the current academic period.</section>}
       {offerings.length > 0 && (
@@ -467,7 +484,7 @@ export function TeacherGradebookPage() {
                 </select>
               </div>
               {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
-              {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
+              {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0 || (submissionStatus !== null && ['submitted', 'approved', 'published'].includes(submissionStatus.status))} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
             </div>
             {!assignment && <p className="mt-4 rounded-md border border-line bg-surface-muted p-3 text-sm text-ink-secondary">No published grading configuration is assigned to this offering. Ask the administrator to assign an approved version before creating assessments.</p>}
             {items.length === 0 && assignment && <p className="mt-4 text-sm text-ink-muted">No assessments yet. Create the first assessment above.</p>}
