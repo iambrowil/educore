@@ -75,6 +75,17 @@ jobs:
           print(f"Verified dedicated Supabase project ref: {project_ref}")
           PY
 
+      - name: Refuse an already initialized EduCore database
+        env:
+          SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+        run: |
+          set -euo pipefail
+          is_fresh="$(psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --tuples-only --no-align --command "select (to_regclass('public.schools') is null and to_regclass('public.grade_submission_batches') is null)")"
+          if [ "$is_fresh" != "t" ]; then
+            echo "::error::This database already contains EduCore tables. Use a fresh, dedicated non-production Supabase project; this workflow intentionally refuses to reapply migrations."
+            exit 1
+          fi
+
       - name: Apply migrations and run integrity tests
         env:
           SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
