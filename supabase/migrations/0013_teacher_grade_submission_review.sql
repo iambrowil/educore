@@ -231,12 +231,36 @@ returns trigger
 language plpgsql
 set search_path = public, pg_temp
 as $fn$
+declare
+  v_school_id uuid;
+  v_old_offering_id uuid;
+  v_new_offering_id uuid;
 begin
+  if tg_op <> 'INSERT' then
+    v_school_id := old.school_id;
+    v_old_offering_id := old.class_offering_id;
+  end if;
+  if tg_op <> 'DELETE' then
+    v_school_id := new.school_id;
+    v_new_offering_id := new.class_offering_id;
+  end if;
+
+  if v_old_offering_id is not null then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_old_offering_id
+    for update;
+  end if;
+  if v_new_offering_id is not null and v_new_offering_id is distinct from v_old_offering_id then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_new_offering_id
+    for update;
+  end if;
+
   if tg_op = 'INSERT' then
     if exists (
       select 1 from public.grade_submission_batches b
-      where b.school_id = new.school_id
-        and b.class_offering_id = new.class_offering_id
+      where b.school_id = v_school_id
+        and b.class_offering_id = v_new_offering_id
         and b.status = 'submitted'
     ) then
       raise exception 'Computed results are locked while the class record is awaiting review.'
@@ -247,16 +271,16 @@ begin
 
   if exists (
     select 1 from public.grade_submission_batches b
-    where b.school_id = old.school_id
-      and b.class_offering_id = old.class_offering_id
+    where b.school_id = v_school_id
+      and b.class_offering_id = v_old_offering_id
       and b.status = 'submitted'
       and b.result_ids @> jsonb_build_array(old.id::text)
   ) then
-    if not private.has_permission(old.school_id, 'results.finalize')
+    if not private.has_permission(v_school_id, 'results.finalize')
        or exists (
          select 1 from public.grade_submission_batches b
-         where b.school_id = old.school_id
-           and b.class_offering_id = old.class_offering_id
+         where b.school_id = v_school_id
+           and b.class_offering_id = v_old_offering_id
            and b.status = 'submitted'
            and b.result_ids @> jsonb_build_array(old.id::text)
            and b.submitted_by = auth.uid()
