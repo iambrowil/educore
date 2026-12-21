@@ -58,6 +58,15 @@ begin
 
   if not exists (
     select 1 from pg_trigger
+    where tgname = 'trg_lock_submitted_configuration_assignments'
+      and tgrelid = 'public.configuration_assignments'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: grading configuration assignments are not frozen during review.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
     where tgname = 'trg_lock_submitted_subject_enrollments'
       and tgrelid = 'public.student_subject_enrollments'::regclass
       and not tgisinternal
