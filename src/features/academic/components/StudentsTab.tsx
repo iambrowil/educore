@@ -18,6 +18,7 @@ import type {
 
 interface StudentsTabProps {
   schoolId: string | null;
+  accessToken: string | null;
   canManage: boolean;
   canReadLrn: boolean;
   canManageLrn: boolean;
@@ -34,6 +35,7 @@ interface StudentsTabProps {
 
 export function StudentsTab({
   schoolId,
+  accessToken,
   canManage,
   canReadLrn,
   canManageLrn,
@@ -58,6 +60,11 @@ export function StudentsTab({
   const [depedLrn, setDepedLrn] = useState('');
   const [stuErrors, setStuErrors] = useState<Record<string, string>>({});
   const [stuNotice, setStuNotice] = useState<string | null>(null);
+  const [inviteStudentId, setInviteStudentId] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
 
   const [sectionStudentId, setSectionStudentId] = useState('');
   const [sectionId, setSectionId] = useState('');
@@ -126,6 +133,40 @@ export function StudentsTab({
     setDepedLrn('');
     setStuNotice('Student record saved.');
     await onRefresh();
+  };
+
+  const handleInviteStudent = async (event: FormEvent) => {
+    event.preventDefault();
+    setInviteError(null);
+    setInviteNotice(null);
+    if (!schoolId || !accessToken || !canManage || !inviteStudentId || !inviteEmail.trim()) {
+      setInviteError('Choose a learner, enter an email address, and confirm you have permission.');
+      return;
+    }
+    setInviteBusy(true);
+    try {
+      const response = await fetch('/api/admin/students/invite', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-EduCore-School-Id': schoolId,
+        },
+        body: JSON.stringify({ studentId: inviteStudentId, email: inviteEmail }),
+      });
+      const payload = await response.json() as { error?: string; invitationSent?: boolean };
+      if (!response.ok) {
+        setInviteError(payload.error ?? 'Student invitation failed.');
+        return;
+      }
+      setInviteEmail('');
+      setInviteNotice(payload.invitationSent ? 'Student account linked and invitation email sent.' : 'Student account linked.');
+      await onRefresh();
+    } catch {
+      setInviteError('Could not reach the invitation service. Check your connection and try again.');
+    } finally {
+      setInviteBusy(false);
+    }
   };
 
   const handleAssignSection = async (event: FormEvent) => {
@@ -202,6 +243,33 @@ export function StudentsTab({
 
   return (
     <div className="space-y-8">
+      {isLive && canManage && (
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <h2 className="text-sm font-semibold text-ink">Invite a student to the portal</h2>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+            Select an existing active learner record and send an invitation. EduCore links the account to that record; students do not receive staff membership or access to other learners.
+          </p>
+          <form onSubmit={handleInviteStudent} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <label className="block text-xs font-medium text-ink">Learner record
+              <select value={inviteStudentId || students.find((student) => student.status === 'active')?.id || ''} onChange={(event) => setInviteStudentId(event.target.value)} disabled={inviteBusy || students.filter((student) => student.status === 'active').length === 0} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal text-ink">
+                {students.filter((student) => student.status === 'active').map((student) => (
+                  <option key={student.id} value={student.id}>{student.last_name}, {student.first_name} ({student.student_number})</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-ink">Student email
+              <input type="email" required maxLength={254} value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} disabled={inviteBusy} placeholder="student@example.com" className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal text-ink" />
+            </label>
+            <div className="flex items-end">
+              <button type="submit" disabled={inviteBusy || !accessToken || students.filter((student) => student.status === 'active').length === 0} className="min-h-[44px] w-full rounded-md bg-navy px-4 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">{inviteBusy ? 'Sending…' : 'Send invitation'}</button>
+            </div>
+            {inviteError && <p role="alert" className="text-xs text-blocked sm:col-span-3">{inviteError}</p>}
+            {inviteNotice && <p role="status" className="text-xs text-verified sm:col-span-3">{inviteNotice}</p>}
+            {students.filter((student) => student.status === 'active').length === 0 && <p className="text-xs text-ink-muted sm:col-span-3">Create an active student record before sending an invitation.</p>}
+          </form>
+        </section>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Student Form */}
         <section className="rounded-lg border border-line bg-surface p-6">
