@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { DeveloperConsoleHost } from './components/developer/DeveloperConsoleHost';
 import { AppShell } from './components/layout/AppShell';
@@ -30,6 +30,8 @@ import { StudentPortalPage } from './pages/StudentPortalPage';
 import { TemplateLabPage } from './pages/TemplateLabPage';
 import { TeacherGradebookPage } from './pages/TeacherGradebookPage';
 import { GradeSubmissionReviewPage } from './pages/GradeSubmissionReviewPage';
+import { StudentAcademicRecordsPage, type LinkedStudentProfile } from './pages/StudentAcademicRecordsPage';
+import { supabase } from './lib/supabase';
 
 function DeveloperRouteTrigger() {
   const { openDeveloper } = useDeveloper();
@@ -41,6 +43,35 @@ function DeveloperRouteTrigger() {
 
 function ProductionIdentityGate() {
   const { isLoading, isConfigured, user, profile, memberships, dataError, signOut } = useAuth();
+  const [studentProfiles, setStudentProfiles] = useState<LinkedStudentProfile[]>([]);
+  const [studentLookupComplete, setStudentLookupComplete] = useState(false);
+  const [studentLookupError, setStudentLookupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadStudentIdentity = async () => {
+      if (isLoading || !user || memberships.length > 0 || !profile?.is_active || !supabase) {
+        if (!isLoading) setStudentLookupComplete(true);
+        return;
+      }
+      setStudentLookupComplete(false);
+      const { data, error } = await supabase.from('student_profiles')
+        .select('id, school_id, student_number, first_name, middle_name, last_name, suffix')
+        .eq('auth_user_id', user.id)
+        .eq('status', 'active');
+      if (!active) return;
+      if (error) {
+        setStudentLookupError('Could not verify the linked student profile. Confirm student-account migrations and RLS policies.');
+        setStudentProfiles([]);
+      } else {
+        setStudentProfiles((data ?? []) as LinkedStudentProfile[]);
+        setStudentLookupError(null);
+      }
+      setStudentLookupComplete(true);
+    };
+    void loadStudentIdentity();
+    return () => { active = false; };
+  }, [isLoading, user?.id, memberships.length, profile?.is_active]);
 
   if (isLoading) {
     return <main className="mx-auto max-w-2xl p-8 text-sm text-ink-secondary">Verifying your EduCore identity…</main>;
@@ -58,11 +89,25 @@ function ProductionIdentityGate() {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  if (dataError || !profile?.is_active || memberships.length === 0) {
+  if (dataError || !profile?.is_active) {
     return (
       <main className="mx-auto max-w-2xl space-y-4 p-8">
         <h1 className="text-2xl font-semibold text-ink">School access is not available</h1>
-        <p className="text-sm leading-relaxed text-ink-secondary">{dataError ?? 'Your account does not have an active EduCore profile and school membership.'}</p>
+        <p className="text-sm leading-relaxed text-ink-secondary">{dataError ?? 'Your EduCore profile is inactive.'}</p>
+        <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
+      </main>
+    );
+  }
+
+  if (memberships.length === 0) {
+    if (!studentLookupComplete) {
+      return <main className="mx-auto max-w-2xl p-8 text-sm text-ink-secondary">Checking your linked student account…</main>;
+    }
+    if (studentProfiles.length > 0) return <StudentAcademicRecordsPage profiles={studentProfiles} />;
+    return (
+      <main className="mx-auto max-w-2xl space-y-4 p-8">
+        <h1 className="text-2xl font-semibold text-ink">School access is not available</h1>
+        <p className="text-sm leading-relaxed text-ink-secondary">{studentLookupError ?? 'Your account does not have an active school membership or a linked student record.'}</p>
         <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
       </main>
     );
@@ -71,7 +116,7 @@ function ProductionIdentityGate() {
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-8">
       <h1 className="text-2xl font-semibold text-ink">Production portal activation is pending</h1>
-      <p className="text-sm leading-relaxed text-ink-secondary">Your Supabase identity and school membership were verified. The existing school portal still uses browser-local accounts and records, so EduCore is intentionally withholding access until those screens are migrated to the database-backed identity model. This prevents a browser-edited role or session from granting school access.</p>
+      <p className="text-sm leading-relaxed text-ink-secondary">Your Supabase identity and school membership were verified. Staff pages still need to be migrated from browser-local accounts and records to the database-backed identity model. Student accounts can access only their own published academic records.</p>
       <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
     </main>
   );
