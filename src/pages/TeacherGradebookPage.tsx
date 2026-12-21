@@ -269,13 +269,15 @@ export function TeacherGradebookPage() {
 
   const handleSaveScores = async () => {
     if (!supabase || !schoolId || !selectedItem || !canManageScores) return;
-    if (Object.keys(scores).length === 0) {
-      setNotice('No score changes to save yet. Enter a score or update a learner status first.');
+    if (students.length === 0) {
+      setNotice('There are no enrolled learners to save.');
       return;
     }
     setSaving(true);
     setError(null);
-    const rows = Object.entries(scores).map(([studentId, draft]) => {
+    const rows = students.map((student) => {
+      const studentId = student.id;
+      const draft = scores[studentId] ?? EMPTY_SCORE;
       const isRecorded = draft.status === 'recorded';
       const numeric = selectedItem.assessment_mode === 'numerical' && isRecorded && draft.numeric.trim() !== ''
         ? Number(draft.numeric)
@@ -412,11 +414,11 @@ export function TeacherGradebookPage() {
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="min-w-[220px] flex-1">
                 <label htmlFor="teacher-assessment" className="block text-xs font-semibold text-ink">Assessment to record</label>
-                <select id="teacher-assessment" value={selectedItemId} onChange={(event) => setSelectedItemId(event.target.value)} className="mt-2 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
+                <select id="teacher-assessment" value={selectedItemId} disabled={scoresDirty} onChange={(event) => setSelectedItemId(event.target.value)} className="mt-2 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
                   {items.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.assessment_mode}</option>)}
                 </select>
               </div>
-              {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0 || Object.keys(scores).length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
+              {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
               {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
             </div>
             {!assignment && <p className="mt-4 rounded-md border border-line bg-surface-muted p-3 text-sm text-ink-secondary">No published grading configuration is assigned to this offering. Ask the administrator to assign an approved version before creating assessments.</p>}
