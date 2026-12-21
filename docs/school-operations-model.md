@@ -98,7 +98,11 @@ For the initial ~200-student school:
 - Changing a homeroom placement must close the old enrollment and create the new one in a transaction while preserving history.
 - Subject enrollment is independent of homeroom placement.
 - Teacher grade entry is limited to assigned class offerings.
-- Draft grades, revisions, approvals, and published results must retain the existing immutable revision / audit model.
+- Draft grades, submissions, approvals, and published results must retain the immutable revision / audit model.
+- A teacher submits a complete class offering against exactly one active published grading configuration. Every enrolled learner must have an explicit evidence/status row for every assessment before submission.
+- Submitted assessment evidence and computed draft snapshots are locked while the submission is awaiting review. A reviewer with `results.finalize` must be a different user from the submitting teacher.
+- Returning a submission requires a correction note; the teacher may then edit and submit a new batch. Approval finalizes all included result snapshots in one database transaction and records an immutable event plus audit log.
+- Snapshot SHA-256 checksums are generated in the database at submission time; browser-provided checksum values are not trusted.
 - Excel templates are inspected as data; macros and arbitrary formulas are never executed. AI may suggest mappings but must not approve grading rules or calculate official grades.
 
 ## 8. External product references
@@ -115,9 +119,10 @@ These are workflow references, not implementation dependencies:
 1. Database-backed masterlist, grade/subject/section setup, teacher assignment overview, and read-only grading review (implemented in the current feature branch).
 2. Secure teacher invitation endpoint (implemented). Initial student invitation is implemented for an existing active learner record, using the `auth_user_id` link and `is_student_self()` helper; existing-account linking, resend/revoke controls, account-status management, and student-facing portal validation remain follow-up work.
 3. Teacher class workspace with section/subject tabs and assigned-only rosters.
-4. Live gradebook persistence and teacher submission workflow.
-5. Admin gradebook review, approvals, publishing, and audit trail.
-6. Bulk CSV import with preview, validation, duplicate detection, and an explicit commit step.
-7. Parent/guardian access only after relationship verification and scoped RLS tests.
+4. Live gradebook persistence, deterministic calculation, and teacher class submission (first pass implemented in migration 0013 and the teacher workspace).
+5. Independent administrator review, return-for-correction, and finalization (first pass implemented in migration 0013 and `/admin/grade-review`). Official report-card publishing and exports remain follow-up work.
+6. Dedicated Supabase test project: apply migrations 0001–0013 and execute RLS, submission, reviewer separation, rollback, and immutable-record tests before any production enablement.
+7. Bulk CSV import with preview, validation, duplicate detection, and an explicit commit step.
+8. Parent/guardian access only after relationship verification and scoped RLS tests.
 
 A passing frontend CI run does not replace running the SQL migrations and RLS tests against a dedicated Supabase test project.
