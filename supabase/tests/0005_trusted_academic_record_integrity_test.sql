@@ -47,7 +47,9 @@ begin
     and tablename = 'report_snapshots'
     and policyname = 'report_snapshots_insert_authorized';
 
-  if v_report_check is null or position('is_official' in v_report_check) = 0 then
+  if v_report_check is null
+     or position('is_official' in v_report_check) = 0
+     or position('is_assigned_teacher' in v_report_check) = 0 then
     raise exception 'FAIL: report snapshot policy does not distinguish official from draft snapshots.';
   end if;
 
