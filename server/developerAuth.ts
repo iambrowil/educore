@@ -29,6 +29,14 @@ function pruneExpiredSessions(now = Date.now()): void {
   }
 }
 
+export function assertDeveloperPasscodeConfigured(isProduction: boolean): void {
+  if (isProduction && !getEnvPasscode()) {
+    throw new Error(
+      'DEVELOPER_PASSCODE must be configured as a server-side secret before starting EduCore in production.',
+    );
+  }
+}
+
 function getEnvPasscode(): string | null {
   const raw = process.env.DEVELOPER_PASSCODE;
   if (typeof raw !== 'string') return null;
