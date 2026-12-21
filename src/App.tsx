@@ -37,8 +37,58 @@ function DeveloperRouteTrigger() {
   return <Navigate to="/" replace />;
 }
 
+function ProductionIdentityGate() {
+  const { isLoading, isConfigured, user, profile, memberships, dataError, signOut } = useAuth();
+
+  if (isLoading) {
+    return <main className="mx-auto max-w-2xl p-8 text-sm text-ink-secondary">Verifying your EduCore identity…</main>;
+  }
+
+  if (!isConfigured) {
+    return (
+      <main className="mx-auto max-w-2xl space-y-4 p-8">
+        <h1 className="text-2xl font-semibold text-ink">Production authentication is not configured</h1>
+        <p className="text-sm leading-relaxed text-ink-secondary">EduCore has disabled browser-local accounts in production. Configure Supabase Auth and the required database migrations before enabling school access.</p>
+        <Link className="text-sm font-medium text-navy underline" to="/login">Open staff sign in</Link>
+      </main>
+    );
+  }
+
+  if (!user) return <Navigate to="/login" replace />;
+
+  if (dataError || !profile?.is_active || memberships.length === 0) {
+    return (
+      <main className="mx-auto max-w-2xl space-y-4 p-8">
+        <h1 className="text-2xl font-semibold text-ink">School access is not available</h1>
+        <p className="text-sm leading-relaxed text-ink-secondary">{dataError ?? 'Your account does not have an active EduCore profile and school membership.'}</p>
+        <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-2xl space-y-4 p-8">
+      <h1 className="text-2xl font-semibold text-ink">Production portal activation is pending</h1>
+      <p className="text-sm leading-relaxed text-ink-secondary">Your Supabase identity and school membership were verified. The existing school portal still uses browser-local accounts and records, so EduCore is intentionally withholding access until those screens are migrated to the database-backed identity model. This prevents a browser-edited role or session from granting school access.</p>
+      <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
+    </main>
+  );
+}
+
 function AppRoutes() {
   const { currentUser, isStudent, isApplicant } = useSchool();
+
+  // The legacy portal's users, roles, and sessions live in localStorage.
+  // It is allowed only in preview/development, never as production identity.
+  if (import.meta.env.PROD) {
+    return (
+      <Routes>
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
+        <Route path="*" element={<ProductionIdentityGate />} />
+      </Routes>
+    );
+  }
 
   // Signed-out visitors choose a dedicated portal address; each portal has its own login page.
   if (!currentUser) {
