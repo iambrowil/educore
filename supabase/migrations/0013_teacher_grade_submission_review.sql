@@ -46,6 +46,10 @@ create trigger trg_grade_submission_events_immutable
 alter table public.grade_submission_batches enable row level security;
 alter table public.grade_submission_events enable row level security;
 
+create policy computed_results_select_reviewers
+  on public.computed_results for select to authenticated
+  using (private.has_permission(school_id, 'results.finalize'));
+
 create policy grade_submission_batches_read_scoped
   on public.grade_submission_batches for select to authenticated
   using (
