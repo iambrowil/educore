@@ -106,36 +106,58 @@ language plpgsql
 set search_path = public, pg_temp
 as $fn$
 declare
-  v_offering_id uuid;
   v_school_id uuid;
-  v_item_id uuid;
+  v_old_offering_id uuid;
+  v_new_offering_id uuid;
+  v_old_item_id uuid;
+  v_new_item_id uuid;
 begin
   if tg_table_name = 'assessment_items' then
-    if tg_op = 'DELETE' then
-      v_offering_id := old.class_offering_id;
+    if tg_op <> 'INSERT' then
       v_school_id := old.school_id;
-    else
-      v_offering_id := new.class_offering_id;
+      v_old_offering_id := old.class_offering_id;
+    end if;
+    if tg_op <> 'DELETE' then
       v_school_id := new.school_id;
+      v_new_offering_id := new.class_offering_id;
     end if;
   else
-    if tg_op = 'DELETE' then
-      v_item_id := old.assessment_item_id;
+    if tg_op <> 'INSERT' then
       v_school_id := old.school_id;
-    else
-      v_item_id := new.assessment_item_id;
-      v_school_id := new.school_id;
+      v_old_item_id := old.assessment_item_id;
     end if;
-    select ai.class_offering_id into v_offering_id
-    from public.assessment_items ai
-    where ai.school_id = v_school_id and ai.id = v_item_id;
+    if tg_op <> 'DELETE' then
+      v_school_id := new.school_id;
+      v_new_item_id := new.assessment_item_id;
+    end if;
+    if v_old_item_id is not null then
+      select ai.class_offering_id into v_old_offering_id
+      from public.assessment_items ai
+      where ai.school_id = v_school_id and ai.id = v_old_item_id;
+    end if;
+    if v_new_item_id is not null then
+      select ai.class_offering_id into v_new_offering_id
+      from public.assessment_items ai
+      where ai.school_id = v_school_id and ai.id = v_new_item_id;
+    end if;
+  end if;
+
+  if v_old_offering_id is not null then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_old_offering_id
+    for update;
+  end if;
+  if v_new_offering_id is not null and v_new_offering_id is distinct from v_old_offering_id then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_new_offering_id
+    for update;
   end if;
 
   if exists (
     select 1 from public.grade_submission_batches b
     where b.school_id = v_school_id
-      and b.class_offering_id = v_offering_id
       and b.status = 'submitted'
+      and b.class_offering_id in (v_old_offering_id, v_new_offering_id)
   ) then
     raise exception 'Assessment evidence is locked while the class record is under administrator review.'
       using errcode = '55000';
@@ -162,21 +184,34 @@ set search_path = public, pg_temp
 as $fn$
 declare
   v_school_id uuid;
-  v_offering_id uuid;
+  v_old_offering_id uuid;
+  v_new_offering_id uuid;
 begin
-  if tg_op = 'DELETE' then
+  if tg_op <> 'INSERT' then
     v_school_id := old.school_id;
-    v_offering_id := old.class_offering_id;
-  else
+    v_old_offering_id := old.class_offering_id;
+  end if;
+  if tg_op <> 'DELETE' then
     v_school_id := new.school_id;
-    v_offering_id := new.class_offering_id;
+    v_new_offering_id := new.class_offering_id;
+  end if;
+
+  if v_old_offering_id is not null then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_old_offering_id
+    for update;
+  end if;
+  if v_new_offering_id is not null and v_new_offering_id is distinct from v_old_offering_id then
+    perform 1 from public.class_offerings
+    where school_id = v_school_id and id = v_new_offering_id
+    for update;
   end if;
 
   if exists (
     select 1 from public.grade_submission_batches b
     where b.school_id = v_school_id
-      and b.class_offering_id = v_offering_id
       and b.status = 'submitted'
+      and b.class_offering_id in (v_old_offering_id, v_new_offering_id)
   ) then
     raise exception 'The learner roster is locked while the class record is under administrator review.'
       using errcode = '55000';
@@ -267,6 +302,10 @@ begin
   if v_actor is null then
     raise exception 'Authentication is required.' using errcode = '42501';
   end if;
+  perform 1 from public.class_offerings
+  where school_id = p_school_id and id = p_class_offering_id
+  for update;
+
   if not private.has_permission(p_school_id, 'assessments.manage_assigned')
      or not private.is_assigned_teacher(p_school_id, p_class_offering_id) then
     raise exception 'You are not authorized to submit this class offering.' using errcode = '42501';
