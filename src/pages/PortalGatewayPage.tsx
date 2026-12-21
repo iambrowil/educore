@@ -7,12 +7,14 @@ import {
   Sun,
   UserPlus,
 } from 'lucide-react';
+import { useDeveloper } from '../features/school/DeveloperContext';
 import { sanitizeSchoolSlug, useSchool } from '../features/school/SchoolContext';
 import { useTheme } from '../features/theme/ThemeContext';
 
 export function PortalGatewayPage() {
   const { schoolSlug: routeSlug } = useParams<{ schoolSlug?: string }>();
   const { schools, activeSchool, getSchoolBySlug } = useSchool();
+  const { registerHiddenClick } = useDeveloper();
   const { theme, toggleTheme } = useTheme();
 
   const normalizedRouteSlug = routeSlug ? sanitizeSchoolSlug(routeSlug) : null;
@@ -184,7 +186,9 @@ export function PortalGatewayPage() {
       </main>
 
       <footer className="border-t border-line bg-surface px-4 py-4 text-center text-xs text-ink-muted">
-        {domainLabel} · {schoolTitle}
+        <span onClick={registerHiddenClick} className="select-none">
+          {domainLabel} · {schoolTitle}
+        </span>
       </footer>
     </div>
   );

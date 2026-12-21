@@ -58,9 +58,9 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
     masterUpdateUser,
     masterDeleteUser,
     masterDeleteSchool,
+    masterDeleteAnnouncement,
+    masterDeleteChatMessage,
     masterDeletePrivateMessage,
-    deleteAnnouncement,
-    deleteChatMessage,
     masterReloadFromStorage,
   } = useSchool();
 
@@ -166,7 +166,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `educore-master-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `educore-developer-backup-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -515,7 +515,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
               type="button"
               aria-label={`Delete announcement ${a.title}`}
               onClick={() => {
-                deleteAnnouncement(a.id);
+                masterDeleteAnnouncement(a.id);
                 onFeedback('Announcement deleted.');
               }}
               className="text-ink-muted hover:text-blocked"
@@ -538,7 +538,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
               type="button"
               aria-label="Delete chat message"
               onClick={() => {
-                deleteChatMessage(m.id);
+                masterDeleteChatMessage(m.id);
                 onFeedback('Chat message deleted.');
               }}
               className="text-ink-muted hover:text-blocked"

@@ -451,7 +451,10 @@ export async function downloadReportXlsx(options: {
 
   const response = await fetch('/api/reports/xlsx', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'EduCore',
+    },
     body: JSON.stringify({
       filename: `${slugifyFilename(settings.schoolSlug)}-${slugifyFilename(title)}`,
       reportTitle: title,

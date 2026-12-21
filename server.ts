@@ -3,6 +3,12 @@ import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import multer from 'multer';
 import {
+  claimInitialDeveloperPasscode,
+  getDeveloperStatus,
+  revokeDeveloperSession,
+  verifyAndUnlockDeveloper,
+} from './server/developerAuth.ts';
+import {
   ReportValidationError,
   buildReportWorkbookBuffer,
 } from './server/reportWorkbookBuilder.ts';
@@ -11,6 +17,11 @@ import {
   TemplateValidationError,
   inspectXlsxBuffer,
 } from './server/templateInspector.ts';
+import {
+  createConcurrencyGate,
+  createRateLimiter,
+  statusFromHttpError,
+} from './server/apiGuards.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -26,14 +37,79 @@ const upload = multer({
   },
 });
 
+/**
+ * Rejects cross-site browser POST requests to /api/* while remaining compatible with
+ * reverse proxies and same-origin SPA calls.
+ */
+function enforceSameOriginPost(req: Request, res: Response, next: NextFunction): void {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') {
+    next();
+    return;
+  }
+
+  const fetchSite = req.headers['sec-fetch-site'];
+  if (fetchSite === 'cross-site') {
+    res.status(403).json({ error: 'Cross-site requests to this API are blocked.' });
+    return;
+  }
+
+  const origin = req.headers.origin;
+  if (typeof origin === 'string' && origin.trim().length > 0 && origin !== 'null') {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      const forwardedHost =
+        typeof req.headers['x-forwarded-host'] === 'string'
+          ? req.headers['x-forwarded-host'].split(',')[0].trim().toLowerCase()
+          : '';
+      const requestHost = (forwardedHost || req.headers.host || '').toLowerCase();
+
+      if (requestHost && originHost !== requestHost) {
+        res.status(403).json({ error: 'Request origin is not permitted for this API.' });
+        return;
+      }
+    } catch {
+      res.status(403).json({ error: 'Invalid request origin header.' });
+      return;
+    }
+  }
+
+  next();
+}
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  // Render sits behind a proxy; trust one hop so req.ip is the real client (needed for rate limiting).
+  app.set('trust proxy', 1);
+
+  const generalApiLimiter = createRateLimiter({ windowMs: 60_000, max: 90 });
+  const developerAuthLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
+
+  // Stopgap abuse guards for the two expensive endpoints (see server/apiGuards.ts).
+  const heavyRateLimit = createRateLimiter({ windowMs: 60_000, max: 20 });
+  // One at a time: inspecting a real DepEd class record peaks near 170 MB above baseline (measured),
+  // so two in parallel would not fit a 512 MB instance.
+  const heavyGate = createConcurrencyGate(1);
 
   // Baseline response hardening headers (iframe embedding remains permitted for preview).
-  app.use((_req, res, next) => {
+  app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+    );
+    const forwardedProto = req.headers['x-forwarded-proto'];
+    if (isProduction && (req.secure || forwardedProto === 'https')) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // Apply general rate limit and no-store cache headers to all API routes.
+  app.use('/api', generalApiLimiter, enforceSameOriginPost, (_req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
@@ -41,10 +117,66 @@ async function startServer() {
     res.json({ ok: true, service: 'educore-api' });
   });
 
+  // Hidden Original Owner / Developer passcode verification routes.
+  app.get('/api/developer/status', (req: Request, res: Response) => {
+    res.json(getDeveloperStatus(req));
+  });
+
+  app.post(
+    '/api/developer/setup',
+    developerAuthLimiter,
+    express.json({ limit: '8kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await claimInitialDeveloperPasscode(req.body?.passcode);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        res.status(201).json({
+          unlocked: true,
+          token: result.token,
+          expiresAt: result.expiresAt,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  app.post(
+    '/api/developer/unlock',
+    developerAuthLimiter,
+    express.json({ limit: '8kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const result = await verifyAndUnlockDeveloper(req.body?.passcode);
+        if (!result.ok) {
+          res.status(result.status).json({ error: result.error });
+          return;
+        }
+        res.json({
+          unlocked: true,
+          token: result.token,
+          expiresAt: result.expiresAt,
+        });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  app.post('/api/developer/lock', (req: Request, res: Response) => {
+    revokeDeveloperSession(req);
+    res.json({ unlocked: false });
+  });
+
   // Read-only in-memory .xlsx structural inspection endpoint.
   // Uploaded bytes are never written to local disk and formulas/macros are never executed.
   app.post(
     '/api/templates/inspect',
+    heavyRateLimit,
+    heavyGate,
     upload.single('file'),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
@@ -64,7 +196,9 @@ async function startServer() {
   // Formatted .xlsx report generator for grading sheets, summaries, and consolidated reports.
   app.post(
     '/api/reports/xlsx',
-    express.json({ limit: '4mb' }),
+    heavyRateLimit,
+    heavyGate,
+    express.json({ limit: '1mb' }),
     async (req: Request, res: Response, next: NextFunction) => {
       try {
         const { buffer, filename } = await buildReportWorkbookBuffer(req.body);
@@ -81,6 +215,11 @@ async function startServer() {
     },
   );
 
+  // Unknown API routes must return a JSON 404, not the SPA's index.html.
+  app.all('/api/*', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'Not found.' });
+  });
+
   // API error handler — return safe, plain-language errors without stack traces.
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof multer.MulterError) {
@@ -94,6 +233,12 @@ async function startServer() {
 
     if (err instanceof TemplateValidationError || err instanceof ReportValidationError) {
       res.status(err.statusCode).json({ error: err.message });
+      return;
+    }
+
+    const httpError = statusFromHttpError(err);
+    if (httpError) {
+      res.status(httpError.status).json({ error: httpError.message });
       return;
     }
 

@@ -65,6 +65,11 @@ export function deleteEcrTemplate(
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 
+export function deleteEcrTemplatesForSchool(schoolSlug: string): void {
+  const next = loadAllEcrTemplates().filter((t) => t.schoolSlug !== schoolSlug);
+  saveAllEcrTemplates(next);
+}
+
 export function downloadDataUrlFile(dataUrl: string, filename: string): void {
   const link = document.createElement('a');
   link.href = dataUrl;

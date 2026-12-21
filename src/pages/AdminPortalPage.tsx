@@ -20,9 +20,9 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { AdminStudioDrawer } from '../components/admin/AdminStudioDrawer';
 import { EcrTemplatesPanel } from '../components/admin/EcrTemplatesPanel';
 import { PasswordInput } from '../components/ui/PasswordInput';
+import { useDeveloper } from '../features/school/DeveloperContext';
 import {
   downloadReportPdf,
   downloadReportXlsx,
@@ -1137,7 +1137,21 @@ export function AdminPortalPage() {
           </div>
         )}
       </main>
-      <AdminStudioDrawer />
+      <footer className="mt-auto border-t border-line bg-surface px-4 py-4 sm:px-6 lg:px-10 print:hidden">
+        <div className="mx-auto flex w-full max-w-[1200px] items-center justify-between text-xs text-ink-muted">
+          <DeveloperFooterMark label={`${brandDomain} · ${settings.schoolName}`} />
+          <span>{settings.activeSchoolYear}</span>
+        </div>
+      </footer>
     </div>
+  );
+}
+
+function DeveloperFooterMark({ label }: { label: string }) {
+  const { registerHiddenClick } = useDeveloper();
+  return (
+    <span onClick={registerHiddenClick} className="select-none">
+      {label}
+    </span>
   );
 }

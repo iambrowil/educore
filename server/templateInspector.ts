@@ -1,12 +1,15 @@
 import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
+import JSZip from 'jszip';
 
 export const MAX_TEMPLATE_BYTES = 10 * 1024 * 1024; // 10 MB
 export const ALLOWED_XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 const MAX_ZIP_ENTRIES = 500;
-const MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024; // 50 MB zip-bomb guard
+// Zip-bomb guard. A 5 MB upload that expanded to 38 MB pushed the server from 105 MB to 766 MB RAM,
+// so the old 50 MB cap was too generous for a small instance. Real class-record templates are far smaller.
+const MAX_UNCOMPRESSED_BYTES = 15 * 1024 * 1024;
 const MAX_SCAN_ROWS = 100;
 const MAX_SCAN_COLS = 60;
 const MAX_HEADER_CANDIDATES = 5;
@@ -174,7 +177,7 @@ function scanZipCentralDirectory(buffer: Buffer): ZipScanSummary {
 
     if (totalUncompressedBytes > MAX_UNCOMPRESSED_BYTES) {
       throw new TemplateValidationError(
-        'Workbook exceeds the 50 MB safe uncompressed inspection limit (possible zip bomb).',
+        'Workbook exceeds the 15 MB safe uncompressed inspection limit (possible zip bomb).',
         422,
       );
     }
@@ -244,6 +247,40 @@ function readCellFormulaText(cell: ExcelJS.Cell): string | null {
     return `SHARED(${stripControlChars(val.sharedFormula).slice(0, 40)})`;
   }
   return null;
+}
+
+/**
+ * Removes <dataValidations> blocks from every worksheet before ExcelJS parses the file.
+ *
+ * Why: ExcelJS expands every data-validation range into per-cell objects, so load time and memory grow
+ * with the total number of validated cells. DepEd class-record templates carry thousands of stray rules
+ * left by years of copy-paste, including whole-column ones (e.g. sqref="AC1:BE1048576"). The 2024-25 TLE
+ * record has 264,027 ranges covering ~50 million cells: ExcelJS spun for 100+ s at ~2 GB RAM and never
+ * finished. With validations removed it loads in 0.3 s. Inspection never reads validations, so
+ * dropping them loses nothing the inspector reports. The uploaded original is not modified.
+ */
+export async function stripDataValidations(
+  buffer: Buffer,
+): Promise<{ buffer: Buffer; removedCount: number }> {
+  const zip = await JSZip.loadAsync(buffer);
+  let removedCount = 0;
+
+  const sheetPaths = Object.keys(zip.files).filter((name) =>
+    /^xl\/worksheets\/[^/]+\.xml$/i.test(name),
+  );
+
+  for (const path of sheetPaths) {
+    const xml = await zip.file(path)!.async('string');
+    if (!xml.includes('<dataValidations')) continue;
+
+    removedCount += (xml.match(/<dataValidation\s/g) ?? []).length;
+    zip.file(path, xml.replace(/<dataValidations\b[\s\S]*?<\/dataValidations>/g, ''));
+  }
+
+  if (removedCount === 0) return { buffer, removedCount: 0 };
+
+  const rebuilt = await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
+  return { buffer: rebuilt, removedCount };
 }
 
 export async function inspectXlsxBuffer(
@@ -332,7 +369,15 @@ export async function inspectXlsxBuffer(
 
   const workbook = new ExcelJS.Workbook();
   try {
-    await workbook.xlsx.load(buffer as unknown as ArrayBuffer);
+    const { buffer: parseable, removedCount } = await stripDataValidations(buffer);
+    if (removedCount > 0) {
+      findings.push({
+        severity: 'info',
+        code: 'DATA_VALIDATIONS_IGNORED',
+        message: `${removedCount} data-validation rule(s) (dropdown/entry restrictions) were skipped during inspection. Your uploaded file is not changed.`,
+      });
+    }
+    await workbook.xlsx.load(parseable as unknown as ArrayBuffer);
   } catch {
     throw new TemplateValidationError(
       'ExcelJS could not read this .xlsx workbook structure. Confirm the file is not password-protected or corrupted.',

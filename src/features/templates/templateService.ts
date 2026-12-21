@@ -36,6 +36,7 @@ export async function inspectWorkbookFile(
   try {
     const response = await fetch('/api/templates/inspect', {
       method: 'POST',
+      headers: { 'X-Requested-With': 'EduCore' },
       body: formData,
     });
 

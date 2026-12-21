@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { useDeveloper } from '../../features/school/DeveloperContext';
 import { useSchool } from '../../features/school/SchoolContext';
-import { AdminStudioDrawer } from '../admin/AdminStudioDrawer';
 import { Sidebar } from './Sidebar';
 import { TopHeader } from './TopHeader';
 
@@ -10,6 +10,7 @@ const SIDEBAR_PREF_KEY = 'educore_sidebar_collapsed';
 export function AppShell() {
   const { pathname } = useLocation();
   const { settings, brandDomain } = useSchool();
+  const { registerHiddenClick } = useDeveloper();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -59,7 +60,7 @@ export function AppShell() {
 
         <footer className="mt-auto border-t border-line bg-surface px-4 py-4 sm:px-6 lg:px-10 print:hidden">
           <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-1 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-            <span>
+            <span onClick={registerHiddenClick} className="select-none">
               {brandDomain} · {settings.schoolName}
             </span>
             <span>
@@ -68,9 +69,6 @@ export function AppShell() {
           </div>
         </footer>
       </div>
-
-      {/* Role-gated discreet lower-right Admin Studio button */}
-      <AdminStudioDrawer />
     </div>
   );
 }

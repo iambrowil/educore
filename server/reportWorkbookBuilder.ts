@@ -41,6 +41,8 @@ export class ReportValidationError extends Error {
 const MAX_SHEETS = 10;
 const MAX_COLUMNS = 30;
 const MAX_ROWS_PER_SHEET = 5000;
+// Total cells across all sheets. The old per-sheet limits allowed ~1.5M cells (1.6 GB RAM, 23 s event-loop block).
+export const MAX_TOTAL_CELLS = 50_000;
 
 export function sanitizeDownloadFilename(raw: string): string {
   const base = raw
@@ -88,6 +90,25 @@ export async function buildReportWorkbookBuffer(
   }
   if (req.sheets.length > MAX_SHEETS) {
     throw new ReportValidationError(`A maximum of ${MAX_SHEETS} worksheets is allowed per export.`);
+  }
+
+  // Validate shape and total size BEFORE any workbook memory is allocated.
+  let totalCells = 0;
+  for (let i = 0; i < req.sheets.length; i += 1) {
+    const s = req.sheets[i];
+    if (!s || !Array.isArray(s.headers) || !Array.isArray(s.rows)) {
+      throw new ReportValidationError(`Worksheet #${i + 1} has invalid headers or rows.`);
+    }
+    if (s.rows.some((row) => !Array.isArray(row))) {
+      throw new ReportValidationError(`Worksheet #${i + 1} has a row that is not a list of cells.`);
+    }
+    totalCells += (s.rows.length + 1) * s.headers.length;
+    if (totalCells > MAX_TOTAL_CELLS) {
+      throw new ReportValidationError(
+        `Export is too large (limit ${MAX_TOTAL_CELLS.toLocaleString('en-US')} cells across all worksheets). Export fewer sections at a time.`,
+        413,
+      );
+    }
   }
 
   const reportTitle = String(req.reportTitle ?? 'EduCore Report').slice(0, 140);

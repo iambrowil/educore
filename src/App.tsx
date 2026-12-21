@@ -1,6 +1,9 @@
+import { useEffect } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { DeveloperConsoleHost } from './components/developer/DeveloperConsoleHost';
 import { AppShell } from './components/layout/AppShell';
 import { AuthProvider } from './features/auth/AuthContext';
+import { DeveloperProvider, useDeveloper } from './features/school/DeveloperContext';
 import { SchoolProvider, useSchool } from './features/school/SchoolContext';
 import { ThemeProvider } from './features/theme/ThemeContext';
 import { AcademicStructurePage } from './pages/AcademicStructurePage';
@@ -25,6 +28,14 @@ import { RoadmapPage } from './pages/RoadmapPage';
 import { SchoolHubPage } from './pages/SchoolHubPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { TemplateLabPage } from './pages/TemplateLabPage';
+
+function DeveloperRouteTrigger() {
+  const { openDeveloper } = useDeveloper();
+  useEffect(() => {
+    openDeveloper();
+  }, [openDeveloper]);
+  return <Navigate to="/" replace />;
+}
 
 function AppRoutes() {
   const { currentUser, isStudent, isApplicant } = useSchool();
@@ -51,6 +62,8 @@ function AppRoutes() {
         {/* Faculty and Admin share one login door at /faculty. */}
         <Route path="/admin" element={<Navigate to="/faculty" replace />} />
         <Route path="/s/:schoolSlug/admin" element={<Navigate to="/faculty" replace />} />
+        {/* Hidden direct route for the original owner / developer console. */}
+        <Route path="/dev" element={<DeveloperRouteTrigger />} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -64,6 +77,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/student" element={<StudentPortalPage />} />
         <Route path="/s/:schoolSlug/student" element={<StudentPortalPage />} />
+        <Route path="/dev" element={<DeveloperRouteTrigger />} />
         <Route path="*" element={<Navigate to="/student" replace />} />
       </Routes>
     );
@@ -75,6 +89,7 @@ function AppRoutes() {
       <Routes>
         <Route path="/applicants" element={<ApplicantsPortalPage />} />
         <Route path="/s/:schoolSlug/applicants" element={<ApplicantsPortalPage />} />
+        <Route path="/dev" element={<DeveloperRouteTrigger />} />
         <Route path="*" element={<Navigate to="/applicants" replace />} />
       </Routes>
     );
@@ -85,6 +100,7 @@ function AppRoutes() {
     <Routes>
       <Route path="/admin" element={<AdminPortalPage />} />
       <Route path="/s/:schoolSlug/admin" element={<AdminPortalPage />} />
+      <Route path="/dev" element={<DeveloperRouteTrigger />} />
       <Route path="/faculty" element={<Navigate to="/" replace />} />
       <Route path="/s/:schoolSlug/faculty" element={<Navigate to="/" replace />} />
       <Route path="/s/:schoolSlug" element={<Navigate to="/" replace />} />
@@ -127,9 +143,12 @@ export default function App() {
     <ThemeProvider>
       <SchoolProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <AppRoutes />
-          </BrowserRouter>
+          <DeveloperProvider>
+            <BrowserRouter>
+              <AppRoutes />
+              <DeveloperConsoleHost />
+            </BrowserRouter>
+          </DeveloperProvider>
         </AuthProvider>
       </SchoolProvider>
     </ThemeProvider>

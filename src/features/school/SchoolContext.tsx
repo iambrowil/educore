@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { deleteEcrTemplatesForSchool } from './ecrTemplateStorage';
 import { generateSaltHex, hashPassword, verifyPassword } from './passwordCrypto';
 import {
   isAdminOrCoordinatorRole,
@@ -245,7 +246,9 @@ interface SchoolContextValue {
   chatMessages: SchoolChatMessage[];
   /** Strictly filtered to active school AND conversations involving currentUser. */
   privateMessages: PrivateMessage[];
-  /** Cross-school Master Admin collections (strictly empty unless isAdmin is true). */
+  /** Cross-school Developer collections (strictly empty unless server-verified Developer Mode is unlocked). */
+  developerAuthorized: boolean;
+  setDeveloperAuthorized: (authorized: boolean) => void;
   masterUsers: SchoolUserAccount[];
   masterAnnouncements: SchoolAnnouncement[];
   masterChatMessages: SchoolChatMessage[];
@@ -321,6 +324,8 @@ interface SchoolContextValue {
   ) => Promise<ActionResult>;
   masterDeleteUser: (userId: string) => ActionResult;
   masterDeleteSchool: (schoolSlug: string) => ActionResult;
+  masterDeleteAnnouncement: (id: string) => void;
+  masterDeleteChatMessage: (id: string) => void;
   masterDeletePrivateMessage: (id: string) => void;
   masterReloadFromStorage: () => void;
 }
@@ -346,6 +351,8 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
   const [readMap, setReadMap] = useState<Record<string, string>>(() =>
     readJson<Record<string, string>>(READ_ANNOUNCEMENTS_KEY, {}),
   );
+  // Strictly held in memory; granted only after server verifies the Developer passcode.
+  const [developerAuthorized, setDeveloperAuthorized] = useState(false);
 
   const persistSchools = useCallback((next: RegisteredSchool[]) => {
     setSchools(next);
@@ -1193,7 +1200,9 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
         newPassword?: string;
       },
     ): Promise<ActionResult> => {
-      if (!isAdmin) return { ok: false, error: 'Master Admin permission required.' };
+      if (!developerAuthorized) {
+        return { ok: false, error: 'Developer verification required.' };
+      }
       const target = allUsers.find((u) => u.id === userId);
       if (!target) return { ok: false, error: 'Account not found.' };
 
@@ -1245,24 +1254,28 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       );
       return { ok: true };
     },
-    [isAdmin, allUsers, currentUser?.id, persistUsers],
+    [developerAuthorized, allUsers, currentUser?.id, persistUsers],
   );
 
   const masterDeleteUser = useCallback(
     (userId: string): ActionResult => {
-      if (!isAdmin) return { ok: false, error: 'Master Admin permission required.' };
+      if (!developerAuthorized) {
+        return { ok: false, error: 'Developer verification required.' };
+      }
       if (userId === currentUser?.id) {
         return { ok: false, error: 'You cannot delete the account you are signed into.' };
       }
       persistUsers(allUsers.filter((u) => u.id !== userId));
       return { ok: true };
     },
-    [isAdmin, currentUser?.id, allUsers, persistUsers],
+    [developerAuthorized, currentUser?.id, allUsers, persistUsers],
   );
 
   const masterDeleteSchool = useCallback(
     (schoolSlug: string): ActionResult => {
-      if (!isAdmin) return { ok: false, error: 'Master Admin permission required.' };
+      if (!developerAuthorized) {
+        return { ok: false, error: 'Developer verification required.' };
+      }
       const targetSlug = sanitizeSchoolSlug(schoolSlug);
       const remainingSchools = schools.filter((s) => s.schoolSlug !== targetSlug);
       persistSchools(remainingSchools);
@@ -1270,6 +1283,7 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       persistAnnouncements(allAnnouncements.filter((a) => a.schoolSlug !== targetSlug));
       persistChat(allChatMessages.filter((m) => m.schoolSlug !== targetSlug));
       persistPrivateChat(allPrivateMessages.filter((m) => m.schoolSlug !== targetSlug));
+      deleteEcrTemplatesForSchool(targetSlug);
 
       if (currentUser?.schoolSlug === targetSlug) {
         setSessionUserId(null);
@@ -1292,7 +1306,7 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       return { ok: true };
     },
     [
-      isAdmin,
+      developerAuthorized,
       schools,
       allUsers,
       allAnnouncements,
@@ -1308,16 +1322,32 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     ],
   );
 
+  const masterDeleteAnnouncement = useCallback(
+    (id: string) => {
+      if (!developerAuthorized) return;
+      persistAnnouncements(allAnnouncements.filter((a) => a.id !== id));
+    },
+    [developerAuthorized, allAnnouncements, persistAnnouncements],
+  );
+
+  const masterDeleteChatMessage = useCallback(
+    (id: string) => {
+      if (!developerAuthorized) return;
+      persistChat(allChatMessages.filter((m) => m.id !== id));
+    },
+    [developerAuthorized, allChatMessages, persistChat],
+  );
+
   const masterDeletePrivateMessage = useCallback(
     (id: string) => {
-      if (!isAdmin) return;
+      if (!developerAuthorized) return;
       persistPrivateChat(allPrivateMessages.filter((m) => m.id !== id));
     },
-    [isAdmin, allPrivateMessages, persistPrivateChat],
+    [developerAuthorized, allPrivateMessages, persistPrivateChat],
   );
 
   const masterReloadFromStorage = useCallback(() => {
-    if (!isAdmin) return;
+    if (!developerAuthorized) return;
     const reloaded = loadInitialPortalState();
     setSchools(reloaded.schools);
     setAllUsers(reloaded.users);
@@ -1325,20 +1355,23 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
     setAllChatMessages(reloaded.chatMessages);
     setAllPrivateMessages(reloaded.privateMessages);
     setActiveSlug(reloaded.activeSlug);
-  }, [isAdmin]);
+  }, [developerAuthorized]);
 
-  const masterUsers = useMemo(() => (isAdmin ? allUsers : []), [isAdmin, allUsers]);
+  const masterUsers = useMemo(
+    () => (developerAuthorized ? allUsers : []),
+    [developerAuthorized, allUsers],
+  );
   const masterAnnouncements = useMemo(
-    () => (isAdmin ? allAnnouncements : []),
-    [isAdmin, allAnnouncements],
+    () => (developerAuthorized ? allAnnouncements : []),
+    [developerAuthorized, allAnnouncements],
   );
   const masterChatMessages = useMemo(
-    () => (isAdmin ? allChatMessages : []),
-    [isAdmin, allChatMessages],
+    () => (developerAuthorized ? allChatMessages : []),
+    [developerAuthorized, allChatMessages],
   );
   const masterPrivateMessages = useMemo(
-    () => (isAdmin ? allPrivateMessages : []),
-    [isAdmin, allPrivateMessages],
+    () => (developerAuthorized ? allPrivateMessages : []),
+    [developerAuthorized, allPrivateMessages],
   );
 
   const value: SchoolContextValue = useMemo(
@@ -1357,6 +1390,8 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       announcements,
       chatMessages,
       privateMessages,
+      developerAuthorized,
+      setDeveloperAuthorized,
       masterUsers,
       masterAnnouncements,
       masterChatMessages,
@@ -1391,6 +1426,8 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       masterUpdateUser,
       masterDeleteUser,
       masterDeleteSchool,
+      masterDeleteAnnouncement,
+      masterDeleteChatMessage,
       masterDeletePrivateMessage,
       masterReloadFromStorage,
     }),
@@ -1407,6 +1444,7 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       announcements,
       chatMessages,
       privateMessages,
+      developerAuthorized,
       masterUsers,
       masterAnnouncements,
       masterChatMessages,
@@ -1441,6 +1479,8 @@ export function SchoolProvider({ children }: { children: ReactNode }) {
       masterUpdateUser,
       masterDeleteUser,
       masterDeleteSchool,
+      masterDeleteAnnouncement,
+      masterDeleteChatMessage,
       masterDeletePrivateMessage,
       masterReloadFromStorage,
     ],
