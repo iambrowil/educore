@@ -318,6 +318,10 @@ declare
   v_result_count integer;
   v_distinct_count integer;
   v_result_id uuid;
+  v_result public.computed_results%rowtype;
+  v_config_json jsonb;
+  v_items_json jsonb;
+  v_scores_json jsonb;
 begin
   if v_actor is null then
     raise exception 'Authentication is required.' using errcode = '42501';
@@ -356,6 +360,29 @@ begin
   if v_assignment_count <> 1 or v_config_version_id is null then
     raise exception 'Exactly one active published grading configuration must be assigned.' using errcode = '22000';
   end if;
+  select definition_json into v_config_json
+  from public.grading_configuration_versions
+  where school_id = p_school_id and id = v_config_version_id;
+
+  select coalesce(jsonb_agg(
+    jsonb_build_object(
+      'item_id', ai.id::text,
+      'component_key', ai.component_key,
+      'title', ai.title,
+      'assessment_mode', ai.assessment_mode
+    ) || case when ai.max_score is not null then jsonb_build_object('max_score', ai.max_score) else '{}'::jsonb end
+    order by ai.sequence_no, ai.id
+  ), '[]'::jsonb)
+  into v_items_json
+  from public.assessment_items ai
+  where ai.school_id = p_school_id
+    and ai.class_offering_id = p_class_offering_id
+    and ai.is_archived = false;
+
+  if jsonb_array_length(v_items_json) = 0 then
+    raise exception 'At least one active assessment is required.' using errcode = '22023';
+  end if;
+
 
   select count(*) into v_expected_count
   from public.student_subject_enrollments sse
@@ -376,21 +403,55 @@ begin
 
   for v_result_id in select value::uuid from jsonb_array_elements_text(p_result_ids)
   loop
+    select * into v_result
+    from public.computed_results cr
+    where cr.school_id = p_school_id
+      and cr.id = v_result_id
+      and cr.class_offering_id = p_class_offering_id
+      and cr.config_version_id = v_config_version_id
+      and cr.result_status = 'draft'
+      and (cr.final_numeric_grade is not null or cr.final_descriptor is not null)
+    for update;
+
+    if not found then
+      raise exception 'Each result must be a valid draft using the active published configuration.' using errcode = '22023';
+    end if;
     if not exists (
-      select 1 from public.computed_results cr
-      join public.student_subject_enrollments sse
-        on sse.school_id = cr.school_id
-       and sse.class_offering_id = cr.class_offering_id
-       and sse.student_id = cr.student_id
-       and sse.enrollment_status = 'enrolled'
-      where cr.school_id = p_school_id
-        and cr.id = v_result_id
-        and cr.class_offering_id = p_class_offering_id
-        and cr.config_version_id = v_config_version_id
-        and cr.result_status = 'draft'
-        and (cr.final_numeric_grade is not null or cr.final_descriptor is not null)
+      select 1 from public.student_subject_enrollments sse
+      where sse.school_id = p_school_id
+        and sse.class_offering_id = p_class_offering_id
+        and sse.student_id = v_result.student_id
+        and sse.enrollment_status = 'enrolled'
     ) then
-      raise exception 'Each result must be a valid draft for an enrolled learner using the active published configuration.' using errcode = '22023';
+      raise exception 'A submitted result does not belong to a currently enrolled learner.' using errcode = '22023';
+    end if;
+
+    select coalesce(jsonb_agg(
+      jsonb_build_object(
+        'item_id', sc.assessment_item_id::text,
+        'status', sc.score_status,
+        'numeric_score', sc.numeric_score,
+        'descriptive_value', sc.descriptive_value,
+        'rubric_level_key', nullif(sc.rubric_levels_json->>'level_key', ''),
+        'competency_rating', sc.competency_rating
+      )
+      order by sc.assessment_item_id
+    ), '[]'::jsonb)
+    into v_scores_json
+    from public.assessment_scores sc
+    join public.assessment_items ai
+      on ai.school_id = sc.school_id
+     and ai.id = sc.assessment_item_id
+     and ai.class_offering_id = p_class_offering_id
+     and ai.is_archived = false
+    where sc.school_id = p_school_id
+      and sc.student_id = v_result.student_id;
+
+    if v_result.input_snapshot_json->'config' is distinct from v_config_json
+       or v_result.input_snapshot_json->'items' is distinct from v_items_json
+       or v_result.input_snapshot_json->'scores' is distinct from v_scores_json
+       or v_result.input_snapshot_json->>'engine_version' is distinct from v_result.engine_version then
+      raise exception 'Assessment evidence changed after calculation. Recalculate and submit again.' using errcode = '40001';
     end if;
   end loop;
 
