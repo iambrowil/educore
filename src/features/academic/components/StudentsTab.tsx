@@ -4,7 +4,7 @@ import {
   studentSchema,
   subjectEnrollmentSchema,
 } from '../academicSchemas';
-import { createStudent, createSubjectEnrollment } from '../academicService';
+import { createSectionEnrollment, createStudent, createSubjectEnrollment } from '../academicService';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -13,6 +13,7 @@ import type {
   SectionRecord,
   StudentRecord,
   SubjectEnrollmentRecord,
+  SectionEnrollmentRecord,
 } from '../academicTypes';
 
 interface StudentsTabProps {
@@ -27,6 +28,7 @@ interface StudentsTabProps {
   academicPeriods: AcademicPeriodRecord[];
   learningAreas: LearningAreaRecord[];
   subjectEnrollments: SubjectEnrollmentRecord[];
+  sectionEnrollments: SectionEnrollmentRecord[];
   onRefresh: () => Promise<void>;
 }
 
@@ -42,6 +44,7 @@ export function StudentsTab({
   academicPeriods,
   learningAreas,
   subjectEnrollments,
+  sectionEnrollments,
   onRefresh,
 }: StudentsTabProps) {
   const [studentSearch, setStudentSearch] = useState('');
@@ -55,6 +58,11 @@ export function StudentsTab({
   const [stuErrors, setStuErrors] = useState<Record<string, string>>({});
   const [stuNotice, setStuNotice] = useState<string | null>(null);
 
+  const [sectionStudentId, setSectionStudentId] = useState('');
+  const [sectionId, setSectionId] = useState('');
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
+  const [sectionNotice, setSectionNotice] = useState<string | null>(null);
+
   const [enrStudentId, setEnrStudentId] = useState('');
   const [enrOfferingId, setEnrOfferingId] = useState('');
   const [enrType, setEnrType] = useState<EnrollmentType>('regular');
@@ -62,6 +70,8 @@ export function StudentsTab({
   const [enrNotice, setEnrNotice] = useState<string | null>(null);
 
   const activeStuId = enrStudentId || students[0]?.id || '';
+  const activeSectionStudentId = sectionStudentId || students[0]?.id || '';
+  const activeSectionId = sectionId || sections.find((section) => section.status === 'active')?.id || '';
   const activeOffId = enrOfferingId || offerings[0]?.id || '';
 
   const handleCreateStudent = async (event: FormEvent) => {
@@ -105,6 +115,41 @@ export function StudentsTab({
     await onRefresh();
   };
 
+  const handleAssignSection = async (event: FormEvent) => {
+    event.preventDefault();
+    setSectionErrors({});
+    setSectionNotice(null);
+    const selectedSection = sections.find((section) => section.id === activeSectionId);
+    if (!schoolId || !isLive) {
+      setSectionNotice('Connect Supabase to assign a student to a section.');
+      return;
+    }
+    if (!activeSectionStudentId || !selectedSection) {
+      setSectionErrors({ form: 'Choose both a student and a section.' });
+      return;
+    }
+    const alreadyAssigned = sectionEnrollments.some((enrollment) =>
+      enrollment.student_id === activeSectionStudentId
+      && enrollment.school_year_id === selectedSection.school_year_id
+      && enrollment.enrollment_status === 'active',
+    );
+    if (alreadyAssigned) {
+      setSectionErrors({ form: 'This student already has an active section in this school year. A section-transfer workflow is required to move them safely.' });
+      return;
+    }
+    const result = await createSectionEnrollment(schoolId, {
+      student_id: activeSectionStudentId,
+      school_year_id: selectedSection.school_year_id,
+      section_id: selectedSection.id,
+    });
+    if (!result.ok) {
+      setSectionErrors({ form: result.error ?? 'Could not assign the student to this section.' });
+      return;
+    }
+    setSectionNotice('Student assigned to section.');
+    await onRefresh();
+  };
+
   const handleEnrollSubject = async (event: FormEvent) => {
     event.preventDefault();
     setEnrErrors({});
@@ -144,7 +189,7 @@ export function StudentsTab({
 
   return (
     <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-3">
         {/* Student Form */}
         <section className="rounded-lg border border-line bg-surface p-6">
           <h2 className="text-base font-semibold text-ink">Add Student Record</h2>
@@ -342,6 +387,27 @@ export function StudentsTab({
             </button>
           </form>
         </section>
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <h2 className="text-base font-semibold text-ink">Assign Homeroom Section</h2>
+          <p className="mt-1 text-xs text-ink-muted">Place each learner in one active homeroom section per school year. Subject-level enrollment remains separate for SHS and irregular learners.</p>
+          <form onSubmit={handleAssignSection} noValidate className="mt-4 space-y-3.5">
+            <div>
+              <label htmlFor="section-student" className="block text-xs font-medium text-ink">Student</label>
+              <select id="section-student" value={activeSectionStudentId} onChange={(event) => setSectionStudentId(event.target.value)} disabled={!isLive || !canManage || students.length === 0} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted">
+                {students.length === 0 ? <option value="">No students yet</option> : students.map((student) => <option key={student.id} value={student.id}>{student.last_name}, {student.first_name} ({student.student_number})</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="section-target" className="block text-xs font-medium text-ink">Homeroom section</label>
+              <select id="section-target" value={activeSectionId} onChange={(event) => setSectionId(event.target.value)} disabled={!isLive || !canManage || sections.filter((section) => section.status === 'active').length === 0} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted">
+                {sections.filter((section) => section.status === 'active').length === 0 ? <option value="">No active sections yet</option> : sections.filter((section) => section.status === 'active').map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}
+              </select>
+            </div>
+            {sectionErrors.form && <p role="alert" className="text-xs text-blocked">{sectionErrors.form}</p>}
+            {sectionNotice && <p role="status" className="text-xs text-verified">{sectionNotice}</p>}
+            <button type="submit" disabled={!isLive || !canManage || students.length === 0 || sections.length === 0} className="min-h-[44px] w-full rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">Assign to section</button>
+          </form>
+        </section>
       </div>
 
       {/* Student Roster */}
@@ -390,6 +456,7 @@ export function StudentsTab({
                 <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
                   <th className="px-5 py-3">Student No.</th>
                   <th className="px-5 py-3">Full Name</th>
+                  <th className="px-5 py-3">Homeroom Section</th>
                   {canReadLrn && <th className="px-5 py-3">DepEd LRN</th>}
                   <th className="px-5 py-3">Status</th>
                 </tr>
@@ -410,6 +477,7 @@ export function StudentsTab({
                       {stu.middle_name ? ` ${stu.middle_name}` : ''}
                       {stu.suffix ? ` ${stu.suffix}` : ''}
                     </td>
+                    <td className="px-5 py-3 text-xs text-ink-secondary">{sections.find((section) => section.id === sectionEnrollments.filter((enrollment) => enrollment.student_id === stu.id && enrollment.enrollment_status === 'active').sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0]?.section_id)?.name ?? 'Not assigned'}</td>
                     {canReadLrn && (
                       <td className="px-5 py-3 font-mono text-xs text-ink-secondary tabular-nums">
                         {stu.deped_lrn || 'Not recorded'}

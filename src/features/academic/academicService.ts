@@ -374,3 +374,22 @@ export async function createSubjectEnrollment(
   });
   return error ? { ok: false, error: error.message } : { ok: true };
 }
+
+
+export async function createSectionEnrollment(
+  schoolId: string,
+  payload: {
+    student_id: string;
+    school_year_id: string;
+    section_id: string;
+  },
+): Promise<ServiceResult> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { error } = await client.from('student_section_enrollments').insert({
+    school_id: schoolId,
+    ...payload,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
