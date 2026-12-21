@@ -19,6 +19,7 @@ interface StoredClaimedCredential {
 
 // Held strictly in server memory (never logged or returned to clients).
 let claimedCredential: StoredClaimedCredential | null = null;
+let claimInProgress = false;
 const activeSessions = new Map<string, DeveloperSession>();
 
 function pruneExpiredSessions(now = Date.now()): void {
@@ -116,11 +117,11 @@ export async function claimInitialDeveloperPasscode(
       error: 'Developer access is already configured via server environment secrets.',
     };
   }
-  if (claimedCredential) {
+  if (claimedCredential || claimInProgress) {
     return {
       ok: false,
       status: 409,
-      error: 'Developer passcode has already been claimed on this server instance.',
+      error: 'Developer passcode has already been claimed or is being claimed on this server instance.',
     };
   }
   if (typeof passcode !== 'string' || passcode.trim().length < MIN_PASSCODE_LENGTH) {
@@ -131,16 +132,23 @@ export async function claimInitialDeveloperPasscode(
     };
   }
 
-  const saltHex = crypto.randomBytes(16).toString('hex');
-  const derived = await scryptHash(passcode.trim(), saltHex);
-  claimedCredential = {
-    saltHex,
-    hashHex: derived.toString('hex'),
-    claimedAt: Date.now(),
-  };
+  // Set this synchronously before the first await so concurrent requests cannot
+  // both pass the first-run check while scrypt is deriving their hashes.
+  claimInProgress = true;
+  try {
+    const saltHex = crypto.randomBytes(16).toString('hex');
+    const derived = await scryptHash(passcode.trim(), saltHex);
+    claimedCredential = {
+      saltHex,
+      hashHex: derived.toString('hex'),
+      claimedAt: Date.now(),
+    };
 
-  const session = issueSession();
-  return { ok: true, token: session.token, expiresAt: session.expiresAt };
+    const session = issueSession();
+    return { ok: true, token: session.token, expiresAt: session.expiresAt };
+  } finally {
+    claimInProgress = false;
+  }
 }
 
 export async function verifyAndUnlockDeveloper(
