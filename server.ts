@@ -80,7 +80,7 @@ function enforceSameOriginPost(req: Request, res: Response, next: NextFunction):
 async function startServer() {
   // Never expose first-run developer setup on a public production deployment.
   // Fail closed rather than allowing the first visitor to claim owner access.
-  assertDeveloperPasscodeConfigured(isProduction);
+  assertDeveloperPasscodeConfigured(isProduction);\n  assertApiAuthConfigured(isProduction);
 
   const app = express();
   app.disable('x-powered-by');
