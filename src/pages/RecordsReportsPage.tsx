@@ -14,6 +14,7 @@ import {
   downloadReportXlsx,
   type ReportKind,
 } from '../features/reports/reportExportService';
+import { useAuth } from '../features/auth/AuthContext';
 import { useSchool } from '../features/school/SchoolContext';
 import {
   SNAPSHOTS_STORAGE_KEY,
@@ -43,6 +44,7 @@ function downloadBlob(content: string, filename: string, mime: string) {
 
 export function RecordsReportsPage() {
   const { settings, brandDomain, currentUser } = useSchool();
+  const { activeMembership } = useAuth();
 
   const [snapshots, setSnapshots] = useState<StoredGradeSnapshot[]>(() => {
     try {
@@ -146,6 +148,7 @@ export function RecordsReportsPage() {
         settings,
         brandDomain,
         snapshots: visible,
+        schoolId: activeMembership?.school_id,
       });
       setVerifyNotice('Excel (.xlsx) report downloaded.');
     } catch (err) {
