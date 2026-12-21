@@ -117,7 +117,7 @@ export function TemplateLabPage() {
     setInspectError(null);
     setSaveNotice(null);
     setIsInspecting(true);
-    const result = await inspectWorkbookFile(selectedFile);
+    const result = await inspectWorkbookFile(selectedFile, schoolId ?? undefined);
     setIsInspecting(false);
 
     if (!result.ok || !result.data) {
