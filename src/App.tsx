@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { DeveloperConsoleHost } from './components/developer/DeveloperConsoleHost';
 import { AppShell } from './components/layout/AppShell';
-import { AuthProvider } from './features/auth/AuthContext';
+import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { DeveloperProvider, useDeveloper } from './features/school/DeveloperContext';
 import { SchoolProvider, useSchool } from './features/school/SchoolContext';
 import { ThemeProvider } from './features/theme/ThemeContext';
