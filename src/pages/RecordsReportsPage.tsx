@@ -133,6 +133,9 @@ export function RecordsReportsPage() {
       return;
     }
     setLoading(true);
+    setSnapshots([]);
+    setSubjectFilter('all');
+    setVerifyNotice(null);
     setErrorNotice(null);
     const { data, error } = await supabase.from('report_snapshots')
       .select('id, school_id, class_offering_id, payload_json, payload_checksum, created_at')
