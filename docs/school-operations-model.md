@@ -100,7 +100,9 @@ For the initial ~200-student school:
 - Teacher grade entry is limited to assigned class offerings.
 - Draft grades, submissions, approvals, and published results must retain the immutable revision / audit model.
 - A teacher submits a complete class offering against exactly one active published grading configuration. Every enrolled learner must have an explicit evidence/status row for every assessment before submission.
-- Submitted assessment evidence and computed draft snapshots are locked while the submission is awaiting review. A reviewer with `results.finalize` must be a different user from the submitting teacher.
+- Official grade calculation runs in a trusted server endpoint using the teacher's RLS-scoped source data; authenticated browsers cannot insert or update `computed_results` directly.
+- At submission, the database compares the stored calculation snapshot against the live published configuration, assessment definitions, and saved learner evidence. A mismatch blocks submission rather than finalizing stale calculations.
+- Submitted assessment evidence, subject roster, grading assignment, and computed draft snapshots are locked while the submission is awaiting review. A reviewer with `results.finalize` must be a different user from the submitting teacher.
 - Returning a submission requires a correction note; the teacher may then edit and submit a new batch. Approval finalizes all included result snapshots in one database transaction and records an immutable event plus audit log.
 - Snapshot SHA-256 checksums are generated in the database at submission time; browser-provided checksum values are not trusted.
 - Excel templates are inspected as data; macros and arbitrary formulas are never executed. AI may suggest mappings but must not approve grading rules or calculate official grades.
