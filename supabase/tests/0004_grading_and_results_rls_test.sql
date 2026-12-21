@@ -1,5 +1,5 @@
 -- EduCore RLS Isolation Test 0004: Grading Configs, Immutability, Results & Audit Logs
--- Phase 5–8 — Run AFTER applying Migrations 0001–0010.
+-- Phase 5–8 — Run AFTER applying Migrations 0001–0012.
 -- Ends with ROLLBACK so zero synthetic records remain in your database.
 
 begin;

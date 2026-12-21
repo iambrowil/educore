@@ -156,7 +156,11 @@ npm run lint
 npm run build
 ```
 
-### Environment Variables
+### Database Security Updates
+
+Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and validates report snapshot actors, school references, checksums, and class-scoped publication permissions. Apply it only after Migrations `0001`–`0011`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` verifies that client-forged audit events are rejected.
+
+## Environment Variables
 
 Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or real secret keys to GitHub. Before deploying, configure `DEVELOPER_PASSCODE`, `VITE_SUPABASE_URL`, and either `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` in Render. Production startup intentionally fails if required server configuration is absent; public first-run passcode claiming is disabled. The production SPA blocks legacy localStorage-backed school accounts until the portal UI has been migrated to Supabase-backed identity.
 
