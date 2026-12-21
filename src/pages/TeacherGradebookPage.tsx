@@ -271,8 +271,7 @@ export function TeacherGradebookPage() {
     }
     setSaving(true);
     setError(null);
-    const rows = students.map((student) => {
-      const draft = scores[student.id] ?? EMPTY_SCORE;
+    const rows = Object.entries(scores).map(([studentId, draft]) => {
       const isRecorded = draft.status === 'recorded';
       const numeric = selectedItem.assessment_mode === 'numerical' && isRecorded && draft.numeric.trim() !== ''
         ? Number(draft.numeric)
@@ -293,7 +292,7 @@ export function TeacherGradebookPage() {
         remarks: draft.remarks.trim(),
         entered_by: session?.user.id ?? null,
       };
-    }));
+    });
     const invalidNumeric = rows.some((row) => row.score_status === 'recorded' && selectedItem.assessment_mode === 'numerical' &&
       (row.numeric_score === null || !Number.isFinite(row.numeric_score) || row.numeric_score < 0 ||
        (selectedItem.max_score !== null && row.numeric_score > selectedItem.max_score)));
@@ -310,7 +309,7 @@ export function TeacherGradebookPage() {
       setError('Scores were not saved. Check your class assignment, assessment permissions, and score limits.');
       return;
     }
-    setNotice(`Saved scores for ${students.length} enrolled learner(s).`);
+    setNotice(`Saved ${rows.length} learner score record(s).`);
   };
 
   const offeringLabel = (offering: Offering) => {
