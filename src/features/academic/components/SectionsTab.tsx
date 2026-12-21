@@ -12,6 +12,7 @@ import type {
   LearningAreaRecord,
   SchoolYearRecord,
   SectionRecord,
+  SectionEnrollmentRecord,
   TeacherSummaryRecord,
 } from '../academicTypes';
 
@@ -26,6 +27,7 @@ interface SectionsTabProps {
   teachers: TeacherSummaryRecord[];
   sections: SectionRecord[];
   offerings: ClassOfferingRecord[];
+  sectionEnrollments: SectionEnrollmentRecord[];
   onRefresh: () => Promise<void>;
 }
 
@@ -40,6 +42,7 @@ export function SectionsTab({
   teachers,
   sections,
   offerings,
+  sectionEnrollments,
   onRefresh,
 }: SectionsTabProps) {
   const [syId, setSyId] = useState('');
@@ -144,6 +147,13 @@ export function SectionsTab({
   const findSectionName = (id: string) => sections.find((s) => s.id === id)?.name ?? '—';
   const findPeriodLabel = (id: string) => academicPeriods.find((p) => p.id === id)?.label ?? '—';
   const findSubjectTitle = (id: string) => learningAreas.find((l) => l.id === id)?.title ?? '—';
+  const findTeacherName = (id: string | null) => {
+    if (!id) return 'Unassigned';
+    const teacher = teachers.find((item) => item.id === id);
+    return teacher?.display_name || teacher?.employee_number || 'Assigned teacher';
+  };
+  const findGradeLabel = (id: string) => gradeLevels.find((level) => level.id === id)?.label ?? '—';
+  const findSchoolYearLabel = (id: string) => schoolYears.find((year) => year.id === id)?.label ?? '—';
 
   return (
     <div className="space-y-8">
@@ -355,6 +365,51 @@ export function SectionsTab({
         </section>
       </div>
 
+      {/* Section Masterlist */}
+      <section className="overflow-hidden rounded-lg border border-line bg-surface">
+        <div className="border-b border-line px-5 py-4">
+          <h2 className="text-sm font-semibold text-ink">Section Masterlist ({sections.length})</h2>
+          <p className="mt-1 text-xs text-ink-muted">Homeroom sections are school-year specific. Enrollment counts include active learners in that section and school year.</p>
+        </div>
+        {sections.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-ink-secondary">{isLive ? 'No sections have been created yet.' : 'Connect Supabase to manage school sections.'}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
+                  <th className="px-5 py-3">Section</th>
+                  <th className="px-5 py-3">Grade</th>
+                  <th className="px-5 py-3">School year</th>
+                  <th className="px-5 py-3">Class adviser</th>
+                  <th className="px-5 py-3">Enrollment</th>
+                  <th className="px-5 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {sections.map((section) => {
+                  const enrollmentCount = sectionEnrollments.filter((enrollment) =>
+                    enrollment.section_id === section.id
+                    && enrollment.school_year_id === section.school_year_id
+                    && enrollment.enrollment_status === 'active',
+                  ).length;
+                  return (
+                    <tr key={section.id}>
+                      <td className="px-5 py-3 font-medium text-ink">{section.name}</td>
+                      <td className="px-5 py-3 text-ink-secondary">{findGradeLabel(section.grade_level_id)}</td>
+                      <td className="px-5 py-3 text-ink-secondary">{findSchoolYearLabel(section.school_year_id)}</td>
+                      <td className="px-5 py-3 text-ink-secondary">{findTeacherName(section.adviser_teacher_id)}</td>
+                      <td className="px-5 py-3 tabular-nums text-ink-secondary">{enrollmentCount}{section.capacity ? ` / ${section.capacity}` : ''}</td>
+                      <td className="px-5 py-3 text-xs capitalize text-ink-muted">{section.status}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
       {/* Live Offerings Table */}
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="border-b border-line px-5 py-4">
@@ -372,6 +427,7 @@ export function SectionsTab({
                   <th className="px-5 py-3">Period</th>
                   <th className="px-5 py-3">Host Section</th>
                   <th className="px-5 py-3">Learning Area</th>
+                  <th className="px-5 py-3">Primary Teacher</th>
                   <th className="px-5 py-3">Status</th>
                 </tr>
               </thead>
@@ -381,6 +437,7 @@ export function SectionsTab({
                     <td className="px-5 py-3 text-ink-secondary">{findPeriodLabel(off.academic_period_id)}</td>
                     <td className="px-5 py-3 font-medium text-ink">{findSectionName(off.section_id)}</td>
                     <td className="px-5 py-3 text-ink-secondary">{findSubjectTitle(off.learning_area_id)}</td>
+                    <td className="px-5 py-3 text-ink-secondary">{findTeacherName(off.primary_teacher_id)}</td>
                     <td className="px-5 py-3 text-xs text-ink-muted capitalize">{off.status}</td>
                   </tr>
                 ))}

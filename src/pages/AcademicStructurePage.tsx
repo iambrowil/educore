@@ -282,6 +282,7 @@ export function AcademicStructurePage() {
             teachers={snapshot.teachers}
             sections={snapshot.sections}
             offerings={snapshot.offerings}
+            sectionEnrollments={snapshot.sectionEnrollments}
             onRefresh={loadSnapshot}
           />
         )}
