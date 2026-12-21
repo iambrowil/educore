@@ -1,6 +1,6 @@
 -- EduCore Migration 0012: Trusted Academic Record Integrity
 -- Hardens finalized result revisions, official report snapshots, and audit provenance.
--- Apply after Migration 0010. This migration does not modify existing academic records.
+-- Apply after Migration 0011. This migration does not modify existing academic records.
 
 begin;
 
