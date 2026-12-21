@@ -8,6 +8,7 @@ export interface NavItemConfig {
     | 'community'
     | 'templates'
     | 'academic'
+    | 'review'
     | 'account';
 }
 
@@ -24,6 +25,7 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
     items: [
       { label: 'Dashboard', to: '/', iconKey: 'overview' },
       { label: 'Class Gradebook', to: '/teacher/gradebook', iconKey: 'gradebook' },
+      { label: 'Grade Review', to: '/admin/grade-review', iconKey: 'review' },
       { label: 'Reports & Exports', to: '/records', iconKey: 'records' },
       { label: 'School Hub', to: '/community', iconKey: 'community' },
       { label: 'Templates', to: '/templates', iconKey: 'templates' },
@@ -43,6 +45,7 @@ export const ROUTE_BREADCRUMBS: Record<string, { section: string; page: string }
   '/': { section: 'Workspace', page: 'Dashboard' },
   '/gradebook': { section: 'Workspace', page: 'Gradebook Sandbox' },
   '/teacher/gradebook': { section: 'Workspace', page: 'Class Gradebook' },
+  '/admin/grade-review': { section: 'School Administration', page: 'Grade Submission Review' },
   '/modules/gradebook': { section: 'Workspace', page: 'Gradebook' },
   '/records': { section: 'Workspace', page: 'Reports & Exports' },
   '/modules/records': { section: 'Workspace', page: 'Reports & Exports' },
