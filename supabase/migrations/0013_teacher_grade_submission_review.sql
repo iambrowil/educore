@@ -342,6 +342,7 @@ declare
   v_actor uuid := auth.uid();
   v_batch_id uuid := gen_random_uuid();
   v_config_version_id uuid;
+  v_offering_status text;
   v_expected_count integer;
   v_assignment_count integer;
   v_result_count integer;
@@ -355,9 +356,12 @@ begin
   if v_actor is null then
     raise exception 'Authentication is required.' using errcode = '42501';
   end if;
-  perform 1 from public.class_offerings
+  select status into v_offering_status from public.class_offerings
   where school_id = p_school_id and id = p_class_offering_id
   for update;
+  if not found or v_offering_status <> 'active' then
+    raise exception 'Only active class offerings can be submitted.' using errcode = '22000';
+  end if;
 
   if not private.has_permission(p_school_id, 'assessments.manage_assigned')
      or not private.is_assigned_teacher(p_school_id, p_class_offering_id) then
@@ -376,8 +380,7 @@ begin
     raise exception 'At least one learner result is required.' using errcode = '22023';
   end if;
 
-  select count(*), (array_agg(ca.config_version_id))[1]
-    into v_assignment_count, v_config_version_id
+  select count(*) into v_assignment_count
   from public.configuration_assignments ca
   join public.grading_configuration_versions gcv
     on gcv.school_id = ca.school_id and gcv.id = ca.config_version_id
@@ -386,8 +389,22 @@ begin
     and ca.status = 'active'
     and gcv.status = 'published';
 
-  if v_assignment_count <> 1 or v_config_version_id is null then
+  if v_assignment_count <> 1 then
     raise exception 'Exactly one active published grading configuration must be assigned.' using errcode = '22000';
+  end if;
+
+  select ca.config_version_id into v_config_version_id
+  from public.configuration_assignments ca
+  join public.grading_configuration_versions gcv
+    on gcv.school_id = ca.school_id and gcv.id = ca.config_version_id
+  where ca.school_id = p_school_id
+    and ca.class_offering_id = p_class_offering_id
+    and ca.status = 'active'
+    and gcv.status = 'published'
+  for update of ca;
+
+  if v_config_version_id is null then
+    raise exception 'The active published grading configuration changed during submission.' using errcode = '40001';
   end if;
   select definition_json into v_config_json
   from public.grading_configuration_versions
