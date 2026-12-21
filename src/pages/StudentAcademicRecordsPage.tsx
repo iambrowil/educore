@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BookOpen, Lock, RefreshCw } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../features/auth/AuthContext';
 
 export interface LinkedStudentProfile {
   id: string;
@@ -35,6 +36,7 @@ interface StudentReportSnapshot {
 }
 
 export function StudentAcademicRecordsPage({ profiles }: { profiles: LinkedStudentProfile[] }) {
+  const { signOut } = useAuth();
   const [records, setRecords] = useState<StudentReportSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -84,9 +86,12 @@ export function StudentAcademicRecordsPage({ profiles }: { profiles: LinkedStude
             <h1 className="mt-1 font-display text-2xl font-semibold">My Academic Records</h1>
             <p className="mt-1 text-sm text-ink-secondary">Welcome, {studentName}. These are official records published by your school.</p>
           </div>
-          <button type="button" onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-[42px] items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium disabled:opacity-50">
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => void loadRecords()} disabled={loading} className="inline-flex min-h-[42px] items-center gap-2 rounded-md border border-line-strong bg-surface px-3 text-sm font-medium disabled:opacity-50">
+              <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} /> Refresh
+            </button>
+            <button type="button" onClick={() => void signOut()} className="min-h-[42px] rounded-md border border-line-strong bg-surface px-3 text-sm font-medium">Sign out</button>
+          </div>
         </header>
 
         <div className="flex items-center gap-2 rounded-md border border-line bg-surface px-4 py-3 text-xs text-ink-secondary">
@@ -109,7 +114,8 @@ export function StudentAcademicRecordsPage({ profiles }: { profiles: LinkedStude
                 <p className="mt-1 font-display text-2xl font-semibold tabular-nums">{graded.length}</p>
               </div>
               <div className="rounded-lg border border-line bg-surface p-4">
-                <p className="text-xs text-ink-muted">Average of posted numeric grades</p>
+                <p className="text-xs text-ink-muted">Mean of posted numeric grades</p>
+                <p className="mt-1 text-[10px] text-ink-muted">Informational only; not an official general average.</p>
                 <p className="mt-1 font-display text-2xl font-semibold tabular-nums">{average}</p>
               </div>
             </section>
