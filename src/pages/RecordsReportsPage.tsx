@@ -108,8 +108,8 @@ function downloadBlob(content: string, filename: string, mime: string) {
 }
 
 export function RecordsReportsPage() {
-  const { settings, brandDomain, currentUser } = useSchool();
-  const { activeMembership } = useAuth();
+  const { settings, brandDomain } = useSchool();
+  const { activeMembership, profile } = useAuth();
 
   const [snapshots, setSnapshots] = useState<StoredGradeSnapshot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,7 +199,7 @@ export function RecordsReportsPage() {
         settings,
         brandDomain,
         snapshots: visible,
-        preparedByName: currentUser?.displayName,
+        preparedByName: profile?.display_name ?? undefined,
         subjectFilterLabel: subjectFilter === 'all' ? undefined : subjectFilter,
       });
       setVerifyNotice('PDF report downloaded.');
