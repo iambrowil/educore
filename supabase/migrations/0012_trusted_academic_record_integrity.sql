@@ -261,20 +261,13 @@ create policy report_snapshots_insert_authorized
   to authenticated
   with check (
     generated_by = auth.uid()
+    and is_official = false
     and (
-      is_official = false
-      and (
-        private.has_permission(school_id, 'results.read_school')
-        or (
-          class_offering_id is not null
-          and private.is_assigned_teacher(school_id, class_offering_id)
-        )
+      private.has_permission(school_id, 'results.read_school')
+      or (
+        class_offering_id is not null
+        and private.is_assigned_teacher(school_id, class_offering_id)
       )
-    )
-    or
-    (
-      is_official = true
-      and private.has_permission(school_id, 'results.finalize')
     )
   );
 
