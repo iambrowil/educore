@@ -57,14 +57,22 @@ jobs:
           from urllib.parse import urlparse
 
           parsed = urlparse(sys.argv[1])
-          expected = f"db.{sys.argv[2]}.supabase.co"
-          if parsed.scheme not in ("postgres", "postgresql") or parsed.hostname != expected:
+          project_ref = sys.argv[2]
+          direct_host = f"db.{project_ref}.supabase.co"
+          pooler_host = (parsed.hostname or "").endswith(".pooler.supabase.com")
+          direct_match = parsed.hostname == direct_host and parsed.username in (
+              "postgres", f"postgres.{project_ref}"
+          )
+          pooler_match = pooler_host and parsed.username == f"postgres.{project_ref}"
+          if parsed.scheme not in ("postgres", "postgresql") or not (direct_match or pooler_match):
               raise SystemExit(
-                  f"Refusing database host {parsed.hostname!r}; expected dedicated test host {expected!r}."
+                  "Refusing database target: use the project's direct host "
+                  f"{direct_host!r} or its Supabase session pooler with username "
+                  f"'postgres.{project_ref}'."
               )
-          if not parsed.username or not parsed.password:
-              raise SystemExit("Database URL must include its username and password.")
-          print(f"Verified dedicated Supabase database host: {expected}")
+          if not parsed.password:
+              raise SystemExit("Database URL must include its password.")
+          print(f"Verified dedicated Supabase project ref: {project_ref}")
           PY
 
       - name: Apply migrations and run integrity tests
