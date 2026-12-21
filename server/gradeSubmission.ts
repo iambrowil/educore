@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { calculateLearnerResult, ENGINE_VERSION } from '../src/features/grading/calculationEngine.ts';
 import type {
@@ -153,8 +152,6 @@ export async function calculateAndSubmitGradeBatch(
         (computed.validation_errors.join(' ') || 'Evidence is incomplete; no final result can be submitted.'),
       );
     }
-    const canonicalSnapshot = JSON.stringify(computed.input_snapshot);
-    const checksum = createHash('sha256').update(canonicalSnapshot, 'utf8').digest('hex');
     resultRows.push({
       school_id: schoolId,
       class_offering_id: classOfferingId,
@@ -171,8 +168,8 @@ export async function calculateAndSubmitGradeBatch(
         passed: computed.passed,
       },
       input_snapshot_json: computed.input_snapshot,
-      // The database recomputes this checksum from its canonical JSONB representation at submit time.
-      snapshot_checksum: checksum,
+      // A valid-format placeholder is replaced with a database-generated SHA-256 checksum at submit time.
+      snapshot_checksum: '0'.repeat(64),
     });
   }
 
