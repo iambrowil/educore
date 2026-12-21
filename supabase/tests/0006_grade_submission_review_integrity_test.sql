@@ -1,0 +1,86 @@
+-- EduCore Integrity Test 0006: Trusted Grade Submission & Independent Review
+-- Run AFTER Migration 0013 on a dedicated test project. Catalog/privilege assertions only.
+
+begin;
+
+do $$
+declare
+  v_submit_definer boolean;
+  v_review_definer boolean;
+begin
+  if has_table_privilege('authenticated', 'public.computed_results', 'INSERT')
+     or has_table_privilege('authenticated', 'public.computed_results', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.computed_results', 'DELETE') then
+    raise exception 'FAIL: authenticated clients can forge or mutate computed grade results.';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.grade_submission_batches', 'INSERT')
+     or has_table_privilege('authenticated', 'public.grade_submission_batches', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.grade_submission_batches', 'DELETE') then
+    raise exception 'FAIL: clients can directly mutate grade submission batches.';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.grade_submission_events', 'INSERT')
+     or has_table_privilege('authenticated', 'public.grade_submission_events', 'UPDATE')
+     or has_table_privilege('authenticated', 'public.grade_submission_events', 'DELETE') then
+    raise exception 'FAIL: clients can directly mutate the grade submission event history.';
+  end if;
+
+  if not has_function_privilege('authenticated', 'public.submit_grade_batch(uuid, uuid, jsonb)', 'EXECUTE')
+     or not has_function_privilege('authenticated', 'public.review_grade_submission(uuid, text, text)', 'EXECUTE') then
+    raise exception 'FAIL: authenticated users cannot execute the controlled submission/review RPCs.';
+  end if;
+
+  select prosecdef into v_submit_definer
+  from pg_proc
+  where oid = 'public.submit_grade_batch(uuid, uuid, jsonb)'::regprocedure;
+
+  select prosecdef into v_review_definer
+  from pg_proc
+  where oid = 'public.review_grade_submission(uuid, text, text)'::regprocedure;
+
+  if v_submit_definer is distinct from true or v_review_definer is distinct from true then
+    raise exception 'FAIL: submission and review RPCs must run as SECURITY DEFINER.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'trg_lock_submitted_assessment_scores'
+      and tgrelid = 'public.assessment_scores'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: assessment evidence is not frozen during independent review.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'trg_lock_submitted_computed_results'
+      and tgrelid = 'public.computed_results'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: submitted computed results are not locked.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
+    where tgname = 'trg_grade_submission_events_immutable'
+      and tgrelid = 'public.grade_submission_events'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: grade submission event history is not immutable.';
+  end if;
+
+  if not exists (
+    select 1 from pg_policies
+    where schemaname = 'public'
+      and tablename = 'computed_results'
+      and policyname = 'computed_results_select_reviewers'
+  ) then
+    raise exception 'FAIL: authorized reviewers cannot inspect submitted result snapshots.';
+  end if;
+
+  raise notice 'PASS: computed results and submission history are protected; trusted RPCs, independent review, and evidence locks are present.';
+end;
+$$;
+
+rollback;
