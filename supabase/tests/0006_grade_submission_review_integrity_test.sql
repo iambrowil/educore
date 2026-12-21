@@ -54,6 +54,15 @@ begin
 
   if not exists (
     select 1 from pg_trigger
+    where tgname = 'trg_lock_submitted_subject_enrollments'
+      and tgrelid = 'public.student_subject_enrollments'::regclass
+      and not tgisinternal
+  ) then
+    raise exception 'FAIL: subject roster changes are not blocked during independent review.';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
     where tgname = 'trg_lock_submitted_computed_results'
       and tgrelid = 'public.computed_results'::regclass
       and not tgisinternal
