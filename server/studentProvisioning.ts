@@ -63,7 +63,6 @@ export async function provisionStudentAccount(
   }
 
   const userId = invitation.user.id;
-  let profileCreated = false;
 
   const rollback = async () => {
     // Clear by the newly-created user ID even if the request lost its response
@@ -73,9 +72,7 @@ export async function provisionStudentAccount(
       .eq('school_id', schoolId)
       .eq('id', student.id)
       .eq('auth_user_id', userId);
-    if (profileCreated) {
-      await admin.from('profiles').delete().eq('id', userId);
-    }
+    await admin.from('profiles').delete().eq('id', userId);
     await admin.auth.admin.deleteUser(userId);
   };
 
@@ -87,8 +84,6 @@ export async function provisionStudentAccount(
       is_active: true,
     });
     if (profileError) throw profileError;
-    profileCreated = true;
-
     // Conditional update prevents two simultaneous invitations from linking
     // separate auth users to the same learner.
     const { data: linked, error: linkError } = await admin
