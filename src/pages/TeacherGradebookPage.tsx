@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -86,6 +86,8 @@ export function TeacherGradebookPage() {
   const [scoresDirty, setScoresDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submissionStatus, setSubmissionStatus] = useState<SubmissionStatus | null>(null);
+  const offeringRequestRef = useRef(0);
+  const matrixRequestRef = useRef(0);
 
   const selectedOffering = offerings.find((offering) => offering.id === selectedOfferingId) ?? null;
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
@@ -124,6 +126,7 @@ export function TeacherGradebookPage() {
   }, [schoolId]);
 
   const loadOfferingData = useCallback(async () => {
+    const requestId = ++offeringRequestRef.current;
     if (!supabase || !schoolId || !selectedOfferingId) {
       setStudents([]);
       setAssignment(null);
@@ -155,6 +158,7 @@ export function TeacherGradebookPage() {
         .eq('is_archived', false)
         .order('sequence_no', { ascending: true }),
     ]);
+    if (requestId !== offeringRequestRef.current) return;
     if (enrollmentRes.error || assignmentRes.error || itemRes.error) {
       setError('Could not load the class roster, grading setup, or assessments. Check your assigned-offering access.');
       return;
@@ -166,6 +170,7 @@ export function TeacherGradebookPage() {
           .eq('school_id', schoolId).in('id', studentIds).eq('status', 'active')
           .order('last_name', { ascending: true })
       : { data: [], error: null };
+    if (requestId !== offeringRequestRef.current) return;
     if (studentRes.error) {
       setError('Could not load learner names for this class.');
       return;
@@ -179,6 +184,7 @@ export function TeacherGradebookPage() {
       const configRes = await supabase.from('grading_configuration_versions')
         .select('id, version_number, status, definition_json')
         .eq('school_id', schoolId).eq('id', nextAssignment.config_version_id).maybeSingle();
+      if (requestId !== offeringRequestRef.current) return;
       if (configRes.error || !configRes.data || configRes.data.status !== 'published') {
         setConfig(null);
         setError('The assigned grading configuration is unavailable or is no longer published. Ask an administrator to review the assignment.');
@@ -220,6 +226,7 @@ export function TeacherGradebookPage() {
   }, [schoolId, selectedOfferingId, notice]);
 
   const loadMatrixScores = useCallback(async () => {
+    const requestId = ++matrixRequestRef.current;
     if (!supabase || !schoolId || items.length === 0) {
       setMatrixScores({});
       return;
@@ -228,6 +235,7 @@ export function TeacherGradebookPage() {
     const { data, error: matrixError } = await supabase.from('assessment_scores')
       .select('assessment_item_id, student_id, score_status, numeric_score, descriptive_value, rubric_levels_json, competency_rating, remarks')
       .eq('school_id', schoolId).in('assessment_item_id', itemIds);
+    if (requestId !== matrixRequestRef.current) return;
     if (matrixError) {
       setError('Could not load the full class assessment grid.');
       return;
