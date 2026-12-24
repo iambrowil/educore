@@ -4,7 +4,7 @@ import {
   studentSchema,
   subjectEnrollmentSchema,
 } from '../academicSchemas';
-import { createSectionEnrollment, createStudent, createSubjectEnrollment } from '../academicService';
+import { createSectionEnrollment, createStudentEnrollment, createSubjectEnrollment } from '../academicService';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -119,7 +119,7 @@ export function StudentsTab({
       return;
     }
 
-    const res = await createStudent(schoolId, parsed.data, canManageLrn);
+    const res = await createStudentEnrollment(schoolId, parsed.data, null);
     if (!res.ok) {
       setStuErrors({ form: res.error ?? 'Could not save student.' });
       return;
@@ -131,7 +131,7 @@ export function StudentsTab({
     setLastName('');
     setSuffix('');
     setDepedLrn('');
-    setStuNotice('Student record saved.');
+    setStuNotice('Student record saved securely. Add the learner to a homeroom section from the enrollment workspace when ready.');
     await onRefresh();
   };
 
