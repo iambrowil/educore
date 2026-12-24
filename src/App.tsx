@@ -32,6 +32,7 @@ import { TeacherGradebookPage } from './pages/TeacherGradebookPage';
 import { GradeSubmissionReviewPage } from './pages/GradeSubmissionReviewPage';
 import { StudentAcademicRecordsPage, type LinkedStudentProfile } from './pages/StudentAcademicRecordsPage';
 import { supabase } from './lib/supabase';
+import { ProductionStaffWorkspace } from './pages/ProductionStaffWorkspace';
 
 function DeveloperRouteTrigger() {
   const { openDeveloper } = useDeveloper();
@@ -113,13 +114,7 @@ function ProductionIdentityGate() {
     );
   }
 
-  return (
-    <main className="mx-auto max-w-2xl space-y-4 p-8">
-      <h1 className="text-2xl font-semibold text-ink">Production portal activation is pending</h1>
-      <p className="text-sm leading-relaxed text-ink-secondary">Your Supabase identity and school membership were verified. Staff pages still need to be migrated from browser-local accounts and records to the database-backed identity model. Student accounts can access only their own published academic records.</p>
-      <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
-    </main>
-  );
+  return <ProductionStaffWorkspace />;
 }
 
 function AppRoutes() {
