@@ -134,7 +134,7 @@ export async function saveTemplateToSupabase(params: {
   };
   file: File;
   report: TemplateInspectionReport;
-}): Promise<ServiceResult> {
+}): Promise<ServiceResult<{ versionId: string }>> {
   if (!supabase) {
     return { ok: false, error: 'Supabase is not configured.' };
   }
@@ -270,5 +270,55 @@ export async function saveTemplateToSupabase(params: {
     }
   }
 
+  return { ok: true, data: { versionId } };
+}
+
+export async function saveTemplateMappings(params: {
+  schoolId: string;
+  versionId: string;
+  userId: string;
+  mappings: Array<{
+    sheet_name: string;
+    row_number: number;
+    column_letter: string;
+    detected_header: string;
+    mapped_field: string;
+    confidence_score: number;
+    is_manual_override: boolean;
+    component_label: string;
+    max_score: string;
+    weight_percent: string;
+    warning_note: string | null;
+  }>;
+}): Promise<ServiceResult> {
+  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  const rows = params.mappings.map((mapping) => ({
+    school_id: params.schoolId,
+    template_version_id: params.versionId,
+    sheet_name: mapping.sheet_name,
+    row_number: mapping.row_number,
+    column_letter: mapping.column_letter,
+    detected_header: mapping.detected_header,
+    mapped_field: mapping.mapped_field,
+    confidence_score: mapping.confidence_score,
+    is_manual_override: mapping.is_manual_override,
+    component_label: mapping.component_label,
+    max_score: mapping.max_score.trim() ? Number(mapping.max_score) : null,
+    weight_percent: mapping.weight_percent.trim() ? Number(mapping.weight_percent) : null,
+    warning_note: mapping.warning_note,
+    reviewed_by: params.userId,
+  }));
+  if (rows.some((row) => (row.max_score !== null && (!Number.isFinite(row.max_score) || row.max_score <= 0)) || (row.weight_percent !== null && (!Number.isFinite(row.weight_percent) || row.weight_percent < 0 || row.weight_percent > 100)))) {
+    return { ok: false, error: 'Mapping scores must be positive numbers and weights must be between 0 and 100.' };
+  }
+  const { error: deleteError } = await supabase
+    .from('template_interpretation_mappings')
+    .delete()
+    .eq('school_id', params.schoolId)
+    .eq('template_version_id', params.versionId);
+  if (deleteError) return { ok: false, error: 'Could not replace prior mapping draft. No new mappings were saved.' };
+  if (rows.length === 0) return { ok: true };
+  const { error: insertError } = await supabase.from('template_interpretation_mappings').insert(rows);
+  if (insertError) return { ok: false, error: 'Could not save reviewed mappings. Check templates.manage permission and the selected template version.' };
   return { ok: true };
 }
