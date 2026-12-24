@@ -18,7 +18,7 @@ begin
      or position('p_decisions is null' in v_def) = 0
      or position('jsonb_array_length(p_decisions)' in v_def) = 0
      or position('v_count > 500' in v_def) = 0
-     or position('v_enrollment_id = any(v_seen_enrollments)' in v_def) = 0
+     or v_def !~ 'v_enrollment_id\s*=\s*any\s*\(\s*v_seen_enrollments\s*\)'
      or position('public.record_student_progression(' in v_def) = 0 then
     raise exception 'FAIL: bulk RPC is missing authorization, size, duplicate, or validated per-row safeguards.';
   end if;
