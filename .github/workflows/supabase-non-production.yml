@@ -319,7 +319,7 @@ jobs:
           else
             echo "Migration 0023 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ]; then
+          if [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ]; then
             run_sql supabase/migrations/0024_student_progression_decisions.sql
           else
             echo "Migration 0024 is already present; skipping reapplication."
