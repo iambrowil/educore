@@ -2,7 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { provisionStudentAccount, studentInviteSchema } from '../server/studentProvisioning';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const ACTIVE_STUDENT = {
+interface StudentFixture {
+  id: string;
+  auth_user_id: string | null;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  suffix: string | null;
+  status: string;
+}
+
+const ACTIVE_STUDENT: StudentFixture = {
   id: '618d71b5-4314-44b3-8bc8-76d000ec4508',
   auth_user_id: null,
   first_name: 'Alex',
@@ -12,7 +22,7 @@ const ACTIVE_STUDENT = {
   status: 'active',
 };
 
-function makeLookupAdmin(student: typeof ACTIVE_STUDENT | null) {
+function makeLookupAdmin(student: StudentFixture | null) {
   const maybeSingle = vi.fn().mockResolvedValue({ data: student, error: null });
   const query = {
     select: vi.fn(() => query),
