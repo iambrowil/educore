@@ -234,6 +234,62 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   const pendingCount = sourceEnrollments.length;
   const processedCount = sourceHistory.length;
 
+  const readinessChecks = useMemo(() => {
+    const overCapacitySections = rolloverSections.filter((item) => item.full);
+    const sectionsWithoutGrade = rolloverSections.filter((item) => !item.grade);
+    const sectionsWithoutCapacity = rolloverSections.filter((item) => item.section.capacity == null);
+    const datesOverlap = Boolean(sourceYear && targetYear && sourceYear.end_date >= targetYear.start_date);
+    return [
+      {
+        label: 'Source and target school years selected',
+        detail: sourceYear && targetYear ? `${sourceYear.label} → ${targetYear.label}` : 'Choose both school years to assess rollover readiness.',
+        status: sourceYear && targetYear ? 'ready' : 'blocked',
+      },
+      {
+        label: 'Target-year sections configured',
+        detail: targetYearId ? `${rolloverSections.length} active section(s) found.` : 'Select a target year first.',
+        status: targetYearId && rolloverSections.length > 0 ? 'ready' : 'blocked',
+      },
+      {
+        label: 'Every target section has a grade level',
+        detail: sectionsWithoutGrade.length === 0 ? 'All active target sections are linked to a grade level.' : `${sectionsWithoutGrade.length} section(s) have a missing or unavailable grade level.`,
+        status: targetYearId && sectionsWithoutGrade.length === 0 ? 'ready' : 'blocked',
+      },
+      {
+        label: 'Source-year learners have decisions',
+        detail: sourceYearId ? `${pendingCount} learner(s) still need a progression decision.` : 'Select a source year first.',
+        status: sourceYearId && pendingCount === 0 ? 'ready' : 'blocked',
+      },
+      {
+        label: 'Promoted and retained learners are placed',
+        detail: targetYearId ? `${missingRolloverPlacement.length} recorded decision(s) have no active target-year enrollment.` : 'Select a target year first.',
+        status: targetYearId && missingRolloverPlacement.length === 0 ? 'ready' : 'blocked',
+      },
+      {
+        label: 'Target sections are within capacity',
+        detail: `${overCapacitySections.length} section(s) exceed their configured capacity.`,
+        status: targetYearId && overCapacitySections.length === 0 ? 'ready' : 'blocked',
+      },
+      {
+        label: 'School-year dates do not overlap',
+        detail: datesOverlap ? 'The target year starts before the source year ends.' : 'The selected school-year dates are in sequence.',
+        status: sourceYear && targetYear && !datesOverlap ? 'ready' : sourceYear && targetYear ? 'blocked' : 'warning',
+      },
+      {
+        label: 'Section capacity limits are configured',
+        detail: `${sectionsWithoutCapacity.length} target section(s) have no capacity limit.`,
+        status: targetYearId && sectionsWithoutCapacity.length === 0 ? 'ready' : 'warning',
+      },
+      {
+        label: 'Progression history is available',
+        detail: historyLoading ? 'Decision history is still loading.' : historyError || 'Decision history loaded.',
+        status: historyLoading || historyError ? 'warning' : 'ready',
+      },
+    ] as const;
+  }, [rolloverSections, sourceYear, targetYear, targetYearId, sourceYearId, pendingCount, missingRolloverPlacement.length, historyLoading, historyError]);
+  const readinessBlockedCount = readinessChecks.filter((item) => item.status === 'blocked').length;
+  const readinessWarningCount = readinessChecks.filter((item) => item.status === 'warning').length;
+
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setNotice('');
     if (!schoolId || !sourceYear || !targetYear || !selectedEnrollment || !canManage || !isLive) {
@@ -515,6 +571,22 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         </div>
       </div>
       {!targetYearId ? <p className="px-5 py-6 text-sm text-ink-secondary">Choose a next school year to preview its class lists.</p> : <>
+        <div className="border-b border-line p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h4 className="text-sm font-semibold text-ink">School-year readiness checklist</h4>
+              <p className="mt-1 text-xs text-ink-muted">A read-only operational check. Resolve blockers before treating the target-year roster as ready.</p></div>
+            <p className="text-xs font-semibold text-ink">{readinessBlockedCount} blocker(s) · {readinessWarningCount} warning(s)</p>
+          </div>
+          <ul className="mt-3 divide-y divide-line">
+            {readinessChecks.map((check) => <li key={check.label} className="flex items-start gap-3 py-3">
+              <span aria-label={check.status} className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${check.status === 'ready' ? 'bg-verified/10 text-verified' : check.status === 'blocked' ? 'bg-blocked/10 text-blocked' : 'bg-surface-muted text-ink-muted'}`}>{check.status === 'ready' ? '✓' : check.status === 'blocked' ? '!' : '•'}</span>
+              <span className="min-w-0"><span className="block text-xs font-semibold text-ink">{check.label}</span><span className="mt-0.5 block text-xs text-ink-muted">{check.detail}</span></span>
+            </li>)}
+          </ul>
+          {readinessBlockedCount > 0 && <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Rollover is not ready: resolve the blocker items above. This checklist does not lock the school year or finalize records.</p>}
+          {readinessBlockedCount === 0 && readinessWarningCount > 0 && <p className="mt-2 rounded-lg bg-surface-muted p-3 text-xs text-ink-secondary">No blockers detected, but review the warnings before administrative sign-off.</p>}
+          {readinessBlockedCount === 0 && readinessWarningCount === 0 && <p className="mt-2 rounded-lg bg-surface-muted p-3 text-xs text-ink-secondary">All configured checks passed. This is a readiness assessment only, not a formal school-year closure.</p>}
+        </div>
         <div className="grid grid-cols-2 gap-3 border-b border-line p-5 sm:grid-cols-4">
           <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Active sections</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.length}</p></div>
           <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Placed learners</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.reduce((sum, item) => sum + item.count, 0)}</p></div>
