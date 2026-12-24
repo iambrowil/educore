@@ -360,7 +360,7 @@ jobs:
             echo "Migration 0027 is already present; skipping reapplication."
           fi
           run_sql supabase/tests/0021_existing_student_section_placement_test.sql
-          if [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0028_atomic_student_section_transfer.sql
           else
             echo "Migration 0028 is already present; skipping reapplication."
