@@ -75,6 +75,7 @@ export function TeacherGradebookPage() {
   const [items, setItems] = useState<AssessmentItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState('');
   const [scores, setScores] = useState<Record<string, ScoreDraft>>({});
+  const [matrixScores, setMatrixScores] = useState<Record<string, Record<string, ScoreDraft>>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,6 +132,7 @@ export function TeacherGradebookPage() {
       setItems([]);
       setSelectedItemId('');
       setScores({});
+      setMatrixScores({});
       setScoresDirty(false);
       return;
     }
@@ -251,11 +253,47 @@ export function TeacherGradebookPage() {
 
   useEffect(() => { void loadScores(); }, [loadScores]);
 
-  const updateScore = (studentId: string, patch: Partial<ScoreDraft>) => {
+  const loadMatrixScores = useCallback(async () => {
+    if (!supabase || !schoolId || items.length === 0) {
+      setMatrixScores({});
+      return;
+    }
+    const itemIds = items.map((item) => item.id);
+    const { data, error: matrixError } = await supabase.from('assessment_scores')
+      .select('assessment_item_id, student_id, score_status, numeric_score, descriptive_value, rubric_levels_json, competency_rating, remarks')
+      .eq('school_id', schoolId).in('assessment_item_id', itemIds);
+    if (matrixError) {
+      setError('Could not load the full class assessment grid.');
+      return;
+    }
+    const next: Record<string, Record<string, ScoreDraft>> = {};
+    for (const row of data ?? []) {
+      const rubric = row.rubric_levels_json && typeof row.rubric_levels_json === 'object'
+        ? String((row.rubric_levels_json as Record<string, unknown>).level_key ?? '')
+        : '';
+      next[row.assessment_item_id] ??= {};
+      next[row.assessment_item_id][row.student_id] = {
+        status: row.score_status as ScoreStatus,
+        numeric: row.numeric_score === null ? '' : String(row.numeric_score),
+        descriptive: row.descriptive_value ?? '',
+        rubric,
+        competency: (row.competency_rating ?? '') as CompetencyRating | '',
+        remarks: row.remarks ?? '',
+      };
+    }
+    setMatrixScores(next);
+  }, [schoolId, items]);
+
+  useEffect(() => { void loadMatrixScores(); }, [loadMatrixScores]);
+
+  const updateScore = (itemId: string, studentId: string, patch: Partial<ScoreDraft>) => {
     setScoresDirty(true);
-    setScores((current) => ({
+    setMatrixScores((current) => ({
       ...current,
-      [studentId]: { ...(current[studentId] ?? EMPTY_SCORE), ...patch },
+      [itemId]: {
+        ...(current[itemId] ?? {}),
+        [studentId]: { ...(current[itemId]?.[studentId] ?? EMPTY_SCORE), ...patch },
+      },
     }));
   };
 
@@ -312,36 +350,43 @@ export function TeacherGradebookPage() {
     }
     setSaving(true);
     setError(null);
-    const rows = students.map((student) => {
-      const studentId = student.id;
-      const draft = scores[studentId] ?? EMPTY_SCORE;
+    const rows = items.flatMap((item) => students.map((student) => {
+      const draft = matrixScores[item.id]?.[student.id] ?? EMPTY_SCORE;
       const isRecorded = draft.status === 'recorded';
-      const numeric = selectedItem.assessment_mode === 'numerical' && isRecorded && draft.numeric.trim() !== ''
+      const numeric = item.assessment_mode === 'numerical' && isRecorded && draft.numeric.trim() !== ''
         ? Number(draft.numeric)
         : null;
       return {
         school_id: schoolId,
-        assessment_item_id: selectedItem.id,
-        student_id: studentId,
+        assessment_item_id: item.id,
+        student_id: student.id,
         score_status: draft.status,
         numeric_score: numeric,
-        descriptive_value: selectedItem.assessment_mode === 'descriptive' && isRecorded ? draft.descriptive.trim() || null : null,
-        rubric_levels_json: selectedItem.assessment_mode === 'rubric' && isRecorded && draft.rubric
+        descriptive_value: item.assessment_mode === 'descriptive' && isRecorded ? draft.descriptive.trim() || null : null,
+        rubric_levels_json: item.assessment_mode === 'rubric' && isRecorded && draft.rubric
           ? { level_key: draft.rubric }
           : null,
-        competency_rating: selectedItem.assessment_mode === 'competency' && isRecorded && draft.competency
+        competency_rating: item.assessment_mode === 'competency' && isRecorded && draft.competency
           ? draft.competency
           : null,
         remarks: draft.remarks.trim(),
         entered_by: session?.user.id ?? null,
       };
+    }));
+    const invalidNumeric = rows.some((row) => {
+      const item = items.find((candidate) => candidate.id === row.assessment_item_id);
+      return row.score_status === 'recorded' && item?.assessment_mode === 'numerical' &&
+        (row.numeric_score === null || !Number.isFinite(row.numeric_score) || row.numeric_score < 0 ||
+         (item.max_score !== null && row.numeric_score > item.max_score));
     });
-    const invalidNumeric = rows.some((row) => row.score_status === 'recorded' && selectedItem.assessment_mode === 'numerical' &&
-      (row.numeric_score === null || !Number.isFinite(row.numeric_score) || row.numeric_score < 0 ||
-       (selectedItem.max_score !== null && row.numeric_score > selectedItem.max_score)));
     if (invalidNumeric) {
       setError(`Enter valid numerical scores from 0 to ${selectedItem.max_score ?? 'the allowed maximum'} or mark the learner missing/excused/exempt.`);
       setSaving(false);
+      return;
+    }
+    if (rows.length === 0) {
+      setSaving(false);
+      setNotice('There are no assessment cells to save.');
       return;
     }
     const { error: saveError } = await supabase.from('assessment_scores').upsert(rows, {
@@ -353,7 +398,7 @@ export function TeacherGradebookPage() {
       return;
     }
     setScoresDirty(false);
-    setNotice(`Saved ${rows.length} learner score record(s).`);
+    setNotice(`Saved ${rows.length} assessment cells across ${items.length} assessment(s).`);
   };
 
   const handleCalculateAndSubmit = async () => {
@@ -420,12 +465,13 @@ export function TeacherGradebookPage() {
     );
   }, [students, learnerSearch]);
   const scoreProgress = useMemo(() => {
-    const recorded = students.filter((student) => (scores[student.id] ?? EMPTY_SCORE).status === 'recorded').length;
-    const excused = students.filter((student) => (scores[student.id] ?? EMPTY_SCORE).status === 'excused').length;
-    const exempt = students.filter((student) => (scores[student.id] ?? EMPTY_SCORE).status === 'exempt').length;
+    const selectedScores = selectedItem ? matrixScores[selectedItem.id] ?? {} : {};
+    const recorded = students.filter((student) => (selectedScores[student.id] ?? EMPTY_SCORE).status === 'recorded').length;
+    const excused = students.filter((student) => (selectedScores[student.id] ?? EMPTY_SCORE).status === 'excused').length;
+    const exempt = students.filter((student) => (selectedScores[student.id] ?? EMPTY_SCORE).status === 'exempt').length;
     const missing = students.length - recorded - excused - exempt;
     return { recorded, excused, exempt, missing, total: students.length };
-  }, [students, scores]);
+  }, [students, matrixScores, selectedItem]);
 
   return (
     <div className="space-y-6">
@@ -520,28 +566,35 @@ export function TeacherGradebookPage() {
             )}
             {!assignment && <p className="mt-4 rounded-md border border-line bg-surface-muted p-3 text-sm text-ink-secondary">No published grading configuration is assigned to this offering. Ask the administrator to assign an approved version before creating assessments.</p>}
             {items.length === 0 && assignment && <p className="mt-4 text-sm text-ink-muted">No assessments yet. Create the first assessment above.</p>}
-            {selectedItem && (
-              <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
-                  <thead><tr className="sticky top-0 z-20 bg-surface-muted text-xs text-ink-muted"><th className="sticky left-0 z-30 border-b border-r border-line bg-surface-muted py-3 pl-3 pr-3">Learner</th><th className="border-b border-line py-3 pr-3">Score / evidence</th><th className="border-b border-line py-3 pr-3">Status</th><th className="border-b border-line py-3">Remarks</th></tr></thead>
+            {items.length > 0 && (
+              <div className="mt-4 overflow-x-auto rounded-md border border-line">
+                <table className="w-full min-w-[900px] border-separate border-spacing-0 text-left text-sm">
+                  <thead>
+                    <tr className="bg-surface-muted text-xs text-ink-muted">
+                      <th className="sticky left-0 z-30 border-b border-r border-line bg-surface-muted px-3 py-3">Learner</th>
+                      {items.map((item) => <th key={item.id} className="min-w-[190px] border-b border-line px-3 py-3 align-top"><div className="font-semibold text-ink">{item.title}</div><div className="mt-1 font-normal">{item.component_key} · {item.assessment_mode}{item.max_score !== null ? ` · / ${item.max_score}` : ''}</div></th>)}
+                    </tr>
+                  </thead>
                   <tbody>
-                    {visibleStudents.map((student) => {
-                      const draft = scores[student.id] ?? EMPTY_SCORE;
-                      const rubricLevels = selectedItem.rubric_criteria ?? [];
-                      return <tr key={student.id} className="align-top even:bg-surface-muted/35">
-                        <td className="sticky left-0 z-10 border-b border-r border-line bg-surface py-3 pl-3 pr-3"><div className="font-medium text-ink">{student.last_name}, {student.first_name}</div><div className="font-mono text-xs text-ink-muted">{student.student_number}</div></td>
-                        <td className="border-b border-line py-3 pr-3">
-                          {selectedItem.assessment_mode === 'numerical' && <input aria-label={`Score for ${student.first_name} ${student.last_name}`} type="number" min="0" max={selectedItem.max_score ?? undefined} step="0.01" value={draft.numeric} onChange={(event) => updateScore(student.id, { numeric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-28 rounded-md border border-line-strong bg-surface px-2 text-sm disabled:opacity-60" placeholder={selectedItem.max_score ? `/ ${selectedItem.max_score}` : 'Score'} />}
-                          {selectedItem.assessment_mode === 'descriptive' && <textarea aria-label={`Evidence for ${student.first_name} ${student.last_name}`} value={draft.descriptive} onChange={(event) => updateScore(student.id, { descriptive: event.target.value, status: 'recorded' })} disabled={!canManageScores} rows={2} className="min-h-[44px] w-64 rounded-md border border-line-strong bg-surface p-2 text-sm" placeholder="Describe evidence or achievement…" />}
-                          {selectedItem.assessment_mode === 'rubric' && <select aria-label={`Rubric level for ${student.first_name} ${student.last_name}`} value={draft.rubric} onChange={(event) => updateScore(student.id, { rubric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-sm"><option value="">Choose level</option>{rubricLevels.map((level) => <option key={level.level_key} value={level.level_key}>{level.label} · {level.points} pts</option>)}</select>}
-                          {selectedItem.assessment_mode === 'competency' && <select aria-label={`Competency rating for ${student.first_name} ${student.last_name}`} value={draft.competency} onChange={(event) => updateScore(student.id, { competency: event.target.value as CompetencyRating, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-sm"><option value="">Choose rating</option>{(['beginning','developing','proficient','advanced','not_observed'] as CompetencyRating[]).map((rating) => <option key={rating} value={rating}>{rating.replace('_',' ')}</option>)}</select>}
-                        </td>
-                        <td className="border-b border-line py-3 pr-3"><select aria-label={`Status for ${student.first_name} ${student.last_name}`} value={draft.status} onChange={(event) => updateScore(student.id, { status: event.target.value as ScoreStatus })} disabled={!canManageScores} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="recorded">Recorded</option><option value="missing">Missing</option><option value="excused">Excused</option><option value="exempt">Exempt</option></select></td>
-                        <td className="border-b border-line py-3"><input aria-label={`Remarks for ${student.first_name} ${student.last_name}`} value={draft.remarks} onChange={(event) => updateScore(student.id, { remarks: event.target.value })} disabled={!canManageScores} maxLength={500} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-xs" placeholder="Optional remarks" /></td>
-                      </tr>;
-                    })}
+                    {visibleStudents.map((student) => (
+                      <tr key={student.id} className="align-top even:bg-surface-muted/35">
+                        <th scope="row" className="sticky left-0 z-20 min-w-[180px] border-b border-r border-line bg-surface px-3 py-3 text-left"><div className="font-medium text-ink">{student.last_name}, {student.first_name}</div><div className="font-mono text-xs font-normal text-ink-muted">{student.student_number}</div></th>
+                        {items.map((item) => {
+                          const draft = matrixScores[item.id]?.[student.id] ?? EMPTY_SCORE;
+                          const rubricLevels = item.rubric_criteria ?? [];
+                          return <td key={item.id} className="border-b border-line px-3 py-3">
+                            {item.assessment_mode === 'numerical' && <input aria-label={`${item.title} score for ${student.first_name} ${student.last_name}`} type="number" min="0" max={item.max_score ?? undefined} step="0.01" value={draft.numeric} onChange={(event) => updateScore(item.id, student.id, { numeric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-28 rounded-md border border-line-strong bg-surface px-2 text-sm disabled:opacity-60" placeholder={item.max_score ? `/ ${item.max_score}` : 'Score'} />}
+                            {item.assessment_mode === 'descriptive' && <textarea aria-label={`${item.title} evidence for ${student.first_name} ${student.last_name}`} value={draft.descriptive} onChange={(event) => updateScore(item.id, student.id, { descriptive: event.target.value, status: 'recorded' })} disabled={!canManageScores} rows={2} className="min-h-[44px] w-44 rounded-md border border-line-strong bg-surface p-2 text-sm disabled:opacity-60" placeholder="Evidence…" />}
+                            {item.assessment_mode === 'rubric' && <select aria-label={`${item.title} rubric level for ${student.first_name} ${student.last_name}`} value={draft.rubric} onChange={(event) => updateScore(item.id, student.id, { rubric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-40 rounded-md border border-line-strong bg-surface px-2 text-xs disabled:opacity-60"><option value="">Choose level</option>{rubricLevels.map((level) => <option key={level.level_key} value={level.level_key}>{level.label} · {level.points}</option>)}</select>}
+                            {item.assessment_mode === 'competency' && <select aria-label={`${item.title} competency for ${student.first_name} ${student.last_name}`} value={draft.competency} onChange={(event) => updateScore(item.id, student.id, { competency: event.target.value as CompetencyRating, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-40 rounded-md border border-line-strong bg-surface px-2 text-xs disabled:opacity-60"><option value="">Choose rating</option>{(['beginning','developing','proficient','advanced','not_observed'] as CompetencyRating[]).map((rating) => <option key={rating} value={rating}>{rating.replace('_',' ')}</option>)}</select>}
+                            <select aria-label={`${item.title} status for ${student.first_name} ${student.last_name}`} value={draft.status} onChange={(event) => updateScore(item.id, student.id, { status: event.target.value as ScoreStatus })} disabled={!canManageScores} className="mt-2 min-h-[34px] w-full rounded-md border border-line bg-surface px-2 text-xs disabled:opacity-60"><option value="recorded">Recorded</option><option value="missing">Missing</option><option value="excused">Excused</option><option value="exempt">Exempt</option></select>
+                          </td>;
+                        })}
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
+                {visibleStudents.length === 0 && <p className="p-4 text-sm text-ink-muted">No learners match your search.</p>}
               </div>
             )}
             <p className="mt-4 text-xs leading-relaxed text-ink-muted">Save every assessment first, then calculate and submit the class record. The grading engine uses the assigned published configuration; an authorized administrator must independently review and approve it before results are finalized.</p>
