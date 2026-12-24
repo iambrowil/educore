@@ -261,3 +261,4 @@ jobs:
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
           run_sql supabase/tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql
           run_sql supabase/tests/0017_grade_submission_reviewer_publication_guardrails_test.sql
+          run_sql supabase/tests/0018_grade_workflow_state_machine_test.sql
