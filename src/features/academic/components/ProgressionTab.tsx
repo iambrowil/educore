@@ -235,7 +235,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         <p className="mt-3 text-xs text-ink-muted">Destination suggestions use the next available higher-grade section. You can override each learner's placement. Full sections are disabled in the picker; the database rechecks capacity during the transaction.</p>
         {bulkError && <p role="alert" className="mt-3 text-sm text-blocked">{bulkError}</p>}
         {bulkNotice && <p role="status" className="mt-3 text-sm text-verified">{bulkNotice}</p>}
-        <button type="button" disabled={!isLive || !canManage || bulkBusy || bulkSelected.length === 0 || bulkSelected.length > 500 || bulkSelected.some((id) => !(bulkTargets[id] ?? bulkSuggestions[id] ?? '')} onClick={async () => {
+        <button type="button" disabled={!isLive || !canManage || bulkBusy || bulkSelected.length === 0 || bulkSelected.length > 500 || bulkSelected.some((id) => !(bulkTargets[id] ?? bulkSuggestions[id] ?? ''))} onClick={async () => {
           setBulkError(''); setBulkNotice('');
           if (!schoolId || !targetYearId) return;
           const items: StudentProgressionBatchItem[] = bulkSelected.map((id) => {
