@@ -15,6 +15,7 @@ begin
 
   if position('security invoker' in v_def) = 0
      or position('private.has_permission(p_school_id, ''academics.manage'')' in v_def) = 0
+     or position('p_decisions is null' in v_def) = 0
      or position('jsonb_array_length(p_decisions)' in v_def) = 0
      or position('v_count > 500' in v_def) = 0
      or position('v_enrollment_id = any(v_seen_enrollments)' in v_def) = 0
