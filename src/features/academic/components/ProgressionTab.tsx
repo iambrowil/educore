@@ -93,6 +93,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     : '';
 
   const sourceHistory = decisions.filter((item) => item.source_school_year_id === sourceYearId);
+  const reportHistory = sourceHistory.filter((item) => item.target_school_year_id === targetYearId);
   const bulkEligible = sourceEnrollments.filter((item) => {
     const source = sections.find((section) => section.id === item.section_id);
     const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
@@ -207,9 +208,9 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   };
 
   const exportProgressionCsv = () => {
-    if (sourceHistory.length === 0 || !sourceYear || !targetYear) return;
+    if (reportHistory.length === 0 || !sourceYear || !targetYear) return;
     const headers = ['Student Number', 'Learner', 'Decision', 'Source School Year', 'Source Grade / Section', 'Target School Year', 'Destination Grade / Section', 'Reason', 'Decision Date'];
-    const rows = sourceHistory.map((item) => {
+    const rows = reportHistory.map((item) => {
       const student = students.find((entry) => entry.id === item.student_id);
       const sourceEnrollment = sectionEnrollments.find((entry) => entry.id === item.source_section_enrollment_id);
       const sourceSection = sections.find((entry) => entry.id === sourceEnrollment?.section_id);
@@ -411,7 +412,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     <section className="overflow-hidden rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div><h3 className="text-base font-semibold text-ink">Decision history</h3><p className="mt-1 text-xs text-ink-muted">Previously recorded decisions are excluded from the pending queue and cannot be submitted twice.</p></div>
-        <button type="button" onClick={exportProgressionCsv} disabled={!sourceYearId || sourceHistory.length === 0 || !targetYear} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50">Export year-end CSV</button>
+        <button type="button" onClick={exportProgressionCsv} disabled={!sourceYearId || reportHistory.length === 0 || !targetYear} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50">Export year-end CSV</button>
       </div>
       {decisions.length === 0 ? <p className="px-5 py-6 text-sm text-ink-secondary">No progression decisions recorded yet.</p> : <div className="overflow-x-auto">
         <table className="w-full min-w-[680px] text-left text-sm">
