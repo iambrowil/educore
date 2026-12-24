@@ -127,11 +127,26 @@ jobs:
                and to_regclass('public.school_announcements') is null
                and to_regclass('public.grade_submission_batches') is null
                 then 'resume_after_0010'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
+               and to_regclass('public.school_announcements') is not null
+               and to_regclass('public.grade_submission_batches') is not null
+               and to_regprocedure('private.prepare_report_snapshot()') is not null
+               and pg_get_functiondef(to_regprocedure('private.prepare_report_snapshot()')) ilike '%offering_label%'
+                then 'resume_after_0014'
               else 'unknown'
             end
           ")"
-          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ]; then
-            echo "::error::Database is neither fresh nor at the verified post-migration-0010 checkpoint. No SQL was applied. Inspect database state before proceeding."
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ]; then
+            echo "::error::Database is neither fresh nor at a verified post-migration-0010 or post-migration-0014 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
           echo "mode=$state" >> "$GITHUB_OUTPUT"
@@ -167,18 +182,26 @@ jobs:
           elif [ "$DB_MODE" = "resume_after_0010" ]; then
             echo "Resuming from verified post-migration-0010 checkpoint."
             run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          elif [ "$DB_MODE" = "resume_after_0014" ]; then
+            echo "Resuming from verified post-migration-0014 checkpoint."
+            run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+            run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
+            run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
+            run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           else
             echo "::error::Unknown database mode; refusing to apply SQL."
             exit 1
           fi
 
-          run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
-          run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
-          run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
-          run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
-          run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
-          run_sql supabase/migrations/0014_published_report_portal_metadata.sql
-          run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
+          if [ "$DB_MODE" != "resume_after_0014" ]; then
+            run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
+            run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
+            run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
+            run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
+            run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
+            run_sql supabase/migrations/0014_published_report_portal_metadata.sql
+            run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
+          fi
           run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
           run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
           run_sql supabase/migrations/0016_grading_config_review_workflow.sql
