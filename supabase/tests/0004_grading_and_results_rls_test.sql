@@ -10,9 +10,11 @@ declare
   v_school_b uuid := 'bbbbbbbb-4000-4000-8000-000000000002';
   v_admin_a  uuid := '11111111-4000-4000-8000-000000000001';
   v_princ_a  uuid := '11111111-4000-4000-8000-000000000002';
+  v_princ_b  uuid := '11111111-4000-4000-8000-000000000003';
   v_admin_b  uuid := '22222222-4000-4000-8000-000000000001';
   v_mem_admin_a uuid := 'aaaaaaaa-4001-4000-8000-000000000001';
   v_mem_princ_a uuid := 'aaaaaaaa-4001-4000-8000-000000000002';
+  v_mem_princ_b uuid := 'aaaaaaaa-4001-4000-8000-000000000003';
   v_mem_admin_b uuid := 'bbbbbbbb-4001-4000-8000-000000000001';
   v_role_admin uuid;
   v_role_princ uuid;
@@ -33,6 +35,7 @@ begin
   values
     (v_admin_a, 'syn-cfg-admin-a@example.test'),
     (v_princ_a, 'syn-cfg-princ-a@example.test'),
+    (v_princ_b, 'syn-cfg-princ-b@example.test'),
     (v_admin_b, 'syn-cfg-admin-b@example.test')
   on conflict (id) do nothing;
 
@@ -40,18 +43,21 @@ begin
   values
     (v_admin_a, 'syn-cfg-admin-a@example.test', 'Synthetic Admin A', true),
     (v_princ_a, 'syn-cfg-princ-a@example.test', 'Synthetic Principal A', true),
+    (v_princ_b, 'syn-cfg-princ-b@example.test', 'Synthetic Principal B', true),
     (v_admin_b, 'syn-cfg-admin-b@example.test', 'Synthetic Admin B', true);
 
   insert into public.school_memberships (id, school_id, profile_id, status, effective_from)
   values
     (v_mem_admin_a, v_school_a, v_admin_a, 'active', current_date),
     (v_mem_princ_a, v_school_a, v_princ_a, 'active', current_date),
+    (v_mem_princ_b, v_school_a, v_princ_b, 'active', current_date),
     (v_mem_admin_b, v_school_b, v_admin_b, 'active', current_date);
 
   insert into public.membership_roles (school_id, membership_id, role_id, effective_from)
   values
     (v_school_a, v_mem_admin_a, v_role_admin, current_date),
     (v_school_a, v_mem_princ_a, v_role_princ, current_date),
+    (v_school_a, v_mem_princ_b, v_role_princ, current_date),
     (v_school_b, v_mem_admin_b, v_role_admin, current_date);
 
   -- PASS 1: Admin A creates draft config & version
@@ -74,9 +80,10 @@ begin
     raise notice 'PASS 2: Publishing without approval blocked.';
   end;
 
-  -- PASS 3: Dual-approval school blocks publishing with only 1 approval
+  -- PASS 3: First approval is recorded by a principal; school admins draft but do not approve.
+  perform set_config('request.jwt.claims', json_build_object('sub', v_princ_a, 'role', 'authenticated')::text, true);
   insert into public.grading_config_approvals (school_id, config_version_id, approver_profile_id, decision)
-  values (v_school_a, v_ver_a, v_admin_a, 'approved');
+  values (v_school_a, v_ver_a, v_princ_a, 'approved');
 
   begin
     update public.grading_configuration_versions set status = 'published' where id = v_ver_a;
@@ -86,11 +93,11 @@ begin
   end;
 
   -- PASS 4: Second distinct approver satisfies dual approval & locks published version
-  perform set_config('request.jwt.claims', json_build_object('sub', v_princ_a, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', v_princ_b, 'role', 'authenticated')::text, true);
   insert into public.grading_config_approvals (school_id, config_version_id, approver_profile_id, decision)
-  values (v_school_a, v_ver_a, v_princ_a, 'approved');
+  values (v_school_a, v_ver_a, v_princ_b, 'approved');
 
-  update public.grading_configuration_versions set status = 'published', published_by = v_princ_a where id = v_ver_a;
+  update public.grading_configuration_versions set status = 'published', published_by = v_princ_b where id = v_ver_a;
   raise notice 'PASS 4: Config published after 2 distinct approvals.';
 
   -- PASS 5: Published config definition cannot be mutated silently
