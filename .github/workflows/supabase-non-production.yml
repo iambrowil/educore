@@ -166,6 +166,10 @@ jobs:
                )
                 then 'resume_after_0021'
               when to_regclass('public.schools') is not null
+               and to_regprocedure('private.prepare_report_snapshot()') is not null
+               and pg_get_functiondef(to_regprocedure('private.prepare_report_snapshot()')) ilike '%extensions.digest%'
+                then 'resume_after_0023'
+              when to_regclass('public.schools') is not null
                and to_regclass('public.grading_config_approvals') is not null
                and to_regclass('public.audit_logs') is not null
                and to_regclass('public.report_snapshots') is not null
@@ -210,8 +214,8 @@ jobs:
               else 'unknown'
             end
           ")"
-          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ]; then
-            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022 checkpoint. No SQL was applied. Inspect database state before proceeding."
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ] && [ "$state" != "resume_after_0023" ]; then
+            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022, or post-migration-0023 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
           echo "mode=$state" >> "$GITHUB_OUTPUT"
@@ -256,6 +260,8 @@ jobs:
             echo "Resuming from verified post-migration-0021 checkpoint; skip already-applied migrations and historical tests."
           elif [ "$DB_MODE" = "resume_after_0022" ]; then
             echo "Resuming from verified post-migration-0022 checkpoint; skip already-applied migrations and historical tests."
+          elif [ "$DB_MODE" = "resume_after_0023" ]; then
+            echo "Resuming from verified post-migration-0023 checkpoint; skip already-applied migrations and historical tests."
           else
             echo "::error::Unknown database mode; refusing to apply SQL."
             exit 1
@@ -285,10 +291,15 @@ jobs:
             run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
             run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0022" ]; then
+          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ]; then
             run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
           else
             echo "Migration 0022 is already present; skipping reapplication."
+          fi
+          if [ "$DB_MODE" != "resume_after_0023" ]; then
+            run_sql supabase/migrations/0023_report_snapshot_pgcrypto_schema_fix.sql
+          else
+            echo "Migration 0023 is already present; skipping reapplication."
           fi
           run_sql supabase/tests/0015_unpublished_academic_data_staff_only_test.sql
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
