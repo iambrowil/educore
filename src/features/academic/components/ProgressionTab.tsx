@@ -626,7 +626,47 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
               }} className="min-h-[34px] shrink-0 rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted">Review</button>}
             </li>)}
           </ul>
-          {readinessBlockedCount > 0 && <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Rollover is not ready: resolve the blocker items above. This checklist does not lock the school year or finalize records.</p>}
+          <div className="mt-4 space-y-3">
+            {pendingCount > 0 && <details className="rounded-lg border border-line p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-ink">Learners awaiting a year-end decision ({pendingCount})</summary>
+              <ul className="mt-3 divide-y divide-line">
+                {sourceEnrollments.map((enrollment) => {
+                  const student = students.find((item) => item.id === enrollment.student_id);
+                  const section = sections.find((item) => item.id === enrollment.section_id);
+                  const grade = section ? gradeLevels.find((item) => item.id === section.grade_level_id) : null;
+                  return <li key={enrollment.id} className="flex flex-wrap justify-between gap-2 py-2 text-xs">
+                    <span className="font-medium text-ink">{student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Learner record'}</span>
+                    <span className="text-ink-muted">{student?.student_number ?? 'No student number'} · {grade?.label ?? 'Grade unavailable'} / {section?.name ?? 'Section unavailable'}</span>
+                  </li>;
+                })}
+              </ul>
+              <button type="button" onClick={() => document.getElementById('bulk-year-end-decisions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-3 min-h-[34px] rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink">Open bulk decisions</button>
+            </details>}
+            {missingRolloverPlacement.length > 0 && <details open className="rounded-lg border border-amber-300 p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-ink">Promoted / retained learners missing placement ({missingRolloverPlacement.length})</summary>
+              <ul className="mt-3 divide-y divide-line">
+                {missingRolloverPlacement.map((item) => {
+                  const student = students.find((entry) => entry.id === item.student_id);
+                  return <li key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-xs">
+                    <span className="font-medium text-ink">{student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Learner record'}</span>
+                    <span className="text-ink-muted">{student?.student_number ?? 'No student number'} · {decisionLabel[item.decision]} · {formatDate(item.decided_at)}</span>
+                  </li>;
+                })}
+              </ul>
+              <button type="button" onClick={() => document.getElementById('progression-decision-history')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-3 min-h-[34px] rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink">Review decision history</button>
+            </details>}
+            {rolloverSections.some((item) => item.full || !item.grade || item.section.capacity == null) && <details className="rounded-lg border border-line p-3">
+              <summary className="cursor-pointer text-xs font-semibold text-ink">Target sections needing configuration or capacity review ({rolloverSections.filter((item) => item.full || !item.grade || item.section.capacity == null).length})</summary>
+              <ul className="mt-3 divide-y divide-line">
+                {rolloverSections.filter((item) => item.full || !item.grade || item.section.capacity == null).map((item) => <li key={item.section.id} className="py-2 text-xs">
+                  <p className="font-medium text-ink">{item.grade?.label ?? 'Grade not assigned'} · {item.section.name}</p>
+                  <p className="mt-0.5 text-ink-muted">{item.count} active learner(s){item.section.capacity == null ? ' · Capacity not configured' : ` · Capacity ${item.section.capacity}`}{item.full ? ' · OVER CAPACITY' : ''}{!item.grade ? ' · Missing grade-level link' : ''}</p>
+                </li>)}
+              </ul>
+              <button type="button" onClick={() => document.getElementById('target-year-class-lists')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} className="mt-3 min-h-[34px] rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink">Review target class lists</button>
+            </details>}
+          </div>
+          {readinessBlockedCount > 0 && <p className="mt-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Rollover is not ready: resolve the blocker items above. This checklist does not lock the school year or finalize records.</p>}
           {readinessBlockedCount === 0 && readinessWarningCount > 0 && <p className="mt-2 rounded-lg bg-surface-muted p-3 text-xs text-ink-secondary">No blockers detected, but review the warnings before administrative sign-off.</p>}
           {readinessBlockedCount === 0 && readinessWarningCount === 0 && <p className="mt-2 rounded-lg bg-surface-muted p-3 text-xs text-ink-secondary">All configured checks passed. This is a readiness assessment only, not a formal school-year closure.</p>}
         </div>
