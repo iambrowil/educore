@@ -61,7 +61,7 @@ export function EnrollmentTab({
 
   const existingNumbers = useMemo(() => new Set(students.map((student) => student.student_number.trim().toLowerCase())), [students]);
 
-  const saveOne = async (row: Omit<ImportRow, 'rowNumber' | 'errors'>, targetSectionId: string) => {
+  const saveOne = async (row: Omit<ImportRow, 'rowNumber' | 'errors'>, targetSectionId: string, sectionCounts: Map<string, number>) => {
     if (!schoolId) return 'School context is missing.';
     const parsed = studentSchema.safeParse(row);
     if (!parsed.success) return Object.values(extractFieldErrors(parsed.error)).join(' ');
@@ -73,7 +73,7 @@ export function EnrollmentTab({
       if (!target) return 'Student record saved, but the selected section is unavailable.';
       const currentEnrollment = sectionEnrollments.find((item) => item.student_id === created.data?.id && item.school_year_id === target.school_year_id && item.enrollment_status === 'active');
       if (currentEnrollment) return 'Student record saved, but this learner already has an active homeroom placement for that school year.';
-      const activeCount = sectionEnrollments.filter((item) => item.section_id === target.id && item.enrollment_status === 'active').length;
+      const activeCount = sectionCounts.get(target.id) ?? 0;
       if (target.capacity !== null && activeCount >= target.capacity) return 'Student record saved, but the selected section has reached its capacity.';
       const assigned = await createSectionEnrollment(schoolId, {
         student_id: created.data?.id ?? '',
@@ -81,6 +81,7 @@ export function EnrollmentTab({
         section_id: target.id,
       });
       if (!assigned.ok) return `Student record saved, but section placement failed: ${assigned.error ?? 'unknown error'}`;
+      sectionCounts.set(target.id, activeCount + 1);
     }
     return null;
   };
@@ -223,9 +224,10 @@ export function EnrollmentTab({
     let failed = 0;
     const issues: string[] = [];
     try {
+      const sectionCounts = new Map(sections.map((section) => [section.id, sectionEnrollments.filter((item) => item.section_id === section.id && item.enrollment_status === 'active').length]));
       for (const row of importRows) {
         if (row.errors.length) { failed += 1; continue; }
-        const error = await saveOne(row, importSectionId);
+        const error = await saveOne(row, importSectionId, sectionCounts);
         if (error) {
           failed += 1;
           if (issues.length < 8) issues.push(`Row ${row.rowNumber}: ${error}`);
