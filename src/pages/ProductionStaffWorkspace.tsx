@@ -29,7 +29,7 @@ function WorkspaceHome() {
   const school = activeMembership?.school;
   const links = [
     { to: '/academic', title: 'School operations', detail: 'School years, curricula, subjects, sections, student masterlist, teachers and class offerings.', permission: 'academics.read' },
-    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-scoped announcements stored in Supabase.', permission: 'school.manage' },
+    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-scoped announcements stored in Supabase.', permission: 'school.manage|academics.manage' },
     { to: '/templates', title: 'ECR template lab', detail: 'Inspect macro-free Excel templates and save approved template records.', permission: 'templates.manage' },
     { to: '/grade-review', title: 'Grade submission review', detail: 'Review submitted class results and publication workflow.', permission: 'results.finalize' },
     { to: '/teacher/gradebook', title: 'Teacher gradebook', detail: 'Open assigned teaching and grade-entry workflows.', permission: 'grading.draft' },
@@ -45,7 +45,7 @@ function WorkspaceHome() {
         <button className="rounded-md border border-line px-3 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
       </header>
       <section className="grid gap-3 sm:grid-cols-2">
-        {links.filter((item) => activePermissions.includes(item.permission)).map((item) => (
+        {links.filter((item) => item.permission.split('|').some((permission) => activePermissions.includes(permission))).map((item) => (
           <Link key={item.to} to={item.to} className="rounded-lg border border-line bg-surface p-4 transition hover:border-navy">
             <h2 className="font-semibold">{item.title}</h2>
             <p className="mt-2 text-sm text-ink-secondary">{item.detail}</p>
