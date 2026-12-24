@@ -216,6 +216,6 @@ end;
 $$;
 
 revoke all on function public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text) from public, anon;
-grant execute on function public.record_student_progression(uuid, uuid, uuid, uuid, uuid, uuid, text) to authenticated;
+grant execute on function public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text) to authenticated;
 
 commit;
