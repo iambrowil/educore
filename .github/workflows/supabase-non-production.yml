@@ -181,3 +181,5 @@ jobs:
           run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
           run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
+          run_sql supabase/migrations/0016_grading_config_review_workflow.sql
+          run_sql supabase/tests/0009_grading_config_review_workflow_test.sql
