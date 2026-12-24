@@ -38,7 +38,7 @@ function WorkspaceHome() {
   const school = activeMembership?.school;
   const links = [
     { to: '/academic', title: 'School operations', detail: 'School years, curricula, subjects, sections, student masterlist, teachers and class offerings.', permission: 'academics.read' },
-    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-scoped announcements stored in Supabase.', permission: 'school.manage|academics.manage' },
+    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-scoped announcements stored in Supabase.', permission: 'academics.read|school.manage' },
     { to: '/policies', title: 'Policy registry', detail: 'Read global references and create school-scoped policy drafts.', permission: 'policies.read' },
     { to: '/grading-configurations', title: 'Grading configurations', detail: 'Create and inspect versioned grading-rule drafts.', permission: 'grading.draft|grading.approve|policies.read' },
     { to: '/templates', title: 'ECR template lab', detail: 'Inspect macro-free Excel templates and save approved template records.', permission: 'templates.manage' },
@@ -76,7 +76,7 @@ export function ProductionStaffWorkspace() {
     <Routes>
       <Route path="/admin" element={<WorkspaceHome />} />
       <Route path="/academic" element={<PermissionRoute permission="academics.read"><AcademicStructurePage /></PermissionRoute>} />
-      <Route path="/announcements" element={<ProductionAnnouncementsPage />} />
+      <Route path="/announcements" element={<PermissionAnyRoute permissions={["academics.read", "school.manage"]}><ProductionAnnouncementsPage /></PermissionAnyRoute>} />
       <Route path="/policies" element={<PermissionRoute permission="policies.read"><ProductionPoliciesPage /></PermissionRoute>} />
       <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={["grading.draft", "grading.approve", "policies.read"]}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
       <Route path="/templates" element={<PermissionRoute permission="templates.manage"><TemplateLabPage /></PermissionRoute>} />
