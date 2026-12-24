@@ -1,0 +1,229 @@
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useAuth } from '../features/auth/AuthContext';
+import { supabase } from '../lib/supabase';
+
+type ConfigRow = {
+  id: string;
+  config_code: string;
+  title: string;
+  assessment_approach: string;
+  status: string;
+  created_at: string;
+};
+type VersionRow = {
+  id: string;
+  configuration_id: string;
+  version_number: number;
+  status: string;
+  definition_json: Record<string, unknown>;
+  review_notes: string;
+  created_at: string;
+};
+
+const STARTER_DEFINITION = {
+  schema_version: 1,
+  assessment_approach: 'numerical',
+  components: [],
+  computation: {
+    method: 'weighted_components',
+    rounding: 'school_approved',
+  },
+  notes: 'Draft only. Define and review every component, weight, and computation rule before approval.',
+};
+
+export function ProductionGradingConfigurationsPage() {
+  const { activeMembership, profile, hasPermission } = useAuth();
+  const schoolId = activeMembership?.school_id ?? null;
+  const canDraft = hasPermission('grading.draft');
+  const canReview = hasPermission('grading.approve');
+  const [configs, setConfigs] = useState<ConfigRow[]>([]);
+  const [versions, setVersions] = useState<VersionRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [code, setCode] = useState('');
+  const [title, setTitle] = useState('');
+  const [approach, setApproach] = useState('numerical');
+  const [definition, setDefinition] = useState(JSON.stringify(STARTER_DEFINITION, null, 2));
+
+  const load = useCallback(async () => {
+    if (!supabase || !schoolId) {
+      setConfigs([]);
+      setVersions([]);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const { data: configData, error: configError } = await supabase
+      .from('grading_configurations')
+      .select('id, config_code, title, assessment_approach, status, created_at')
+      .eq('school_id', schoolId)
+      .order('created_at', { ascending: false });
+    if (configError) {
+      setError('Could not load grading configurations. Check migration 0008 and your grading permissions.');
+      setConfigs([]);
+      setVersions([]);
+      setLoading(false);
+      return;
+    }
+    const rows = (configData ?? []) as ConfigRow[];
+    setConfigs(rows);
+    if (rows.length) {
+      const { data: versionData, error: versionError } = await supabase
+        .from('grading_configuration_versions')
+        .select('id, configuration_id, version_number, status, definition_json, review_notes, created_at')
+        .eq('school_id', schoolId)
+        .in('configuration_id', rows.map((row) => row.id))
+        .order('version_number', { ascending: false });
+      if (versionError) {
+        setError('Configurations loaded, but their versions could not be read.');
+        setVersions([]);
+      } else {
+        setError(null);
+        setVersions((versionData ?? []) as VersionRow[]);
+      }
+    } else {
+      setError(null);
+      setVersions([]);
+    }
+    setLoading(false);
+  }, [schoolId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const createDraft = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!supabase || !schoolId || !profile || !canDraft) return;
+    let parsed: Record<string, unknown>;
+    try {
+      const candidate: unknown = JSON.parse(definition);
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+        throw new Error('The definition must be a JSON object.');
+      }
+      parsed = candidate as Record<string, unknown>;
+    } catch {
+      setError('The grading definition is not valid JSON. Correct it before saving.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    const { data: config, error: configError } = await supabase
+      .from('grading_configurations')
+      .insert({
+        school_id: schoolId,
+        config_code: code.trim().toUpperCase(),
+        title: title.trim(),
+        assessment_approach: approach,
+        created_by: profile.id,
+      })
+      .select('id')
+      .single();
+    if (configError || !config) {
+      setSaving(false);
+      setError('Could not create the grading configuration. Check its code and your grading.draft permission.');
+      return;
+    }
+    const { error: versionError } = await supabase
+      .from('grading_configuration_versions')
+      .insert({
+        school_id: schoolId,
+        configuration_id: config.id,
+        version_number: 1,
+        status: 'draft',
+        definition_json: parsed,
+        submitted_by: profile.id,
+      });
+    setSaving(false);
+    if (versionError) {
+      setError('The configuration series was created, but version 1 could not be saved. Contact an administrator before retrying with the same code.');
+      await load();
+      return;
+    }
+    setCode('');
+    setTitle('');
+    setDefinition(JSON.stringify(STARTER_DEFINITION, null, 2));
+    setNotice('Draft version 1 saved. It is not approved, published, or assignable to a class offering.');
+    await load();
+  };
+
+  const versionsByConfig = new Map<string, VersionRow[]>();
+  for (const version of versions) {
+    const list = versionsByConfig.get(version.configuration_id) ?? [];
+    list.push(version);
+    versionsByConfig.set(version.configuration_id, list);
+  }
+
+  return (
+    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 text-ink sm:p-6">
+      <header>
+        <p className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">Assessment rules</p>
+        <h1 className="mt-1 text-2xl font-semibold">Grading configurations</h1>
+        <p className="mt-1 text-sm text-ink-secondary">Create versioned drafts for numerical, descriptive, rubric, competency, or hybrid assessment. Draft JSON is stored as configuration data; this screen does not calculate official grades.</p>
+      </header>
+
+      {canDraft && (
+        <form onSubmit={(event) => void createDraft(event)} className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <h2 className="font-semibold">Create configuration draft</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-medium">Configuration code
+              <input required minLength={2} maxLength={60} value={code} onChange={(e) => setCode(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder="e.g. JHS-NUMERIC-2026" />
+            </label>
+            <label className="text-sm font-medium">Assessment approach
+              <select value={approach} onChange={(e) => setApproach(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
+                <option value="numerical">Numerical</option>
+                <option value="descriptive">Descriptive</option>
+                <option value="rubric">Rubric-based</option>
+                <option value="competency">Competency-based</option>
+                <option value="hybrid">Hybrid</option>
+              </select>
+            </label>
+          </div>
+          <label className="block text-sm font-medium">Title
+            <input required minLength={3} maxLength={140} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder="Quarterly numerical grading framework" />
+          </label>
+          <label className="block text-sm font-medium">Version 1 definition (JSON)
+            <textarea required rows={14} spellCheck={false} value={definition} onChange={(e) => setDefinition(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs" />
+          </label>
+          <p className="text-xs text-ink-secondary">Do not enter real learner data. No Excel formulas or macros are executed. Every grading rule must be reviewed and approved before official use.</p>
+          <button type="submit" disabled={saving} className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save draft version 1'}</button>
+        </form>
+      )}
+
+      {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-sm text-red-700">{error}</p>}
+      {notice && <p role="status" className="rounded-md border border-line p-3 text-sm">{notice}</p>}
+      {loading ? <p className="text-sm text-ink-secondary">Loading configurations…</p> : configs.length === 0 ? <p className="rounded-lg border border-line p-4 text-sm text-ink-secondary">No grading configurations are available for this school.</p> : (
+        <section className="space-y-4">
+          {configs.map((config) => (
+            <article key={config.id} className="rounded-lg border border-line bg-surface p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <p className="font-mono text-xs text-ink-secondary">{config.config_code} · {config.assessment_approach}</p>
+                  <h2 className="mt-1 font-semibold">{config.title}</h2>
+                </div>
+                <span className="rounded-full border border-line px-2 py-1 text-xs capitalize">{config.status}</span>
+              </div>
+              <div className="mt-3 space-y-2">
+                {(versionsByConfig.get(config.id) ?? []).map((version) => (
+                  <div key={version.id} className="rounded-md border border-line p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">Version {version.version_number}</p>
+                      <span className="text-xs capitalize text-ink-secondary">{version.status.replace('_', ' ')}</span>
+                    </div>
+                    {version.review_notes && <p className="mt-1 text-sm text-ink-secondary">{version.review_notes}</p>}
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-xs font-medium text-navy">Inspect stored definition</summary>
+                      <pre className="mt-2 overflow-x-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(version.definition_json, null, 2)}</pre>
+                    </details>
+                  </div>
+                ))}
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
+      {(canReview && !canDraft) && <p className="text-xs text-ink-secondary">You have review permission. Approval and publishing controls will be enabled after the reviewer workflow and separation-of-duties checks are implemented.</p>}
+    </main>
+  );
+}
