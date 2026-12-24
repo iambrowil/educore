@@ -17,6 +17,7 @@ type VersionRow = {
   status: string;
   definition_json: Record<string, unknown>;
   review_notes: string;
+  submitted_by: string | null;
   created_at: string;
 };
 
@@ -72,7 +73,7 @@ export function ProductionGradingConfigurationsPage() {
     if (rows.length) {
       const { data: versionData, error: versionError } = await supabase
         .from('grading_configuration_versions')
-        .select('id, configuration_id, version_number, status, definition_json, review_notes, created_at')
+        .select('id, configuration_id, version_number, status, definition_json, review_notes, submitted_by, created_at')
         .eq('school_id', schoolId)
         .in('configuration_id', rows.map((row) => row.id))
         .order('version_number', { ascending: false });
@@ -148,6 +149,98 @@ export function ProductionGradingConfigurationsPage() {
     await load();
   };
 
+  const submitForReview = async (version: VersionRow) => {
+    if (!supabase || !schoolId || !profile || !canDraft) return;
+    setSaving(true);
+    setError(null);
+    const { error: updateError } = await supabase
+      .from('grading_configuration_versions')
+      .update({ status: 'in_review', submitted_by: profile.id, submitted_at: new Date().toISOString() })
+      .eq('school_id', schoolId)
+      .eq('id', version.id)
+      .eq('status', 'draft');
+    setSaving(false);
+    if (updateError) setError('Could not submit this version for review.');
+    else setNotice('Version submitted. An independent reviewer must approve it before publication.');
+    await load();
+  };
+
+  const decideReview = async (version: VersionRow, decision: 'approved' | 'rejected') => {
+    if (!supabase || !schoolId || !profile || !canReview) return;
+    if (version.submitted_by === profile.id) {
+      setError('You cannot approve a grading configuration that you submitted.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const { error: approvalError } = await supabase
+      .from('grading_config_approvals')
+      .insert({
+        school_id: schoolId,
+        config_version_id: version.id,
+        approver_profile_id: profile.id,
+        decision,
+        remarks: decision === 'approved' ? 'Approved after review.' : 'Rejected after review.',
+      });
+    if (approvalError) {
+      setSaving(false);
+      setError('The review decision could not be recorded. It may already have been submitted by this reviewer, or the version is no longer under review.');
+      return;
+    }
+    if (decision === 'rejected') {
+      const { error: rejectError } = await supabase
+        .from('grading_configuration_versions')
+        .update({ status: 'rejected', review_notes: 'Rejected by an authorized reviewer.' })
+        .eq('school_id', schoolId)
+        .eq('id', version.id);
+      if (rejectError) setError('The rejection was recorded, but the version status could not be updated.');
+      else setNotice('Version rejected. It cannot be published.');
+    } else {
+      const { count, error: countError } = await supabase
+        .from('grading_config_approvals')
+        .select('id', { count: 'exact', head: true })
+        .eq('school_id', schoolId)
+        .eq('config_version_id', version.id)
+        .eq('decision', 'approved');
+      const required = activeMembership?.school.require_dual_approval ? 2 : 1;
+      if (countError) {
+        setError('Approval was recorded, but the approval threshold could not be checked. Refresh before proceeding.');
+      } else if ((count ?? 0) >= required) {
+        const { error: statusError } = await supabase
+          .from('grading_configuration_versions')
+          .update({ status: 'approved', review_notes: `${count} authorized approval(s) recorded.` })
+          .eq('school_id', schoolId)
+          .eq('id', version.id)
+          .eq('status', 'in_review');
+        if (statusError) setError('Approvals were recorded, but the version could not be marked approved.');
+        else setNotice('Approval threshold met. The version is ready for publication.');
+      } else {
+        setNotice(`First approval recorded. A second independent approval is required before publication.`);
+      }
+    }
+    setSaving(false);
+    await load();
+  };
+
+  const publishVersion = async (version: VersionRow) => {
+    if (!supabase || !schoolId || !profile || !canReview) return;
+    setSaving(true);
+    setError(null);
+    const { error: publishError } = await supabase
+      .from('grading_configuration_versions')
+      .update({ status: 'published', published_by: profile.id })
+      .eq('school_id', schoolId)
+      .eq('id', version.id)
+      .eq('status', 'approved');
+    setSaving(false);
+    if (publishError) {
+      setError('Publishing was blocked. Verify the approval threshold and reviewer permission; published versions are immutable.');
+    } else {
+      setNotice('Configuration version published. Its definition is now immutable.');
+    }
+    await load();
+  };
+
   const versionsByConfig = new Map<string, VersionRow[]>();
   for (const version of versions) {
     const list = versionsByConfig.get(version.configuration_id) ?? [];
@@ -212,6 +305,14 @@ export function ProductionGradingConfigurationsPage() {
                       <span className="text-xs capitalize text-ink-secondary">{version.status.replace('_', ' ')}</span>
                     </div>
                     {version.review_notes && <p className="mt-1 text-sm text-ink-secondary">{version.review_notes}</p>}
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {canDraft && version.status === 'draft' && <button type="button" disabled={saving} onClick={() => void submitForReview(version)} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium disabled:opacity-50">Submit for review</button>}
+                      {canReview && version.status === 'in_review' && version.submitted_by !== profile?.id && <>
+                        <button type="button" disabled={saving} onClick={() => void decideReview(version, 'approved')} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium disabled:opacity-50">Approve</button>
+                        <button type="button" disabled={saving} onClick={() => void decideReview(version, 'rejected')} className="rounded-md border border-line px-3 py-1.5 text-xs font-medium disabled:opacity-50">Reject</button>
+                      </>}
+                      {canReview && version.status === 'approved' && <button type="button" disabled={saving} onClick={() => void publishVersion(version)} className="rounded-md bg-navy px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">Publish version</button>}
+                    </div>
                     <details className="mt-2">
                       <summary className="cursor-pointer text-xs font-medium text-navy">Inspect stored definition</summary>
                       <pre className="mt-2 overflow-x-auto rounded bg-canvas p-3 text-xs">{JSON.stringify(version.definition_json, null, 2)}</pre>
