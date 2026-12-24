@@ -100,7 +100,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     sections.forEach((section) => occupancy.set(section.id,
       sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length));
     const suggestions: Record<string, string> = {};
-    for (const row of bulkEligible) {
+    for (const row of bulkEligible.filter((row) => bulkSelected.includes(row.id))) {
       const source = sections.find((section) => section.id === row.section_id);
       const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
       const options = targetSections.filter((section) => {
@@ -118,7 +118,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       }
     }
     return suggestions;
-  }, [bulkEligible, bulkTargets, sections, sectionEnrollments, gradeLevels, targetSections]);
+  }, [bulkEligible, bulkSelected, bulkTargets, sections, sectionEnrollments, gradeLevels, targetSections]);
 
   const bulkPreview = useMemo(() => {
     const planned = bulkSelected.map((id) => {
@@ -268,7 +268,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
                   <td className="px-3 py-3"><input aria-label={`Select ${student?.first_name ?? 'learner'} ${student?.last_name ?? ''}`} type="checkbox" checked={bulkSelected.includes(item.id)} disabled={!canManage || bulkBusy} onChange={(event) => { setBulkSelected((currentIds) => event.target.checked ? [...currentIds, item.id] : currentIds.filter((id) => id !== item.id)); setBulkReviewOpen(false); }} /></td>
                   <td className="px-3 py-3"><p className="font-medium text-ink">{student ? `${student.last_name}, ${student.first_name}` : 'Learner'}</p><p className="text-xs text-ink-muted">{student?.student_number ?? item.student_id}</p></td>
                   <td className="px-3 py-3 text-xs text-ink-secondary">{currentGrade?.label ?? 'Grade'} · {current?.name ?? 'Section'}</td>
-                  <td className="px-3 py-3"><select aria-label={`Destination for ${student?.student_number ?? item.student_id}`} value={destinationId} onChange={(event) => setBulkTargets((values) => ({ ...values, [item.id]: event.target.value }))} disabled={!canManage || bulkBusy || !bulkSelected.includes(item.id)} className="min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="">Choose destination</option>{options.map((section) => { const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; const full = section.capacity != null && count >= section.capacity; return <option key={section.id} value={section.id} disabled={full}>{grade?.label ?? 'Grade'} · {section.name}{full ? ' (Full)' : ''}</option>; })}</select></td>
+                  <td className="px-3 py-3"><select aria-label={`Destination for ${student?.student_number ?? item.student_id}`} value={destinationId} onChange={(event) => { setBulkTargets((values) => ({ ...values, [item.id]: event.target.value })); setBulkReviewOpen(false); }} disabled={!canManage || bulkBusy || !bulkSelected.includes(item.id)} className="min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="">Choose destination</option>{options.map((section) => { const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; const full = section.capacity != null && count >= section.capacity; return <option key={section.id} value={section.id} disabled={full}>{grade?.label ?? 'Grade'} · {section.name}{full ? ' (Full)' : ''}</option>; })}</select></td>
                 </tr>;
               })}
               {bulkEligible.length === 0 && <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-ink-muted">No eligible promotion candidates found for this source and target year.</td></tr>}
