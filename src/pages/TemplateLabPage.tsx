@@ -430,7 +430,7 @@ export function TemplateLabPage() {
         <>
           <InspectionReportView report={report} />
           {report.inspection_status === 'inspected' && (
-            <TemplateInterpretationPanel report={report} schoolId={schoolId} userId={user?.id} templateVersionId={savedTemplateVersionId} canManage={canManageTemplates} />
+            <TemplateInterpretationPanel key={report.sha256_checksum} report={report} schoolId={schoolId} userId={user?.id} templateVersionId={savedTemplateVersionId} canManage={canManageTemplates} />
           )}
         </>
       )}
