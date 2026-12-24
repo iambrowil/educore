@@ -26,13 +26,21 @@ function PermissionRoute({ permission, children }: { permission: string; childre
     : <AccessDenied message={`Your school role does not include the ${permission} permission.`} />;
 }
 
-function PermissionAnyRoute({ permissions, children }: { permissions: string[]; children: ReactNode }) {\n  const { hasPermission } = useAuth();\n  return permissions.some(hasPermission)\n    ? <>{children}</>\n    : <AccessDenied message={`This workspace requires one of these permissions: ${permissions.join(', ')}.`} />;\n}\n\nfunction WorkspaceHome() {
+function PermissionAnyRoute({ permissions, children }: { permissions: string[]; children: ReactNode }) {
+  const { hasPermission } = useAuth();
+  return permissions.some(hasPermission)
+    ? <>{children}</>
+    : <AccessDenied message={`This workspace requires one of these permissions: ${permissions.join(', ')}.`} />;
+}
+
+function WorkspaceHome() {
   const { activeMembership, profile, activePermissions, signOut } = useAuth();
   const school = activeMembership?.school;
   const links = [
     { to: '/academic', title: 'School operations', detail: 'School years, curricula, subjects, sections, student masterlist, teachers and class offerings.', permission: 'academics.read' },
     { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-scoped announcements stored in Supabase.', permission: 'school.manage|academics.manage' },
-    { to: '/policies', title: 'Policy registry', detail: 'Read global references and create school-scoped policy drafts.', permission: 'policies.read' },\n    { to: '/grading-configurations', title: 'Grading configurations', detail: 'Create and inspect versioned grading-rule drafts.', permission: 'grading.draft|grading.approve|policies.read' },
+    { to: '/policies', title: 'Policy registry', detail: 'Read global references and create school-scoped policy drafts.', permission: 'policies.read' },
+    { to: '/grading-configurations', title: 'Grading configurations', detail: 'Create and inspect versioned grading-rule drafts.', permission: 'grading.draft|grading.approve|policies.read' },
     { to: '/templates', title: 'ECR template lab', detail: 'Inspect macro-free Excel templates and save approved template records.', permission: 'templates.manage' },
     { to: '/grade-review', title: 'Grade submission review', detail: 'Review submitted class results and publication workflow.', permission: 'results.finalize' },
     { to: '/teacher/gradebook', title: 'Teacher gradebook', detail: 'Open assigned teaching and grade-entry workflows.', permission: 'grading.draft' },
@@ -69,7 +77,8 @@ export function ProductionStaffWorkspace() {
       <Route path="/admin" element={<WorkspaceHome />} />
       <Route path="/academic" element={<PermissionRoute permission="academics.read"><AcademicStructurePage /></PermissionRoute>} />
       <Route path="/announcements" element={<ProductionAnnouncementsPage />} />
-      <Route path="/policies" element={<PermissionRoute permission="policies.read"><ProductionPoliciesPage /></PermissionRoute>} />\n      <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={["grading.draft", "grading.approve", "policies.read"]}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
+      <Route path="/policies" element={<PermissionRoute permission="policies.read"><ProductionPoliciesPage /></PermissionRoute>} />
+      <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={["grading.draft", "grading.approve", "policies.read"]}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
       <Route path="/templates" element={<PermissionRoute permission="templates.manage"><TemplateLabPage /></PermissionRoute>} />
       <Route path="/grade-review" element={<PermissionRoute permission="results.finalize"><GradeSubmissionReviewPage /></PermissionRoute>} />
       <Route path="/teacher/gradebook" element={<PermissionRoute permission="grading.draft"><TeacherGradebookPage /></PermissionRoute>} />
