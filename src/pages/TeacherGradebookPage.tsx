@@ -445,6 +445,29 @@ export function TeacherGradebookPage() {
     const missing = students.length - recorded - excused - exempt;
     return { recorded, excused, exempt, missing, total: students.length };
   }, [students, matrixScores, selectedItem]);
+  const submissionAudit = useMemo(() => {
+    let recorded = 0, missing = 0, excused = 0, exempt = 0;
+    const issues: Array<{ learner: string; assessment: string; reason: string }> = [];
+    for (const item of items) for (const student of students) {
+      const draft = matrixScores[item.id]?.[student.id] ?? EMPTY_SCORE;
+      const learner = student.last_name + ', ' + student.first_name;
+      if (draft.status === 'missing') missing += 1;
+      if (draft.status === 'excused') excused += 1;
+      if (draft.status === 'exempt') exempt += 1;
+      if (draft.status !== 'recorded') continue;
+      recorded += 1;
+      let reason = '';
+      if (item.assessment_mode === 'numerical') {
+        const value = draft.numeric.trim() === '' ? Number.NaN : Number(draft.numeric);
+        if (!Number.isFinite(value)) reason = 'Enter a numerical score or change the status.';
+        else if (value < 0 || (item.max_score !== null && value > item.max_score)) reason = 'Score is outside the allowed range.';
+      } else if (item.assessment_mode === 'descriptive' && !draft.descriptive.trim()) reason = 'Add descriptive evidence or change the status.';
+      else if (item.assessment_mode === 'rubric' && !item.rubric_criteria.some((level) => level.level_key === draft.rubric)) reason = 'Choose a valid rubric level or change the status.';
+      else if (item.assessment_mode === 'competency' && !draft.competency) reason = 'Choose a competency rating or change the status.';
+      if (reason) issues.push({ learner, assessment: item.title, reason });
+    }
+    return { recorded, missing, excused, exempt, total: students.length * items.length, issues };
+  }, [items, students, matrixScores]);
 
   return (
     <div className="space-y-6">
@@ -518,7 +541,7 @@ export function TeacherGradebookPage() {
                 </select>
               </div>
               {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0 || !scoresDirty} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : scoresDirty ? 'Save changes' : 'All changes saved'}</button>}
-              {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0 || (submissionStatus !== null && ['submitted', 'approved', 'published'].includes(submissionStatus.status))} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
+              {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0 || submissionAudit.issues.length > 0 || (submissionStatus !== null && ['submitted', 'approved', 'published'].includes(submissionStatus.status))} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
             </div>
             {selectedItem && (
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -527,6 +550,22 @@ export function TeacherGradebookPage() {
                 <div className="rounded-md bg-surface-muted px-3 py-2"><p className="text-[11px] text-ink-muted">Excused</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{scoreProgress.excused}</p></div>
                 <div className="rounded-md bg-surface-muted px-3 py-2"><p className="text-[11px] text-ink-muted">Exempt</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{scoreProgress.exempt}</p></div>
               </div>
+            )}
+            {canManageScores && items.length > 0 && (
+              <section aria-label="Submission readiness summary" className="mt-5 rounded-lg border border-line bg-surface-muted p-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div><h3 className="text-sm font-semibold text-ink">ECR pre-submission check</h3><p className="mt-1 text-xs text-ink-muted">A quick audit before the server performs its authoritative calculation.</p></div>
+                  <span className="rounded-full border border-line bg-surface px-3 py-1 text-xs font-semibold text-ink">{submissionAudit.total ? Math.round(((submissionAudit.total - submissionAudit.missing) / submissionAudit.total) * 100) : 0}% accounted</span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  <div className="rounded-md bg-surface px-3 py-2"><p className="text-[11px] text-ink-muted">Recorded</p><p className="text-lg font-semibold tabular-nums text-ink">{submissionAudit.recorded}</p></div>
+                  <div className="rounded-md bg-surface px-3 py-2"><p className="text-[11px] text-ink-muted">Missing</p><p className="text-lg font-semibold tabular-nums text-ink">{submissionAudit.missing}</p></div>
+                  <div className="rounded-md bg-surface px-3 py-2"><p className="text-[11px] text-ink-muted">Excused</p><p className="text-lg font-semibold tabular-nums text-ink">{submissionAudit.excused}</p></div>
+                  <div className="rounded-md bg-surface px-3 py-2"><p className="text-[11px] text-ink-muted">Exempt</p><p className="text-lg font-semibold tabular-nums text-ink">{submissionAudit.exempt}</p></div>
+                </div>
+                {submissionAudit.issues.length > 0 ? <div className="mt-3 rounded-md border border-blocked/30 bg-surface p-3"><p className="text-xs font-semibold text-blocked">{submissionAudit.issues.length} recorded cell(s) need correction</p><ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-ink-secondary">{submissionAudit.issues.slice(0, 12).map((issue, index) => <li key={index}><span className="font-medium text-ink">{issue.learner} · {issue.assessment}:</span> {issue.reason}</li>)}</ul>{submissionAudit.issues.length > 12 && <p className="mt-2 text-xs text-ink-muted">And {submissionAudit.issues.length - 12} more issue(s).</p>}</div> : <p className="mt-3 text-xs text-verified">No malformed recorded entries detected. The server still enforces roster completeness, grading rules, and permissions.</p>}
+                {submissionAudit.missing > 0 && <p className="mt-2 text-xs text-ink-muted">Missing cells remain visible for review. The approved grading policy and server-side calculation determine whether submission is allowed.</p>}
+              </section>
             )}
             {selectedItem && (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
