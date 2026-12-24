@@ -101,16 +101,35 @@ jobs:
           print(f"Verified dedicated Supabase project ref: {project_ref}")
           PY
 
-      - name: Refuse an already initialized EduCore database
+      - name: Verify fresh database or exact migration recovery checkpoint
+        id: db_state
         env:
           SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
         run: |
           set -euo pipefail
-          is_fresh="$(psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --tuples-only --no-align --command "select (to_regclass('public.schools') is null and to_regclass('public.grade_submission_batches') is null)")"
-          if [ "$is_fresh" != "t" ]; then
-            echo "::error::This database already contains EduCore tables. Use a fresh, dedicated non-production Supabase project; this workflow intentionally refuses to reapply migrations."
+          state="$(psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --tuples-only --no-align --command "
+            select case
+              when to_regclass('public.schools') is null
+               and to_regclass('public.grading_config_approvals') is null
+               and to_regclass('public.school_announcements') is null
+               and to_regclass('public.grade_submission_batches') is null
+                then 'fresh'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.school_announcements') is null
+               and to_regclass('public.grade_submission_batches') is null
+                then 'resume_after_0010'
+              else 'unknown'
+            end
+          ")"
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ]; then
+            echo "::error::Database is neither fresh nor at the verified post-migration-0010 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
+          echo "mode=$state" >> "$GITHUB_OUTPUT"
+          echo "Verified database mode: $state"
 
       - name: Apply migrations and run integrity tests
         env:
