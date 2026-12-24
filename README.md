@@ -8,6 +8,16 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ---
 
+## Current Implementation Status (December 24, 2026)
+
+- **Active branch:** `feature/school-operations-workspace`; **open PR:** [#6](https://github.com/iambrowil/educore/pull/6). It has not been merged.
+- **Latest verified commit:** `b42571bdabfc49b69c633bbf52e786170667afc0`. GitHub Actions run [#219](https://github.com/iambrowil/educore/actions/runs/51519039123) passed dependency installation, automated tests, TypeScript checks, and the production frontend build.
+- **Database:** migrations `0001`–`0023` have been applied to the dedicated disposable non-production Supabase project. The manual workflow [#51517834959](https://github.com/iambrowil/educore/actions/runs/51517834959) passed SQL integrity tests `0015`–`0018`, including synthetic student/guardian report-access checks.
+- **Important limitation:** these checks do not constitute a full live multi-account acceptance test. Teacher assignment boundaries, reviewer/principal separation, grade return/resubmission, publication, invitation email delivery, and end-to-end school workflows still need dedicated test accounts and synthetic records.
+- **Production gate:** staff access remains gated while remaining staff pages are migrated from browser-local data to database-backed identity and records. The student portal currently supports read-only access to the learner's own published academic snapshots; broader student communications/account features are not production-ready.
+- **Hosting gate:** no production deployment has been performed. Render preview/deployment configuration and server-only secrets must be reviewed before any deployment.
+- **Release controls:** no PR merge, production database migration, or production deployment has been performed. The non-production database workflow is manual-only.
+
 ## Development Progress
 
 | Phase | Milestone | Status |
@@ -24,7 +34,7 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | **Phase 6** | Deterministic Calculation Engine (15/15 QA Vitest suite) | **Completed & Verified** |
 | **Phase 7** | Dynamic Teacher Gradebook (`0009`–`0010`) | **Completed (Sandbox live; SQL ready)** |
 | **Phase 8** | Student Records & Reports (reproducibility, print, CSV/JSON export) | **Completed** |
-| **Phase 9** | Production Readiness, Security Checklist & Docs | **Completed (Ready for Supabase keys & rollout)** |
+| **Phase 9** | Production Readiness, Security Checklist & Docs | **Core work implemented; rollout still gated** |
 
 ---
 
@@ -40,8 +50,8 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Icons | Lucide React | Active |
 | Backend API | Node.js + Express + Multer (memory-only uploads) | Active (Phase 3) |
 | Excel Inspection | ExcelJS (read-only, ZIP central-directory guard, no macro execution) | Active (Phase 3) |
-| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0010` + 4 tests) | SQL Ready |
-| Testing | Vitest (15/15 deterministic calculation QA scenarios) | Active (Phase 6) |
+| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0023`) | Applied to disposable non-production project; production not migrated |
+| Testing | Vitest unit/workflow tests + SQL integrity tests | CI verified; non-production SQL checks through `0018` executed |
 
 > **Environment Note**: Google AI Studio runs a managed Node/Vite preview and does not provision Supabase projects natively. Phase 0 runs purely locally with no database lock-in so Phase 1 can connect either an external Supabase project or AI Studio's hosted PostgreSQL option.
 
