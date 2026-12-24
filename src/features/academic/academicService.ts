@@ -473,6 +473,7 @@ export interface StudentProgressionDecisionSummary {
   source_section_enrollment_id: string;
   target_school_year_id: string;
   decision: 'promoted' | 'retained' | 'graduated' | 'transferred_out';
+  target_section_id: string | null;
   decision_reason: string;
   decided_at: string;
 }
@@ -484,7 +485,7 @@ export async function fetchStudentProgressionDecisions(
   if (!client) return { ok: false, error: 'Supabase is not configured.' };
   const { data, error } = await client
     .from('student_progression_decisions')
-    .select('id, student_id, source_school_year_id, source_section_enrollment_id, target_school_year_id, decision, decision_reason, decided_at')
+    .select('id, student_id, source_school_year_id, source_section_enrollment_id, target_school_year_id, target_section_id, decision, decision_reason, decided_at')
     .eq('school_id', schoolId)
     .order('decided_at', { ascending: false });
   if (error) return { ok: false, error: 'Could not load progression history. Check academics.read permission and migration 0024.' };
