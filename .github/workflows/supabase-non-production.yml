@@ -212,3 +212,5 @@ jobs:
           run_sql supabase/tests/0011_template_mapping_reviewer_attribution_test.sql
           run_sql supabase/migrations/0019_grading_config_submission_integrity.sql
           run_sql supabase/tests/0012_grading_config_submission_integrity_test.sql
+          run_sql supabase/migrations/0020_announcement_author_attribution.sql
+          run_sql supabase/tests/0013_announcement_author_attribution_test.sql
