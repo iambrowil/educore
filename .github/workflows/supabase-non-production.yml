@@ -282,7 +282,9 @@ jobs:
           elif [ "$DB_MODE" = "resume_after_0025" ]; then
             echo "Resuming from verified post-migration-0025 checkpoint; apply transactional enrollment migration."
           elif [ "$DB_MODE" = "resume_after_0026" ]; then
-            echo "Resuming from verified post-migration-0026 checkpoint; skip applied migrations."
+            echo "Resuming from verified post-migration-0026 checkpoint; apply existing-student placement migration."
+          elif [ "$DB_MODE" = "resume_after_0027" ]; then
+            echo "Resuming from verified post-migration-0027 checkpoint; skip applied migrations."
           else
             echo "::error::Unknown database mode; refusing to apply SQL."
             exit 1
@@ -332,7 +334,7 @@ jobs:
           else
             echo "Migration 0025 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0026" ]; then
+          if [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ]; then
             run_sql supabase/migrations/0026_atomic_student_enrollment.sql
           else
             echo "Migration 0026 is already present; skipping reapplication."
@@ -344,3 +346,9 @@ jobs:
           run_sql supabase/tests/0018_grade_workflow_state_machine_test.sql
           run_sql supabase/tests/0019_student_progression_decisions_test.sql
           run_sql supabase/tests/0020_atomic_student_enrollment_test.sql
+          if [ "$DB_MODE" != "resume_after_0027" ]; then
+            run_sql supabase/migrations/0027_existing_student_section_placement.sql
+          else
+            echo "Migration 0027 is already present; skipping reapplication."
+          fi
+          run_sql supabase/tests/0021_existing_student_section_placement_test.sql
