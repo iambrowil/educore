@@ -337,7 +337,7 @@ export async function createStudent(
     deped_lrn: string;
   },
   canManageLrn: boolean,
-): Promise<ServiceResult> {
+): Promise<ServiceResult<{ id: string }>> {
   const client = getClient();
   if (!client) return { ok: false, error: 'Supabase is not configured.' };
 
@@ -374,7 +374,7 @@ export async function createStudent(
     }
   }
 
-  return { ok: true };
+  return { ok: true, data: { id: student.id } };
 }
 
 export async function createSubjectEnrollment(
