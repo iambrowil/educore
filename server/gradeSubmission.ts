@@ -114,8 +114,24 @@ export async function calculateAndSubmitGradeBatch(
   if (students.length !== studentIds.length) {
     throw new GradeSubmissionError('The active learner roster could not be verified.');
   }
+  // Validate the full learner × assessment evidence matrix. A row-count check alone
+  // is insufficient: an extra row for a non-rostered learner could mask a missing
+  // score for an enrolled learner.
+  const enrolledStudentIds = new Set(students.map((student) => student.id));
+  const activeItemIds = new Set(items.map((item) => item.id));
+  const evidenceKeys = new Set<string>();
+  for (const row of scoreRes.data ?? []) {
+    if (!enrolledStudentIds.has(row.student_id) || !activeItemIds.has(row.assessment_item_id)) {
+      throw new GradeSubmissionError('Saved assessment evidence contains a learner or assessment outside the active class roster.');
+    }
+    const key = row.student_id + ':' + row.assessment_item_id;
+    if (evidenceKeys.has(key)) {
+      throw new GradeSubmissionError('Duplicate saved evidence exists for a learner and assessment. Resolve it before submitting.');
+    }
+    evidenceKeys.add(key);
+  }
   const expectedEvidenceRows = students.length * items.length;
-  if ((scoreRes.data ?? []).length !== expectedEvidenceRows) {
+  if (evidenceKeys.size !== expectedEvidenceRows) {
     throw new GradeSubmissionError('Record a score or explicitly mark every learner as missing, excused, or exempt for every assessment before submitting.');
   }
 
