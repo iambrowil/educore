@@ -187,6 +187,10 @@ export function ProductionGradingConfigurationsPage() {
         return;
       }
     }
+    if (components.length === 0) {
+      setError('Add at least one grading component before saving a configuration.');
+      return;
+    }
     const numericComponents = components.filter((item) => item.assessment_mode === 'numerical' || item.assessment_mode === 'rubric');
     const weights = numericComponents.map((item) => item.weight_percent);
     if (numericComponents.length > 0 && (weights.some((weight) => typeof weight !== 'number')
@@ -209,6 +213,18 @@ export function ProductionGradingConfigurationsPage() {
     const supportedMethods = ['weighted_components', 'competency_mastery', 'descriptive_only'];
     if (!supportedMethods.includes(String(computation.method))) {
       setError('Choose a supported computation method before saving: weighted components, competency evidence, or descriptive evidence.');
+      return;
+    }
+    if (computation.method === 'weighted_components' && numericComponents.length === 0) {
+      setError('Weighted components requires at least one numerical or rubric component.');
+      return;
+    }
+    if (computation.method === 'competency_mastery' && components.some((item) => item.assessment_mode !== 'competency')) {
+      setError('Competency mastery configurations may contain competency components only.');
+      return;
+    }
+    if (computation.method === 'descriptive_only' && components.some((item) => item.assessment_mode !== 'descriptive')) {
+      setError('Descriptive-only configurations may contain descriptive components only.');
       return;
     }
     const roundingRules: Record<string, { mode: string; decimals: number }> = {
