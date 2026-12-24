@@ -125,18 +125,6 @@ function ProductionIdentityGate() {
 function AppRoutes() {
   const { currentUser, isStudent, isApplicant } = useSchool();
 
-  // The legacy portal's users, roles, and sessions live in localStorage.
-  // It is allowed only in preview/development, never as production identity.
-  if (import.meta.env.PROD) {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="*" element={<ProductionIdentityGate />} />
-      </Routes>
-    );
-  }
-
   // Signed-out visitors choose a dedicated portal address; each portal has its own login page.
   if (!currentUser) {
     return (
@@ -238,6 +226,23 @@ function AppRoutes() {
 }
 
 export default function App() {
+  if (import.meta.env.PROD) {
+    return (
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="*" element={<ProductionIdentityGate />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    );
+  }
+
+  // Browser-local portal functionality is confined to development/preview.
   return (
     <ThemeProvider>
       <SchoolProvider>
