@@ -82,6 +82,12 @@ begin
 
   -- PASS 3: First approval is recorded by a principal; school admins draft but do not approve.
   perform set_config('request.jwt.claims', json_build_object('sub', v_princ_a, 'role', 'authenticated')::text, true);
+  if auth.uid() is distinct from v_princ_a then
+    raise exception 'FAIL: synthetic Principal A JWT claim was not applied.';
+  end if;
+  if not private.has_permission(v_school_a, 'grading.approve') then
+    raise exception 'FAIL: Principal A is missing grading.approve in the seeded role permissions.';
+  end if;
   insert into public.grading_config_approvals (school_id, config_version_id, approver_profile_id, decision)
   values (v_school_a, v_ver_a, v_princ_a, 'approved');
 
