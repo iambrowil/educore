@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import ExcelJS from 'exceljs';
 import { studentSchema, extractFieldErrors } from '../academicSchemas';
 import { createStudentEnrollment } from '../academicService';
-import type { SectionRecord, SectionEnrollmentRecord, SchoolYearRecord, StudentRecord } from '../academicTypes';
+import type { SectionRecord, SchoolYearRecord, StudentRecord } from '../academicTypes';
 
 type ImportRow = {
   rowNumber: number;
@@ -23,7 +23,6 @@ interface EnrollmentTabProps {
   students: StudentRecord[];
   sections: SectionRecord[];
   schoolYears: SchoolYearRecord[];
-  sectionEnrollments: SectionEnrollmentRecord[];
   onRefresh: () => Promise<void>;
 }
 
@@ -36,7 +35,7 @@ const textValue = (value: unknown) => {
 };
 
 export function EnrollmentTab({
-  schoolId, canManage, canManageLrn, isLive, students, sections, schoolYears, sectionEnrollments, onRefresh,
+  schoolId, canManage, canManageLrn, isLive, students, sections, schoolYears, onRefresh,
 }: EnrollmentTabProps) {
   const [studentNumber, setStudentNumber] = useState('');
   const [firstName, setFirstName] = useState('');
