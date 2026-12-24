@@ -58,6 +58,20 @@ describe('calculateNumericGrade', () => {
     ])).toThrow(/between 0 and/);
   });
 
+  it('preserves raw precision when no rounding is selected', () => {
+    const definition = {
+      ...weightedDefinition,
+      computation: { method: 'total_points' as const, rounding: 'none' as const },
+      components: weightedDefinition.components.map(({ weight_percent: _weight, ...component }) => component),
+    };
+    const result = calculateNumericGrade(definition, [
+      { component_id: 'ww', earned_score: 1 },
+      { component_id: 'pt', earned_score: 1 },
+    ]);
+    expect(result.raw_percentage).toBeCloseTo((2 / 70) * 100, 12);
+    expect(result.final_percentage).toBe(result.raw_percentage);
+  });
+
   it('requires valid weights totalling 100 for weighted calculations', () => {
     const definition = { ...weightedDefinition, components: weightedDefinition.components.map((item) => ({ ...item, weight_percent: 20 })) };
     expect(() => calculateNumericGrade(definition, [
