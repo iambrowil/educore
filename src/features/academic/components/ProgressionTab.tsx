@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { fetchStudentProgressionDecisions, recordStudentProgression, type StudentProgressionDecisionSummary } from '../academicService';
+import { fetchStudentProgressionDecisions, recordStudentProgression, recordStudentProgressionBatch, type StudentProgressionBatchItem, type StudentProgressionDecisionSummary } from '../academicService';
 import type { SchoolYearRecord, SectionRecord, SectionEnrollmentRecord, StudentRecord, GradeLevelRecord } from '../academicTypes';
 
 interface ProgressionTabProps {
@@ -36,6 +36,11 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   const [decisions, setDecisions] = useState<StudentProgressionDecisionSummary[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [bulkSelected, setBulkSelected] = useState<string[]>([]);
+  const [bulkTargets, setBulkTargets] = useState<Record<string, string>>({});
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState('');
+  const [bulkNotice, setBulkNotice] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +86,14 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     : '';
 
   const sourceHistory = decisions.filter((item) => item.source_school_year_id === sourceYearId);
+  const bulkEligible = sourceEnrollments.filter((item) => {
+    const source = sections.find((section) => section.id === item.section_id);
+    const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
+    return Boolean(sourceGrade && targetSections.some((section) => {
+      const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
+      return Boolean(grade && grade.sort_order > sourceGrade.sort_order);
+    }));
+  });
   const pendingCount = sourceEnrollments.length;
   const processedCount = sourceHistory.length;
 
@@ -150,6 +163,82 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       {sourceYearId && pendingCount === 0 && !historyLoading && <p className="mt-3 text-sm text-ink-secondary">No unprocessed active learners were found for this source year. Check the year selection or review the decision history below.</p>}
     </section>
 
+    <section className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Batch operation</p>
+          <h3 className="mt-1 text-lg font-semibold text-ink">Bulk promotion & placement</h3>
+          <p className="mt-1 max-w-3xl text-sm text-ink-secondary">Select an entire source cohort or specific learners. Existing student profiles are reused; EduCore creates next-year enrollment records and preserves the source-year history. Review each destination section before committing.</p>
+        </div>
+        <span className="rounded-md bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink-secondary">Up to 500 learners per batch</span>
+      </div>
+      {!sourceYearId || !targetYearId ? <p className="mt-4 rounded-lg bg-surface-muted p-3 text-sm text-ink-secondary">Choose the source and target school years above to load the promotion roster.</p> : <>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-ink-secondary">{bulkEligible.length} eligible learners · {bulkSelected.length} selected</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={!canManage || bulkBusy || bulkEligible.length === 0} onClick={() => setBulkSelected(bulkSelected.length === bulkEligible.length ? [] : bulkEligible.map((item) => item.id))} className="min-h-[40px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-50">{bulkSelected.length === bulkEligible.length ? 'Clear selection' : 'Select all eligible'}</button>
+          </div>
+        </div>
+        <div className="mt-3 overflow-x-auto rounded-lg border border-line">
+          <table className="w-full min-w-[720px] text-left text-sm">
+            <thead className="bg-surface-muted text-xs text-ink-muted"><tr><th className="px-3 py-3">Select</th><th className="px-3 py-3">Learner</th><th className="px-3 py-3">Current section</th><th className="px-3 py-3">Destination section</th></tr></thead>
+            <tbody className="divide-y divide-line">
+              {bulkEligible.map((item) => {
+                const student = students.find((entry) => entry.id === item.student_id);
+                const current = sections.find((section) => section.id === item.section_id);
+                const currentGrade = current ? gradeLevels.find((grade) => grade.id === current.grade_level_id) : null;
+                const options = targetSections.filter((section) => {
+                  const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
+                  return Boolean(currentGrade && grade && grade.sort_order > currentGrade.sort_order);
+                });
+                const suggested = options.find((section) => {
+                  const occupancy = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length;
+                  return section.capacity == null || occupancy < section.capacity;
+                });
+                const destinationId = bulkTargets[item.id] ?? suggested?.id ?? '';
+                return <tr key={item.id}>
+                  <td className="px-3 py-3"><input aria-label={`Select ${student?.first_name ?? 'learner'} ${student?.last_name ?? ''}`} type="checkbox" checked={bulkSelected.includes(item.id)} disabled={!canManage || bulkBusy} onChange={(event) => setBulkSelected((currentIds) => event.target.checked ? [...currentIds, item.id] : currentIds.filter((id) => id !== item.id))} /></td>
+                  <td className="px-3 py-3"><p className="font-medium text-ink">{student ? `${student.last_name}, ${student.first_name}` : 'Learner'}</p><p className="text-xs text-ink-muted">{student?.student_number ?? item.student_id}</p></td>
+                  <td className="px-3 py-3 text-xs text-ink-secondary">{currentGrade?.label ?? 'Grade'} · {current?.name ?? 'Section'}</td>
+                  <td className="px-3 py-3"><select aria-label={`Destination for ${student?.student_number ?? item.student_id}`} value={destinationId} onChange={(event) => setBulkTargets((values) => ({ ...values, [item.id]: event.target.value }))} disabled={!canManage || bulkBusy || !bulkSelected.includes(item.id)} className="min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="">Choose destination</option>{options.map((section) => { const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; const full = section.capacity != null && count >= section.capacity; return <option key={section.id} value={section.id} disabled={full}>{grade?.label ?? 'Grade'} · {section.name}{full ? ' (Full)' : ''}</option>; })}</select></td>
+                </tr>;
+              })}
+              {bulkEligible.length === 0 && <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-ink-muted">No eligible promotion candidates found for this source and target year.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-3 text-xs text-ink-muted">Destination suggestions use the next available higher-grade section. You can override each learner's placement. Full sections are disabled in the picker; the database rechecks capacity during the transaction.</p>
+        {bulkError && <p role="alert" className="mt-3 text-sm text-blocked">{bulkError}</p>}
+        {bulkNotice && <p role="status" className="mt-3 text-sm text-verified">{bulkNotice}</p>}
+        <button type="button" disabled={!isLive || !canManage || bulkBusy || bulkSelected.length === 0 || bulkSelected.length > 500 || bulkSelected.some((id) => !(bulkTargets[id] ?? (() => { const row = bulkEligible.find((entry) => entry.id === id); const current = row ? sections.find((section) => section.id === row.section_id) : null; const grade = current ? gradeLevels.find((candidate) => candidate.id === current.grade_level_id) : null; return grade ? targetSections.find((section) => { const targetGrade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; return Boolean(targetGrade && targetGrade.sort_order > grade.sort_order && (section.capacity == null || count < section.capacity)); })?.id ?? '' : ''; })())} onClick={async () => {
+          setBulkError(''); setBulkNotice('');
+          if (!schoolId || !targetYearId) return;
+          const items: StudentProgressionBatchItem[] = bulkSelected.map((id) => {
+            const row = bulkEligible.find((entry) => entry.id === id)!;
+            const current = sections.find((section) => section.id === row.section_id);
+            const currentGrade = current ? gradeLevels.find((grade) => grade.id === current.grade_level_id) : null;
+            const suggested = targetSections.find((section) => {
+              const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
+              const occupancy = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length;
+              return Boolean(currentGrade && grade && grade.sort_order > currentGrade.sort_order && (section.capacity == null || occupancy < section.capacity));
+            });
+            return { student_id: row.student_id, source_enrollment_id: row.id, decision: 'promoted', target_section_id: bulkTargets[id] || suggested?.id || null, reason: 'Bulk promotion approved by school administrator.' };
+          });
+          if (items.some((item) => !item.target_section_id)) { setBulkError('Every selected learner needs an available destination section.'); return; }
+          setBulkBusy(true);
+          try {
+            const result = await recordStudentProgressionBatch(schoolId, targetYearId, items);
+            if (!result.ok) { setBulkError(result.error ?? 'Bulk promotion failed. No learners were processed.'); return; }
+            setBulkNotice(`Successfully promoted and placed ${result.data?.ids.length ?? items.length} learners. Previous-year enrollment history was preserved.`);
+            setBulkSelected([]); setBulkTargets({});
+            const refreshed = await fetchStudentProgressionDecisions(schoolId);
+            if (refreshed.ok) setDecisions(refreshed.data ?? []);
+            await onRefresh();
+          } finally { setBulkBusy(false); }
+        }} className="mt-4 min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{bulkBusy ? 'Processing entire batch…' : `Promote selected learners (${bulkSelected.length})`}</button>
+      </>}
+    </section>
+
     <form onSubmit={submit} className="rounded-xl border border-line bg-surface p-5 sm:p-6">
       <h3 className="text-base font-semibold text-ink">Process learner decision</h3>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -208,6 +297,6 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         </table>
       </div>}
     </section>
-    <p className="text-xs leading-relaxed text-ink-muted">This is a decision-review workflow, not an automatic promotion engine. EduCore enforces higher-grade placement for promotion, same-grade placement for retention, target-year capacity, school-year sequence, and one decision per learner per source year in the database. Decisions are processed individually; bulk approval is intentionally not offered until a separately tested all-or-nothing batch operation exists.</p>
+    <p className="text-xs leading-relaxed text-ink-muted">This is a decision-review workflow, not an automatic promotion engine. EduCore enforces higher-grade placement for promotion, same-grade placement for retention, target-year capacity, school-year sequence, and one decision per learner per source year in the database. Bulk promotion uses one database transaction: if any learner fails validation, the entire batch is rolled back. Individual decisions remain available for exceptions.</p>
   </div>;
 }
