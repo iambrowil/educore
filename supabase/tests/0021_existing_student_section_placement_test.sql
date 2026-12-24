@@ -23,9 +23,16 @@ begin
     raise exception 'FAIL: section placement RPC is missing authorization, active-record, duplicate, school-year, or capacity safeguards.';
   end if;
 
-  if has_function_privilege('public', v_fn, 'EXECUTE')
-     or has_function_privilege('anon', v_fn, 'EXECUTE')
-     or not has_function_privilege('authenticated', v_fn, 'EXECUTE') then
+  if has_function_privilege('anon', v_fn, 'EXECUTE')
+     or not has_function_privilege('authenticated', v_fn, 'EXECUTE')
+     or exists (
+       select 1
+       from pg_proc p
+       cross join lateral aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) acl
+       where p.oid = v_fn
+         and acl.grantee = 0
+         and acl.privilege_type = 'EXECUTE'
+     ) then
     raise exception 'FAIL: section placement RPC execute grants are not restricted to authenticated callers.';
   end if;
 
