@@ -15,6 +15,8 @@ begin
   if position('new.submitted_by is distinct from auth.uid()' in v_lifecycle) = 0
      or position('definition_json is distinct from old.definition_json' in v_lifecycle) = 0
      or position('required number of independent approvals' in v_lifecycle) = 0
+     or position('authenticated reviewer must record an approval decision' in v_lifecycle) = 0
+     or position('authenticated reviewer must record a rejection decision' in v_lifecycle) = 0
      or position('published' in v_lifecycle) = 0
      or position('superseded' in v_lifecycle) = 0 then
     raise exception 'FAIL: submitted grading configuration provenance, content, approval threshold, or supersession lifecycle is not protected.';
