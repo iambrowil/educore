@@ -355,57 +355,6 @@ export async function createStudentEnrollment(
   return { ok: true, data: { id: String(data) } };
 }
 
-export async function createStudent(
-  schoolId: string,
-  payload: {
-    student_number: string;
-    first_name: string;
-    middle_name: string;
-    last_name: string;
-    suffix: string;
-    deped_lrn: string;
-  },
-  canManageLrn: boolean,
-): Promise<ServiceResult<{ id: string }>> {
-  const client = getClient();
-  if (!client) return { ok: false, error: 'Supabase is not configured.' };
-
-  const { data: student, error: stuErr } = await client
-    .from('student_profiles')
-    .insert({
-      school_id: schoolId,
-      student_number: payload.student_number,
-      first_name: payload.first_name,
-      middle_name: payload.middle_name || null,
-      last_name: payload.last_name,
-      suffix: payload.suffix || null,
-    })
-    .select('id')
-    .single();
-
-  if (stuErr || !student) {
-    return { ok: false, error: stuErr?.message ?? 'Could not create student record.' };
-  }
-
-  // Optional DepEd LRN lives strictly inside student_identifiers (isolated RLS).
-  if (payload.deped_lrn && canManageLrn) {
-    const { error: lrnErr } = await client.from('student_identifiers').insert({
-      school_id: schoolId,
-      student_id: student.id,
-      deped_lrn: payload.deped_lrn,
-      lrn_verification_status: 'unverified',
-    });
-    if (lrnErr) {
-      return {
-        ok: false,
-        error: `Student saved, but LRN could not be stored: ${lrnErr.message}`,
-      };
-    }
-  }
-
-  return { ok: true, data: { id: student.id } };
-}
-
 export async function createSubjectEnrollment(
   schoolId: string,
   payload: {
