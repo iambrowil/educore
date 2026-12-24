@@ -177,13 +177,40 @@ jobs:
                and to_regclass('public.result_revisions') is not null
                and to_regclass('public.school_announcements') is not null
                and to_regclass('public.grade_submission_batches') is not null
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public' and tablename = 'assessment_scores'
+                   and policyname = 'assessment_scores_select_scoped'
+                   and coalesce(qual, '') not ilike '%is_student_self%'
+                   and coalesce(qual, '') not ilike '%is_authorized_guardian%'
+               )
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public' and tablename = 'computed_results'
+                   and policyname = 'computed_results_select_scoped'
+                   and coalesce(qual, '') not ilike '%is_student_self%'
+                   and coalesce(qual, '') not ilike '%is_authorized_guardian%'
+               )
+                then 'resume_after_0022'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
+               and to_regclass('public.school_announcements') is not null
+               and to_regclass('public.grade_submission_batches') is not null
                and to_regprocedure('private.prepare_report_snapshot()') is not null
                and pg_get_functiondef(to_regprocedure('private.prepare_report_snapshot()')) ilike '%offering_label%'
                 then 'resume_after_0014'
               else 'unknown'
             end
           ")"
-          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ]; then
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ]; then
             echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, or post-migration-0021 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
@@ -240,7 +267,7 @@ jobs:
             run_sql supabase/migrations/0014_published_report_portal_metadata.sql
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0021" ]; then
+          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ]; then
             run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
             run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
             run_sql supabase/migrations/0016_grading_config_review_workflow.sql
@@ -256,7 +283,11 @@ jobs:
             run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
             run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
           fi
-          run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
+          if [ "$DB_MODE" != "resume_after_0022" ]; then
+            run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
+          else
+            echo "Migration 0022 is already present; skipping reapplication."
+          fi
           run_sql supabase/tests/0015_unpublished_academic_data_staff_only_test.sql
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
           run_sql supabase/tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql
