@@ -166,13 +166,13 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       <p className="mt-2 max-w-3xl text-sm text-ink-secondary">Review unprocessed learners, record a decision, and place promoted or retained learners into a target-year section. Every decision is committed separately in a database transaction; source-year enrollment history is preserved.</p>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <label className="text-xs font-medium text-ink">Source school year
-          <select value={sourceYearId} onChange={(event) => { setSourceYearId(event.target.value); setEnrollmentId(''); setTargetYearId(''); setTargetSectionId(''); setNotice(''); }} disabled={!canManage || busy} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
+          <select value={sourceYearId} onChange={(event) => { setSourceYearId(event.target.value); setEnrollmentId(''); setTargetYearId(''); setTargetSectionId(''); setBulkSelected([]); setBulkTargets({}); setBulkError(''); setBulkNotice(''); setNotice(''); }} disabled={!canManage || busy} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
             <option value="">Choose completed school year</option>
             {schoolYears.map((year) => <option key={year.id} value={year.id}>{year.label}</option>)}
           </select>
         </label>
         <label className="text-xs font-medium text-ink">Next school year
-          <select value={targetYearId} onChange={(event) => { setTargetYearId(event.target.value); setTargetSectionId(''); }} disabled={!sourceYear || !canManage || busy} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
+          <select value={targetYearId} onChange={(event) => { setTargetYearId(event.target.value); setTargetSectionId(''); setBulkSelected([]); setBulkTargets({}); setBulkError(''); setBulkNotice(''); }} disabled={!sourceYear || !canManage || busy} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
             <option value="">Choose a later school year</option>
             {eligibleTargetYears.map((year) => <option key={year.id} value={year.id}>{year.label}</option>)}
           </select>
