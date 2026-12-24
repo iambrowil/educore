@@ -10,10 +10,11 @@ import { CurriculumTab } from '../features/academic/components/CurriculumTab';
 import { SectionsTab } from '../features/academic/components/SectionsTab';
 import { StudentsTab } from '../features/academic/components/StudentsTab';
 import { EnrollmentTab } from '../features/academic/components/EnrollmentTab';
+import { ProgressionTab } from '../features/academic/components/ProgressionTab';
 import { TeachersTab } from '../features/academic/components/TeachersTab';
 import { GradingReviewTab } from '../features/academic/components/GradingReviewTab';
 
-type AcademicTabId = 'calendar' | 'curriculum' | 'subjects' | 'sections' | 'enrollment' | 'students' | 'teachers' | 'grading';
+type AcademicTabId = 'calendar' | 'curriculum' | 'subjects' | 'sections' | 'enrollment' | 'progression' | 'students' | 'teachers' | 'grading';
 
 const EMPTY_SNAPSHOT: AcademicSnapshot = {
   schoolYears: [],
@@ -36,6 +37,7 @@ const TABS: Array<{ id: AcademicTabId; label: string }> = [
   { id: 'subjects', label: 'Subjects' },
   { id: 'sections', label: 'Sections & Offerings' },
   { id: 'enrollment', label: 'Enroll Students' },
+  { id: 'progression', label: 'Promotion & Retention' },
   { id: 'students', label: 'Student Masterlist' },
   { id: 'teachers', label: 'Teachers & Assignments' },
   { id: 'grading', label: 'Grading Review' },
@@ -326,6 +328,20 @@ export function AcademicStructurePage() {
             students={snapshot.students}
             sections={snapshot.sections}
             schoolYears={snapshot.schoolYears}
+            sectionEnrollments={snapshot.sectionEnrollments}
+            onRefresh={loadSnapshot}
+          />
+        )}
+
+        {activeTab === 'progression' && (
+          <ProgressionTab
+            schoolId={schoolId}
+            canManage={canManage}
+            isLive={isLive}
+            schoolYears={snapshot.schoolYears}
+            sections={snapshot.sections}
+            gradeLevels={snapshot.gradeLevels}
+            students={snapshot.students}
             sectionEnrollments={snapshot.sectionEnrollments}
             onRefresh={loadSnapshot}
           />
