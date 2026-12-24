@@ -61,6 +61,19 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 | `migrations/0014_published_report_portal_metadata.sql` | Enriches immutable class-record and student-progress snapshots with subject, section, and academic-period labels before calculating their database SHA-256 checksum. | `0001`–`0013` |
 | `tests/0007_published_report_portal_metadata_test.sql` | Catalog assertions for the snapshot metadata/checksum trigger and linked-student self-access policies. | `0001`–`0014` |
 
+| `migrations/0015_grade_reviewer_role_boundary.sql` | Removes finalization authority from teacher roles and assigns it to the principal role. | `0001`–`0014` |
+| `tests/0008_grade_reviewer_role_boundary_test.sql` | Verifies the intended teacher, school-admin, and principal finalization permission boundaries. | `0001`–`0015` |
+| `migrations/0016_grading_config_review_workflow.sql` | Adds explicit draft submission, independent approval, and authorized publication lifecycle controls for grading configurations. | `0001`–`0015` |
+| `tests/0009_grading_config_review_workflow_test.sql` | Verifies grading-configuration review policies, triggers, and permissions. | `0001`–`0016` |
+| `migrations/0017_template_mapping_identity.sql` | Enforces one interpretation mapping per template version, sheet, row, and column. | `0001`–`0016` |
+| `tests/0010_template_mapping_cell_uniqueness_test.sql` | Verifies the template mapping uniqueness constraint. | `0001`–`0017` |
+| `migrations/0018_template_mapping_reviewer_attribution.sql` | Requires template-mapping reviewer attribution to match the authenticated user. | `0001`–`0017` |
+| `tests/0011_template_mapping_reviewer_attribution_test.sql` | Verifies the reviewer-attribution trigger and policy. | `0001`–`0018` |
+| `migrations/0019_grading_config_submission_integrity.sql` | Locks submitted grading definitions and provenance, requires authenticated reviewer decisions, and enforces approval thresholds and valid lifecycle transitions. | `0001`–`0018` |
+| `tests/0012_grading_config_submission_integrity_test.sql` | Verifies grading-configuration submission integrity and reviewer identity safeguards. | `0001`–`0019` |
+| `migrations/0020_announcement_author_attribution.sql` | Binds announcement author identity to the authenticated publisher and derives the displayed author from the active profile. | `0001`–`0019` |
+| `tests/0013_announcement_author_attribution_test.sql` | Verifies announcement author identity, canonical display name, insert policy, and trigger. | `0001`–`0020` |
+
 ## Review & Apply Order (Supabase SQL Editor or CLI)
 
 1. Run `0001` → `0002` → `0003` (skip any already applied and verified in your project).
@@ -71,6 +84,8 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 6. Run `0008` → `0009` → `0010` → `tests/0004_grading_and_results_rls_test.sql` → confirm `PASS 1`–`PASS 7`. Because all test scripts end with `rollback;`, zero synthetic data stays in your database.
 
 7. Run `0011` → `0012` → `tests/0005_trusted_academic_record_integrity_test.sql` → `0013` → `tests/0006_grade_submission_review_integrity_test.sql` → `0014` → `tests/0007_published_report_portal_metadata_test.sql`.
+8. Run `0015` → `tests/0008_grade_reviewer_role_boundary_test.sql` → `0016` → `tests/0009_grading_config_review_workflow_test.sql` → `0017` → `tests/0010_template_mapping_cell_uniqueness_test.sql` → `0018` → `tests/0011_template_mapping_reviewer_attribution_test.sql` → `0019` → `tests/0012_grading_config_submission_integrity_test.sql` → `0020` → `tests/0013_announcement_author_attribution_test.sql`.
+9. Verify the database migration history and current checkpoint before resuming; never reapply migrations blindly.
 8. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, immutable result snapshots, and student-own-record versus cross-student denial. The Reports page reads official class-record snapshots; the production student portal resolves the linked student profile and reads only its own published progress snapshots.
 
 
@@ -78,10 +93,10 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 
 A guarded GitHub Actions workflow is available at `.github/workflows/supabase-non-production.yml`.
 
-1. Create a dedicated Supabase test project. Do not use the production project or a project containing real learner data; the workflow applies all migrations from `0001` through `0014`.
+1. Use a dedicated disposable Supabase test project. Do not use the production project or a project containing real learner data. A fresh database receives the full migration sequence; the workflow also supports verified recovery checkpoints after migrations `0010` and `0014`.
 2. In the repository's GitHub Actions secrets, add `SUPABASE_TEST_DB_URL` using that project's PostgreSQL connection string. Keep it out of source files and chat.
 3. Open **Actions → Supabase Non-Production Integration → Run workflow**. Select the feature branch, enter that test project's 20-character project ref, and explicitly confirm that it is non-production.
-4. The workflow verifies either the project's direct database host or its Supabase session-pooler host with the matching `postgres.<project-ref>` username, refuses to run if EduCore tables already exist, then applies migrations and runs SQL tests `0001`–`0007` in dependency order. Use a fresh, disposable project for each full run. It stops at the first SQL error.
+4. The workflow verifies the selected project ref against the database host and username, requires explicit non-production confirmation, and accepts only a fresh database or a verified recovery checkpoint after `0010` or `0014`. It applies the remaining migrations and SQL tests through `0020` in dependency order and stops at the first SQL error.
 5. A successful run validates migration execution and the included SQL integrity/catalog tests. It does **not** replace runtime persona tests using separate student, teacher, and reviewer accounts, nor a real invitation-email test.
 
 The workflow is manual-only and does not deploy the application. Never add a production database URL to `SUPABASE_TEST_DB_URL`.
