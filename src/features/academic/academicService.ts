@@ -392,6 +392,23 @@ export async function createSectionEnrollment(
 }
 
 
+export async function transferStudentSection(
+  schoolId: string,
+  studentId: string,
+  targetSectionId: string,
+): Promise<ServiceResult<{ id: string }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client.rpc('transfer_student_section', {
+    p_school_id: schoolId,
+    p_student_id: studentId,
+    p_target_section_id: targetSectionId,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
+}
+
 export async function fetchComputedResults(
   schoolId: string,
 ): Promise<ServiceResult<ComputedResultSummary[]>> {
