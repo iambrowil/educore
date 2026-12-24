@@ -134,6 +134,7 @@ jobs:
       - name: Apply migrations and run integrity tests
         env:
           SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          DB_MODE: ${{ steps.db_state.outputs.mode }}
         run: |
           set -euo pipefail
           run_sql() {
@@ -142,30 +143,33 @@ jobs:
             echo "::endgroup::"
           }
 
-          run_sql supabase/migrations/0001_extensions_and_private_security.sql
-          run_sql supabase/migrations/0002_identity_schools_and_rbac.sql
-          run_sql supabase/migrations/0003_rls_helpers_and_identity_policies.sql
-          run_sql supabase/tests/0001_identity_rls_isolation_test.sql
-
-          run_sql supabase/migrations/0004_academic_calendar_and_curriculum.sql
-          run_sql supabase/migrations/0005_people_assignments_and_enrollments.sql
-          run_sql supabase/migrations/0006_academic_rls_and_lrn_policies.sql
-          run_sql supabase/tests/0002_academic_rls_isolation_test.sql
-
-          run_sql supabase/migrations/0007_excel_template_lab_and_storage.sql
-          run_sql supabase/tests/0003_template_lab_rls_test.sql
-
-          run_sql supabase/migrations/0008_policies_and_grading_configs.sql
-          run_sql supabase/migrations/0009_hybrid_assessments.sql
-          run_sql supabase/migrations/0010_results_revisions_and_audit.sql
-          run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          if [ "$DB_MODE" = "fresh" ]; then
+            run_sql supabase/migrations/0001_extensions_and_private_security.sql
+            run_sql supabase/migrations/0002_identity_schools_and_rbac.sql
+            run_sql supabase/migrations/0003_rls_helpers_and_identity_policies.sql
+            run_sql supabase/tests/0001_identity_rls_isolation_test.sql
+            run_sql supabase/migrations/0004_academic_calendar_and_curriculum.sql
+            run_sql supabase/migrations/0005_people_assignments_and_enrollments.sql
+            run_sql supabase/migrations/0006_academic_rls_and_lrn_policies.sql
+            run_sql supabase/tests/0002_academic_rls_isolation_test.sql
+            run_sql supabase/migrations/0007_excel_template_lab_and_storage.sql
+            run_sql supabase/tests/0003_template_lab_rls_test.sql
+            run_sql supabase/migrations/0008_policies_and_grading_configs.sql
+            run_sql supabase/migrations/0009_hybrid_assessments.sql
+            run_sql supabase/migrations/0010_results_revisions_and_audit.sql
+            run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          elif [ "$DB_MODE" = "resume_after_0010" ]; then
+            echo "Resuming from verified post-migration-0010 checkpoint."
+            run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          else
+            echo "::error::Unknown database mode; refusing to apply SQL."
+            exit 1
+          fi
 
           run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
           run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
-
           run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
           run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
-
           run_sql supabase/migrations/0014_published_report_portal_metadata.sql
           run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
