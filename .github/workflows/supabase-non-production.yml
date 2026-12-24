@@ -232,7 +232,7 @@ jobs:
             exit 1
           fi
 
-          if [ "$DB_MODE" != "resume_after_0014" ]; then
+          if [ "$DB_MODE" = "fresh" ] || [ "$DB_MODE" = "resume_after_0010" ]; then
             run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
             run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
                         run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
