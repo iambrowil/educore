@@ -490,3 +490,31 @@ export async function fetchStudentProgressionDecisions(
   if (error) return { ok: false, error: 'Could not load progression history. Check academics.read permission and migration 0024.' };
   return { ok: true, data: (data ?? []) as StudentProgressionDecisionSummary[] };
 }
+
+export interface StudentProgressionBatchItem {
+  student_id: string;
+  source_enrollment_id: string;
+  decision: 'promoted' | 'retained' | 'graduated' | 'transferred_out';
+  target_section_id: string | null;
+  reason: string;
+}
+
+export async function recordStudentProgressionBatch(
+  schoolId: string,
+  targetSchoolYearId: string,
+  decisions: StudentProgressionBatchItem[],
+): Promise<ServiceResult<{ ids: string[] }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+  if (decisions.length < 1 || decisions.length > 500) {
+    return { ok: false, error: 'Select between 1 and 500 learners.' };
+  }
+
+  const { data, error } = await client.rpc('record_student_progression_batch', {
+    p_school_id: schoolId,
+    p_target_school_year_id: targetSchoolYearId,
+    p_decisions: decisions,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { ids: (data ?? []).map(String) } };
+}
