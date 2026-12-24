@@ -94,6 +94,31 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       return Boolean(grade && grade.sort_order > sourceGrade.sort_order);
     }));
   });
+  const bulkSuggestions = useMemo(() => {
+    const occupancy = new Map<string, number>();
+    sections.forEach((section) => occupancy.set(section.id,
+      sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length));
+    const suggestions: Record<string, string> = {};
+    for (const row of bulkEligible) {
+      const source = sections.find((section) => section.id === row.section_id);
+      const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
+      const options = targetSections.filter((section) => {
+        const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
+        return Boolean(sourceGrade && grade && grade.sort_order > sourceGrade.sort_order);
+      });
+      const explicit = bulkTargets[row.id];
+      const chosen = explicit && options.some((section) => section.id === explicit)
+        ? options.find((section) => section.id === explicit)
+        : options.filter((section) => section.capacity == null || (occupancy.get(section.id) ?? 0) < section.capacity)
+            .sort((a, b) => (occupancy.get(a.id) ?? 0) - (occupancy.get(b.id) ?? 0) || a.name.localeCompare(b.name))[0];
+      if (chosen) {
+        suggestions[row.id] = chosen.id;
+        occupancy.set(chosen.id, (occupancy.get(chosen.id) ?? 0) + 1);
+      }
+    }
+    return suggestions;
+  }, [bulkEligible, bulkTargets, sections, sectionEnrollments, gradeLevels, targetSections]);
+
   const pendingCount = sourceEnrollments.length;
   const processedCount = sourceHistory.length;
 
@@ -195,7 +220,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
                   const occupancy = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length;
                   return section.capacity == null || occupancy < section.capacity;
                 });
-                const destinationId = bulkTargets[item.id] ?? suggested?.id ?? '';
+                const destinationId = bulkTargets[item.id] ?? bulkSuggestions[item.id] ?? suggested?.id ?? '';
                 return <tr key={item.id}>
                   <td className="px-3 py-3"><input aria-label={`Select ${student?.first_name ?? 'learner'} ${student?.last_name ?? ''}`} type="checkbox" checked={bulkSelected.includes(item.id)} disabled={!canManage || bulkBusy} onChange={(event) => setBulkSelected((currentIds) => event.target.checked ? [...currentIds, item.id] : currentIds.filter((id) => id !== item.id))} /></td>
                   <td className="px-3 py-3"><p className="font-medium text-ink">{student ? `${student.last_name}, ${student.first_name}` : 'Learner'}</p><p className="text-xs text-ink-muted">{student?.student_number ?? item.student_id}</p></td>
@@ -210,7 +235,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         <p className="mt-3 text-xs text-ink-muted">Destination suggestions use the next available higher-grade section. You can override each learner's placement. Full sections are disabled in the picker; the database rechecks capacity during the transaction.</p>
         {bulkError && <p role="alert" className="mt-3 text-sm text-blocked">{bulkError}</p>}
         {bulkNotice && <p role="status" className="mt-3 text-sm text-verified">{bulkNotice}</p>}
-        <button type="button" disabled={!isLive || !canManage || bulkBusy || bulkSelected.length === 0 || bulkSelected.length > 500 || bulkSelected.some((id) => !(bulkTargets[id] ?? (() => { const row = bulkEligible.find((entry) => entry.id === id); const current = row ? sections.find((section) => section.id === row.section_id) : null; const grade = current ? gradeLevels.find((candidate) => candidate.id === current.grade_level_id) : null; return grade ? targetSections.find((section) => { const targetGrade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; return Boolean(targetGrade && targetGrade.sort_order > grade.sort_order && (section.capacity == null || count < section.capacity)); })?.id ?? '' : ''; })())} onClick={async () => {
+        <button type="button" disabled={!isLive || !canManage || bulkBusy || bulkSelected.length === 0 || bulkSelected.length > 500 || bulkSelected.some((id) => !(bulkTargets[id] ?? bulkSuggestions[id] ?? '')} onClick={async () => {
           setBulkError(''); setBulkNotice('');
           if (!schoolId || !targetYearId) return;
           const items: StudentProgressionBatchItem[] = bulkSelected.map((id) => {
@@ -222,7 +247,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
               const occupancy = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length;
               return Boolean(currentGrade && grade && grade.sort_order > currentGrade.sort_order && (section.capacity == null || occupancy < section.capacity));
             });
-            return { student_id: row.student_id, source_enrollment_id: row.id, decision: 'promoted', target_section_id: bulkTargets[id] || suggested?.id || null, reason: 'Bulk promotion approved by school administrator.' };
+            return { student_id: row.student_id, source_enrollment_id: row.id, decision: 'promoted', target_section_id: bulkTargets[id] || bulkSuggestions[id] || suggested?.id || null, reason: 'Bulk promotion approved by school administrator.' };
           });
           if (items.some((item) => !item.target_section_id)) { setBulkError('Every selected learner needs an available destination section.'); return; }
           setBulkBusy(true);
