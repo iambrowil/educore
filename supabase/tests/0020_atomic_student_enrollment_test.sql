@@ -22,8 +22,12 @@ begin
     raise exception 'FAIL: enrollment RPC is missing authorization, LRN, placement, or capacity safeguards.';
   end if;
 
-  if position('student_profiles' in v_def) > position('student_identifiers' in v_def)
-     or position('student_identifiers' in v_def) > position('student_section_enrollments' in v_def) then
+  -- Compare the INSERT statements, not table mentions: the function checks
+  -- existing section enrollments before writing the new student.
+  if position('insert into public.student_profiles' in lower(v_def))
+       > position('insert into public.student_identifiers' in lower(v_def))
+     or position('insert into public.student_identifiers' in lower(v_def))
+       > position('insert into public.student_section_enrollments' in lower(v_def)) then
     raise exception 'FAIL: student, identifier, and placement writes are not ordered as expected.';
   end if;
 
