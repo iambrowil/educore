@@ -5,6 +5,7 @@ import { AcademicStructurePage } from './AcademicStructurePage';
 import { GradeSubmissionReviewPage } from './GradeSubmissionReviewPage';
 import { TemplateLabPage } from './TemplateLabPage';
 import { TeacherGradebookPage } from './TeacherGradebookPage';
+import { ProductionAnnouncementsPage } from './ProductionAnnouncementsPage';
 
 function AccessDenied({ message }: { message: string }) {
   return (
@@ -28,6 +29,7 @@ function WorkspaceHome() {
   const school = activeMembership?.school;
   const links = [
     { to: '/academic', title: 'School operations', detail: 'School years, curricula, subjects, sections, student masterlist, teachers and class offerings.', permission: 'academics.read' },
+    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-scoped announcements stored in Supabase.', permission: 'school.manage' },
     { to: '/templates', title: 'ECR template lab', detail: 'Inspect macro-free Excel templates and save approved template records.', permission: 'templates.manage' },
     { to: '/grade-review', title: 'Grade submission review', detail: 'Review submitted class results and publication workflow.', permission: 'results.finalize' },
     { to: '/teacher/gradebook', title: 'Teacher gradebook', detail: 'Open assigned teaching and grade-entry workflows.', permission: 'grading.draft' },
@@ -63,6 +65,7 @@ export function ProductionStaffWorkspace() {
     <Routes>
       <Route path="/admin" element={<WorkspaceHome />} />
       <Route path="/academic" element={<PermissionRoute permission="academics.read"><AcademicStructurePage /></PermissionRoute>} />
+      <Route path="/announcements" element={<ProductionAnnouncementsPage />} />
       <Route path="/templates" element={<PermissionRoute permission="templates.manage"><TemplateLabPage /></PermissionRoute>} />
       <Route path="/grade-review" element={<PermissionRoute permission="results.finalize"><GradeSubmissionReviewPage /></PermissionRoute>} />
       <Route path="/teacher/gradebook" element={<PermissionRoute permission="grading.draft"><TeacherGradebookPage /></PermissionRoute>} />
