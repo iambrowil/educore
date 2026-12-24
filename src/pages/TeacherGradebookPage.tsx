@@ -462,7 +462,7 @@ export function TeacherGradebookPage() {
         if (!Number.isFinite(value)) reason = 'Enter a numerical score or change the status.';
         else if (value < 0 || (item.max_score !== null && value > item.max_score)) reason = 'Score is outside the allowed range.';
       } else if (item.assessment_mode === 'descriptive' && !draft.descriptive.trim()) reason = 'Add descriptive evidence or change the status.';
-      else if (item.assessment_mode === 'rubric' && !item.rubric_criteria.some((level) => level.level_key === draft.rubric)) reason = 'Choose a valid rubric level or change the status.';
+      else if (item.assessment_mode === 'rubric' && !(item.rubric_criteria ?? []).some((level) => level.level_key === draft.rubric)) reason = 'Choose a valid rubric level or change the status.';
       else if (item.assessment_mode === 'competency' && !draft.competency) reason = 'Choose a competency rating or change the status.';
       if (reason) issues.push({ learner, assessment: item.title, reason });
     }
