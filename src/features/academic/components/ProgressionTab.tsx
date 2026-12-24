@@ -48,6 +48,8 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   const [bulkError, setBulkError] = useState('');
   const [bulkNotice, setBulkNotice] = useState('');
   const [bulkReviewOpen, setBulkReviewOpen] = useState(false);
+  const [bulkDecision, setBulkDecision] = useState<Decision>('promoted');
+  const [bulkReason, setBulkReason] = useState('');
 
   useEffect(() => {
     let cancelled = false;
@@ -94,12 +96,16 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
 
   const sourceHistory = decisions.filter((item) => item.source_school_year_id === sourceYearId);
   const reportHistory = sourceHistory.filter((item) => item.target_school_year_id === targetYearId);
+  const needsTargetSection = bulkDecision === 'promoted' || bulkDecision === 'retained';
   const bulkEligible = sourceEnrollments.filter((item) => {
+    if (!needsTargetSection) return true;
     const source = sections.find((section) => section.id === item.section_id);
     const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
     return Boolean(sourceGrade && targetSections.some((section) => {
       const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
-      return Boolean(grade && grade.sort_order > sourceGrade.sort_order);
+      return Boolean(grade && (bulkDecision === 'promoted'
+        ? grade.sort_order > sourceGrade.sort_order
+        : grade.sort_order === sourceGrade.sort_order));
     }));
   });
   const bulkSuggestions = useMemo(() => {
@@ -112,7 +118,9 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
       const options = targetSections.filter((section) => {
         const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
-        return Boolean(sourceGrade && grade && grade.sort_order > sourceGrade.sort_order);
+        return Boolean(sourceGrade && grade && (bulkDecision === 'promoted'
+          ? grade.sort_order > sourceGrade.sort_order
+          : grade.sort_order === sourceGrade.sort_order));
       });
       const explicit = bulkTargets[row.id];
       const chosen = explicit && options.some((section) => section.id === explicit)
@@ -125,7 +133,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       }
     }
     return suggestions;
-  }, [bulkEligible, bulkSelected, bulkTargets, sections, sectionEnrollments, gradeLevels, targetSections]);
+  }, [bulkEligible, bulkSelected, bulkTargets, sections, sectionEnrollments, gradeLevels, targetSections, bulkDecision]);
 
   const bulkPreview = useMemo(() => {
     const planned = bulkSelected.map((id) => {
@@ -133,7 +141,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       if (!row) return null;
       const source = sections.find((section) => section.id === row.section_id);
       const sourceGrade = source ? gradeLevels.find((grade) => grade.id === source.grade_level_id) : null;
-      const destinationId = bulkTargets[id] || bulkSuggestions[id] || '';
+      const destinationId = needsTargetSection ? (bulkTargets[id] || bulkSuggestions[id] || '') : '';
       const destination = targetSections.find((section) => section.id === destinationId);
       const destinationGrade = destination ? gradeLevels.find((grade) => grade.id === destination.grade_level_id) : null;
       return { id, row, destination, destinationGrade, sourceGrade };
@@ -158,8 +166,10 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       gradeLabel: gradeLevels.find((grade) => grade.id === item.section.grade_level_id)?.label ?? 'Grade',
     }));
     const invalidCount = planned.filter((item) =>
-      !item.destination || !item.sourceGrade || !item.destinationGrade
-      || item.destinationGrade.sort_order <= item.sourceGrade.sort_order
+      (needsTargetSection && (!item.destination || !item.sourceGrade || !item.destinationGrade
+        || (bulkDecision === 'promoted'
+          ? item.destinationGrade.sort_order <= item.sourceGrade.sort_order
+          : item.destinationGrade.sort_order !== item.sourceGrade.sort_order)))
     ).length + (bulkSelected.length - planned.length);
     return {
       planned,
@@ -167,7 +177,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       invalidCount,
       capacityIssues: destinations.filter((item) => item.overCapacity),
     };
-  }, [bulkSelected, bulkEligible, bulkTargets, bulkSuggestions, sections, gradeLevels, targetSections, sectionEnrollments]);
+  }, [bulkSelected, bulkEligible, bulkTargets, bulkSuggestions, sections, gradeLevels, targetSections, sectionEnrollments, needsTargetSection, bulkDecision]);
 
   const pendingCount = sourceEnrollments.length;
   const processedCount = sourceHistory.length;
@@ -275,12 +285,25 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Batch operation</p>
-          <h3 className="mt-1 text-lg font-semibold text-ink">Bulk promotion & placement</h3>
-          <p className="mt-1 max-w-3xl text-sm text-ink-secondary">Select an entire source cohort or specific learners. Existing student profiles are reused; EduCore creates next-year enrollment records and preserves the source-year history. Review each destination section before committing.</p>
+          <h3 className="mt-1 text-lg font-semibold text-ink">Bulk year-end decisions</h3>
+          <p className="mt-1 max-w-3xl text-sm text-ink-secondary">Process a cohort together: promotion, retention, graduation, or transfer-out. Existing student profiles and source-year records are preserved; review the full batch before committing.</p>
         </div>
         <span className="rounded-md bg-surface-muted px-3 py-1.5 text-xs font-medium text-ink-secondary">Up to 500 learners per batch</span>
       </div>
-      {!sourceYearId || !targetYearId ? <p className="mt-4 rounded-lg bg-surface-muted p-3 text-sm text-ink-secondary">Choose the source and target school years above to load the promotion roster.</p> : <>
+      {!sourceYearId || !targetYearId ? <p className="mt-4 rounded-lg bg-surface-muted p-3 text-sm text-ink-secondary">Choose the source and target school years above to load the year-end roster.</p> : <>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          <label className="text-xs font-medium text-ink">Batch decision
+            <select value={bulkDecision} onChange={(event) => { setBulkDecision(event.target.value as Decision); setBulkSelected([]); setBulkTargets({}); setBulkReviewOpen(false); setBulkError(''); setBulkNotice(''); }} disabled={!canManage || bulkBusy} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
+              <option value="promoted">Promote to a higher grade</option>
+              <option value="retained">Retain at the same grade</option>
+              <option value="graduated">Mark as graduated</option>
+              <option value="transferred_out">Mark as transferred out</option>
+            </select>
+          </label>
+          <label className="text-xs font-medium text-ink">Batch remarks {bulkDecision === 'retained' ? '(required)' : '(optional)'}
+            <input value={bulkReason} onChange={(event) => { setBulkReason(event.target.value); setBulkReviewOpen(false); }} maxLength={1000} disabled={!canManage || bulkBusy} placeholder={bulkDecision === 'retained' ? 'Document the approved retention basis…' : 'Optional note for this batch…'} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal" />
+          </label>
+        </div>
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-ink-secondary">{bulkEligible.length} eligible learners · {bulkSelected.length} selected</p>
           <div className="flex gap-2">
@@ -297,7 +320,9 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
                 const currentGrade = current ? gradeLevels.find((grade) => grade.id === current.grade_level_id) : null;
                 const options = targetSections.filter((section) => {
                   const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id);
-                  return Boolean(currentGrade && grade && grade.sort_order > currentGrade.sort_order);
+                  return Boolean(currentGrade && grade && (bulkDecision === 'promoted'
+                    ? grade.sort_order > currentGrade.sort_order
+                    : grade.sort_order === currentGrade.sort_order));
                 });
                 const suggested = options.find((section) => {
                   const occupancy = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length;
@@ -308,14 +333,14 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
                   <td className="px-3 py-3"><input aria-label={`Select ${student?.first_name ?? 'learner'} ${student?.last_name ?? ''}`} type="checkbox" checked={bulkSelected.includes(item.id)} disabled={!canManage || bulkBusy} onChange={(event) => { setBulkSelected((currentIds) => event.target.checked ? [...currentIds, item.id] : currentIds.filter((id) => id !== item.id)); setBulkReviewOpen(false); }} /></td>
                   <td className="px-3 py-3"><p className="font-medium text-ink">{student ? `${student.last_name}, ${student.first_name}` : 'Learner'}</p><p className="text-xs text-ink-muted">{student?.student_number ?? item.student_id}</p></td>
                   <td className="px-3 py-3 text-xs text-ink-secondary">{currentGrade?.label ?? 'Grade'} · {current?.name ?? 'Section'}</td>
-                  <td className="px-3 py-3"><select aria-label={`Destination for ${student?.student_number ?? item.student_id}`} value={destinationId} onChange={(event) => { setBulkTargets((values) => ({ ...values, [item.id]: event.target.value })); setBulkReviewOpen(false); }} disabled={!canManage || bulkBusy || !bulkSelected.includes(item.id)} className="min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="">Choose destination</option>{options.map((section) => { const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; const full = section.capacity != null && count >= section.capacity; return <option key={section.id} value={section.id} disabled={full}>{grade?.label ?? 'Grade'} · {section.name}{full ? ' (Full)' : ''}</option>; })}</select></td>
+                  <td className="px-3 py-3">{needsTargetSection ? <select aria-label={`Destination for ${student?.student_number ?? item.student_id}`} value={destinationId} onChange={(event) => { setBulkTargets((values) => ({ ...values, [item.id]: event.target.value })); setBulkReviewOpen(false); }} disabled={!canManage || bulkBusy || !bulkSelected.includes(item.id)} className="min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="">Choose destination</option>{options.map((section) => { const grade = gradeLevels.find((candidate) => candidate.id === section.grade_level_id); const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.enrollment_status === 'active').length; const full = section.capacity != null && count >= section.capacity; return <option key={section.id} value={section.id} disabled={full}>{grade?.label ?? 'Grade'} · {section.name}{full ? ' (Full)' : ''}</option>; })}</select> : <span className="text-xs text-ink-muted">No next-year section</span>}</td>
                 </tr>;
               })}
               {bulkEligible.length === 0 && <tr><td colSpan={4} className="px-3 py-6 text-center text-sm text-ink-muted">No eligible promotion candidates found for this source and target year.</td></tr>}
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs text-ink-muted">Destination suggestions use the next available higher-grade section. You can override each learner's placement. Full sections are disabled in the picker; the database rechecks capacity during the transaction.</p>
+        <p className="mt-3 text-xs text-ink-muted">{needsTargetSection ? (bulkDecision === 'promoted' ? 'Choose a higher-grade section' : 'Choose a same-grade section') + ' for each selected learner. Full sections are disabled; the database rechecks capacity.' : 'Graduation and transfer-out decisions do not create a target-year section enrollment.'}</p>
         {bulkError && <p role="alert" className="mt-3 text-sm text-blocked">{bulkError}</p>}
         {bulkNotice && <p role="status" className="mt-3 text-sm text-verified">{bulkNotice}</p>}
         <div className="mt-4 flex flex-wrap gap-2">
@@ -326,7 +351,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
           <h4 className="text-sm font-semibold text-ink">Final promotion review</h4>
           <p className="mt-1 text-xs text-ink-secondary">This is the last checkpoint before EduCore records the decisions. The database will commit every learner together or roll back the entire batch.</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
-            <div className="rounded-md bg-surface-muted p-3"><p className="text-xs text-ink-muted">Learners to promote</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{bulkPreview.planned.length}</p></div>
+            <div className="rounded-md bg-surface-muted p-3"><p className="text-xs text-ink-muted">Learners in batch</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{bulkPreview.planned.length}</p></div>
             <div className="rounded-md bg-surface-muted p-3"><p className="text-xs text-ink-muted">Destination sections</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{bulkPreview.destinations.length}</p></div>
             <div className="rounded-md bg-surface-muted p-3"><p className="text-xs text-ink-muted">Validation issues</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{bulkPreview.invalidCount + bulkPreview.capacityIssues.length}</p></div>
           </div>
@@ -336,31 +361,33 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
               <tbody className="divide-y divide-line">{bulkPreview.destinations.map((item) => <tr key={item.section.id}><td className="px-3 py-2 text-ink">{item.gradeLabel} · {item.section.name}</td><td className="px-3 py-2 tabular-nums">{item.count}</td><td className="px-3 py-2 tabular-nums">{item.existing}</td><td className="px-3 py-2 tabular-nums">{item.projected}</td><td className="px-3 py-2 tabular-nums">{item.section.capacity ?? 'No limit'}</td></tr>)}</tbody>
             </table>
           </div>
-          {bulkPreview.invalidCount > 0 && <p role="alert" className="mt-3 text-sm text-blocked">{bulkPreview.invalidCount} learner(s) have no valid higher-grade destination. Assign valid sections before continuing.</p>}
+          {bulkPreview.invalidCount > 0 && <p role="alert" className="mt-3 text-sm text-blocked">{bulkPreview.invalidCount} learner(s) need a valid {bulkDecision === 'promoted' ? 'higher-grade' : 'same-grade'} destination. Assign valid sections before continuing.</p>}
+          {bulkDecision === 'retained' && !bulkReason.trim() && <p role="alert" className="mt-3 text-sm text-blocked">A written reason is required for retention.</p>}
           {bulkPreview.capacityIssues.length > 0 && <p role="alert" className="mt-3 text-sm text-blocked">One or more destination sections would exceed capacity. Reassign learners before continuing.</p>}
           <p className="mt-3 text-xs text-ink-muted">The preview uses the latest records currently loaded in this page. The database performs the authoritative permission, enrollment, grade-level, and capacity checks when the batch is submitted.</p>
           <button type="button" disabled={!isLive || !canManage || bulkBusy || bulkPreview.planned.length !== bulkSelected.length || bulkPreview.invalidCount > 0 || bulkPreview.capacityIssues.length > 0} onClick={async () => {
             setBulkError(''); setBulkNotice('');
             if (!schoolId || !targetYearId) return;
+            if (bulkDecision === 'retained' && !bulkReason.trim()) { setBulkError('A written reason is required for retention.'); return; }
             const items: StudentProgressionBatchItem[] = bulkPreview.planned.map((item) => ({
               student_id: item.row.student_id,
               source_enrollment_id: item.row.id,
-              decision: 'promoted',
-              target_section_id: item.destination?.id ?? null,
-              reason: 'Bulk promotion approved by school administrator.',
+              decision: bulkDecision,
+              target_section_id: needsTargetSection ? (item.destination?.id ?? null) : null,
+              reason: bulkReason.trim() || (bulkDecision === 'promoted' ? 'Bulk promotion approved by school administrator.' : ''),
             }));
-            if (items.some((item) => !item.target_section_id)) { setBulkError('Every selected learner needs an available destination section.'); return; }
+            if (needsTargetSection && items.some((item) => !item.target_section_id)) { setBulkError('Every selected learner needs an available destination section.'); return; }
             setBulkBusy(true);
             try {
               const result = await recordStudentProgressionBatch(schoolId, targetYearId, items);
               if (!result.ok) { setBulkError(result.error ?? 'Bulk promotion failed. No learners were processed.'); return; }
-              setBulkNotice(`Successfully promoted and placed ${result.data?.ids.length ?? items.length} learners. Previous-year enrollment history was preserved.`);
+              setBulkNotice(`Successfully recorded ${result.data?.ids.length ?? items.length} ${decisionLabel[bulkDecision].toLowerCase()} decision(s). Previous-year enrollment history was preserved.`);
               setBulkSelected([]); setBulkTargets({}); setBulkReviewOpen(false);
               const refreshed = await fetchStudentProgressionDecisions(schoolId);
               if (refreshed.ok) setDecisions(refreshed.data ?? []);
               await onRefresh();
             } finally { setBulkBusy(false); }
-          }} className="mt-4 min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{bulkBusy ? 'Processing entire batch…' : `Confirm and promote ${bulkSelected.length} learners`}</button>
+          }} className="mt-4 min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{bulkBusy ? 'Processing entire batch…' : `Confirm: ${decisionLabel[bulkDecision]} ${bulkSelected.length} learners`}</button>
         </div>}
       </>}
     </section>
@@ -426,6 +453,6 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         </table>
       </div>}
     </section>
-    <p className="text-xs leading-relaxed text-ink-muted">This is a decision-review workflow, not an automatic promotion engine. EduCore enforces higher-grade placement for promotion, same-grade placement for retention, target-year capacity, school-year sequence, and one decision per learner per source year in the database. Bulk promotion uses one database transaction: if any learner fails validation, the entire batch is rolled back. Individual decisions remain available for exceptions.</p>
+    <p className="text-xs leading-relaxed text-ink-muted">This is a decision-review workflow, not an automatic promotion engine. EduCore enforces higher-grade placement for promotion, same-grade placement for retention, target-year capacity, school-year sequence, and one decision per learner per source year in the database. Bulk decisions use one database transaction: if any learner fails validation, the entire batch is rolled back. Individual decisions remain available for exceptions.</p>
   </div>;
 }
