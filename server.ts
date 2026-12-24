@@ -217,7 +217,7 @@ async function startServer() {
         const parsed = z.object({ classOfferingId: z.string().uuid() }).safeParse(req.body);
         const schoolId = String(req.headers['x-educore-school-id'] ?? '');
         const authorization = req.headers.authorization;
-        const tokenMatch = typeof authorization === 'string' ? authorization.match(/^Bearer\\s+(.+)$/i) : null;
+        const tokenMatch = typeof authorization === 'string' ? authorization.match(/^Bearer\s+(.+)$/i) : null;
         if (!parsed.success || !/^[0-9a-f-]{36}$/i.test(schoolId) || !tokenMatch) {
           res.status(400).json({ error: 'Provide a valid active school and class offering.' });
           return;
