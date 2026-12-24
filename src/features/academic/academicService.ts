@@ -376,20 +376,19 @@ export async function createSubjectEnrollment(
 
 export async function createSectionEnrollment(
   schoolId: string,
-  payload: {
-    student_id: string;
-    school_year_id: string;
-    section_id: string;
-  },
-): Promise<ServiceResult> {
+  studentId: string,
+  sectionId: string,
+): Promise<ServiceResult<{ id: string }>> {
   const client = getClient();
   if (!client) return { ok: false, error: 'Supabase is not configured.' };
 
-  const { error } = await client.from('student_section_enrollments').insert({
-    school_id: schoolId,
-    ...payload,
+  const { data, error } = await client.rpc('assign_existing_student_to_section', {
+    p_school_id: schoolId,
+    p_student_id: studentId,
+    p_section_id: sectionId,
   });
-  return error ? { ok: false, error: error.message } : { ok: true };
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
 }
 
 
