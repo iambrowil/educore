@@ -4,6 +4,23 @@
 
 begin;
 
+-- The enrollment table has a single-column primary key, but progression records
+-- deliberately use a composite (school_id, id) FK to enforce tenant consistency.
+-- Add the matching non-partial unique key before declaring that composite FK.
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.student_section_enrollments'::regclass
+      and conname = 'student_section_enrollments_school_id_id_unique'
+  ) then
+    alter table public.student_section_enrollments
+      add constraint student_section_enrollments_school_id_id_unique unique (school_id, id);
+  end if;
+end;
+$$;
+
 create table if not exists public.student_progression_decisions (
   id uuid primary key default gen_random_uuid(),
   school_id uuid not null references public.schools(id) on delete restrict,
@@ -199,6 +216,6 @@ end;
 $$;
 
 revoke all on function public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text) from public, anon;
-grant execute on function public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text) to authenticated;
+grant execute on function public.record_student_progression(uuid, uuid, uuid, uuid, uuid, uuid, text) to authenticated;
 
 commit;
