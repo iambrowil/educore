@@ -69,6 +69,9 @@ declare
   v_source_year public.school_years%rowtype;
   v_target_year public.school_years%rowtype;
   v_target_section public.sections%rowtype;
+  v_source_grade public.grade_levels%rowtype;
+  v_target_grade public.grade_levels%rowtype;
+  v_active_count integer;
   v_decision_id uuid;
 begin
   if auth.uid() is null or not private.has_permission(p_school_id, 'academics.manage') then
@@ -97,7 +100,10 @@ begin
   select * into v_target_year from public.school_years
   where school_id = p_school_id and id = p_target_school_year_id;
 
-  if not found or v_target_year.start_date <= v_source_year.start_date then
+  if not found then
+    raise exception 'Target school year was not found.' using errcode = 'P0002';
+  end if;
+  if v_target_year.start_date <= v_source_year.start_date then
     raise exception 'Target school year must be later than the source school year.'
       using errcode = '23514';
   end if;
@@ -120,6 +126,25 @@ begin
     if not found then
       raise exception 'Target section must be active and belong to the target school year.'
         using errcode = '23514';
+    end if;
+    select gl.* into v_source_grade
+    from public.sections s join public.grade_levels gl
+      on gl.school_id = s.school_id and gl.id = s.grade_level_id
+    where s.school_id = p_school_id and s.id = v_source.section_id;
+    select gl.* into v_target_grade
+    from public.grade_levels gl
+    where gl.school_id = p_school_id and gl.id = v_target_section.grade_level_id;
+    if p_decision = 'retained' and v_target_grade.sort_order <> v_source_grade.sort_order then
+      raise exception 'Retention requires a target section at the same grade level.' using errcode = '23514';
+    end if;
+    if p_decision = 'promoted' and v_target_grade.sort_order <= v_source_grade.sort_order then
+      raise exception 'Promotion requires a target section at a higher grade level.' using errcode = '23514';
+    end if;
+    select count(*) into v_active_count
+    from public.student_section_enrollments
+    where school_id = p_school_id and section_id = p_target_section_id and enrollment_status = 'active';
+    if v_target_section.capacity is not null and v_active_count >= v_target_section.capacity then
+      raise exception 'Target section has reached its capacity.' using errcode = '23514';
     end if;
     if exists (
       select 1 from public.student_section_enrollments
