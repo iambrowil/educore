@@ -23,6 +23,12 @@ const decisionLabel: Record<Decision, string> = {
   transferred_out: 'Transferred out',
 };
 
+function csvCell(value: unknown): string {
+  const text = String(value ?? '');
+  const safe = /^[=+@\\-\\t\\r]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, sections, gradeLevels, students, sectionEnrollments, onRefresh }: ProgressionTabProps) {
   const [sourceYearId, setSourceYearId] = useState('');
   const [targetYearId, setTargetYearId] = useState('');
@@ -200,6 +206,39 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     } finally { setBusy(false); }
   };
 
+  const exportProgressionCsv = () => {
+    if (sourceHistory.length === 0 || !sourceYear || !targetYear) return;
+    const headers = ['Student Number', 'Learner', 'Decision', 'Source School Year', 'Source Grade / Section', 'Target School Year', 'Destination Grade / Section', 'Reason', 'Decision Date'];
+    const rows = sourceHistory.map((item) => {
+      const student = students.find((entry) => entry.id === item.student_id);
+      const sourceEnrollment = sectionEnrollments.find((entry) => entry.id === item.source_section_enrollment_id);
+      const sourceSection = sections.find((entry) => entry.id === sourceEnrollment?.section_id);
+      const sourceGrade = gradeLevels.find((entry) => entry.id === sourceSection?.grade_level_id);
+      const destination = sections.find((entry) => entry.id === item.target_section_id);
+      const destinationGrade = gradeLevels.find((entry) => entry.id === destination?.grade_level_id);
+      return [
+        student?.student_number ?? '',
+        student ? [student.first_name, student.middle_name, student.last_name, student.suffix].filter(Boolean).join(' ') : item.student_id,
+        decisionLabel[item.decision],
+        schoolYears.find((year) => year.id === item.source_school_year_id)?.label ?? '',
+        [sourceGrade?.label, sourceSection?.name].filter(Boolean).join(' · '),
+        schoolYears.find((year) => year.id === item.target_school_year_id)?.label ?? '',
+        [destinationGrade?.label, destination?.name].filter(Boolean).join(' · '),
+        item.decision_reason,
+        new Date(item.decided_at).toISOString(),
+      ].map(csvCell).join(',');
+    });
+    const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `educore-progression-${sourceYear.code}-to-${targetYear.code}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
   return <div className="space-y-6">
@@ -370,15 +409,18 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     </form>
 
     <section className="overflow-hidden rounded-xl border border-line bg-surface">
-      <div className="border-b border-line px-5 py-4"><h3 className="text-base font-semibold text-ink">Decision history</h3><p className="mt-1 text-xs text-ink-muted">Previously recorded decisions are excluded from the pending queue and cannot be submitted twice.</p></div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div><h3 className="text-base font-semibold text-ink">Decision history</h3><p className="mt-1 text-xs text-ink-muted">Previously recorded decisions are excluded from the pending queue and cannot be submitted twice.</p></div>
+        <button type="button" onClick={exportProgressionCsv} disabled={!sourceYearId || sourceHistory.length === 0 || !targetYear} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50">Export year-end CSV</button>
+      </div>
       {decisions.length === 0 ? <p className="px-5 py-6 text-sm text-ink-secondary">No progression decisions recorded yet.</p> : <div className="overflow-x-auto">
         <table className="w-full min-w-[680px] text-left text-sm">
-          <thead><tr className="border-b border-line bg-surface-muted/60 text-xs text-ink-muted"><th className="px-5 py-3">Learner</th><th className="px-5 py-3">Source → Target year</th><th className="px-5 py-3">Decision</th><th className="px-5 py-3">Recorded</th></tr></thead>
+          <thead><tr className="border-b border-line bg-surface-muted/60 text-xs text-ink-muted"><th className="px-5 py-3">Learner</th><th className="px-5 py-3">Source → Target placement</th><th className="px-5 py-3">Decision</th><th className="px-5 py-3">Recorded</th></tr></thead>
           <tbody className="divide-y divide-line">{decisions.map((item) => {
             const student = students.find((entry) => entry.id === item.student_id);
             const fromYear = schoolYears.find((entry) => entry.id === item.source_school_year_id);
             const toYear = schoolYears.find((entry) => entry.id === item.target_school_year_id);
-            return <tr key={item.id}><td className="px-5 py-3"><p className="font-medium text-ink">{student ? `${student.last_name}, ${student.first_name}` : 'Learner record'}</p><p className="text-xs text-ink-muted">{student?.student_number ?? item.student_id}</p></td><td className="px-5 py-3 text-xs text-ink-secondary">{fromYear?.label ?? 'Source year'} → {toYear?.label ?? 'Target year'}</td><td className="px-5 py-3 text-xs font-medium text-ink">{decisionLabel[item.decision]}</td><td className="px-5 py-3 text-xs text-ink-secondary">{formatDate(item.decided_at)}</td></tr>;
+            return <tr key={item.id}><td className="px-5 py-3"><p className="font-medium text-ink">{student ? `${student.last_name}, ${student.first_name}` : 'Learner record'}</p><p className="text-xs text-ink-muted">{student?.student_number ?? item.student_id}</p></td><td className="px-5 py-3 text-xs text-ink-secondary"><p>{fromYear?.label ?? 'Source year'} · {(() => { const enrollment = sectionEnrollments.find((entry) => entry.id === item.source_section_enrollment_id); const section = sections.find((entry) => entry.id === enrollment?.section_id); const grade = gradeLevels.find((entry) => entry.id === section?.grade_level_id); return [grade?.label, section?.name].filter(Boolean).join(' · ') || 'Source placement'; })()}</p><p className="mt-1">{toYear?.label ?? 'Target year'} · {(() => { const section = sections.find((entry) => entry.id === item.target_section_id); const grade = gradeLevels.find((entry) => entry.id === section?.grade_level_id); return [grade?.label, section?.name].filter(Boolean).join(' · ') || (item.decision === 'graduated' ? 'Graduated' : item.decision === 'transferred_out' ? 'Transferred out' : 'No target placement'); })()}</p></td><td className="px-5 py-3 text-xs font-medium text-ink">{decisionLabel[item.decision]}{item.decision_reason ? <p className="mt-1 max-w-xs whitespace-normal font-normal text-ink-muted">{item.decision_reason}</p> : null}</td><td className="px-5 py-3 text-xs text-ink-secondary">{formatDate(item.decided_at)}</td></tr>;
           })}</tbody>
         </table>
       </div>}
