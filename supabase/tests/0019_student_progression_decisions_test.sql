@@ -7,6 +7,7 @@ begin;
 do $$
 declare
   v_rpc text;
+  v_section_query text;
 begin
   if to_regclass('public.student_progression_decisions') is null then
     raise exception 'FAIL: student_progression_decisions table is missing.';
@@ -25,7 +26,9 @@ begin
     raise exception 'FAIL: progression RPC is missing its security-definer or school permission boundary.';
   end if;
 
+  v_section_query := substring(v_rpc from position('from public.sections' in v_rpc));
   if position('for update' in v_rpc) = 0
+     or position('for update' in v_section_query) = 0
      or position('v_target_section.capacity' in v_rpc) = 0
      or position('target section has reached its capacity' in v_rpc) = 0 then
     raise exception 'FAIL: source/target row locking and section-capacity guard are missing.';
