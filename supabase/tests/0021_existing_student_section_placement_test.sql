@@ -23,9 +23,8 @@ begin
     raise exception 'FAIL: section placement RPC is missing authorization, active-record, duplicate, school-year, or capacity safeguards.';
   end if;
 
-  if has_function_privilege('anon', v_fn, 'EXECUTE')
-     or not has_function_privilege('public', v_fn, 'EXECUTE')
-        and has_function_privilege('authenticated', v_fn, 'EXECUTE') is false
+  if has_function_privilege('public', v_fn, 'EXECUTE')
+     or has_function_privilege('anon', v_fn, 'EXECUTE')
      or not has_function_privilege('authenticated', v_fn, 'EXECUTE') then
     raise exception 'FAIL: section placement RPC execute grants are not restricted to authenticated callers.';
   end if;
