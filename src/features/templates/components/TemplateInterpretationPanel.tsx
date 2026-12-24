@@ -30,6 +30,8 @@ const TARGET_OPTIONS: Array<{ value: MappedFieldTarget; label: string }> = [
   { value: 'unknown', label: 'Needs Review (Unknown)' },
 ];
 
+export const DRAFT_HANDOFF_KEY = 'educore_template_config_handoff_v1';
+
 export function TemplateInterpretationPanel({ report, schoolId, userId, templateVersionId, canManage = false }: TemplateInterpretationPanelProps) {
   const initialSummary = useMemo(() => interpretTemplateReport(report), [report]);
   const [mappings, setMappings] = useState<InterpretedColumnMapping[]>(initialSummary.mappings);
