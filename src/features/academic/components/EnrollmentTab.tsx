@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import ExcelJS from 'exceljs';
 import { studentSchema, extractFieldErrors } from '../academicSchemas';
-import { createSectionEnrollment, createStudent } from '../academicService';
+import { createStudentEnrollment } from '../academicService';
 import type { SectionRecord, SectionEnrollmentRecord, SchoolYearRecord, StudentRecord } from '../academicTypes';
 
 type ImportRow = {
@@ -61,28 +61,13 @@ export function EnrollmentTab({
 
   const existingNumbers = useMemo(() => new Set(students.map((student) => student.student_number.trim().toLowerCase())), [students]);
 
-  const saveOne = async (row: Omit<ImportRow, 'rowNumber' | 'errors'>, targetSectionId: string, sectionCounts: Map<string, number>) => {
+  const saveOne = async (row: Omit<ImportRow, 'rowNumber' | 'errors'>, targetSectionId: string) => {
     if (!schoolId) return 'School context is missing.';
     const parsed = studentSchema.safeParse(row);
     if (!parsed.success) return Object.values(extractFieldErrors(parsed.error)).join(' ');
     if (existingNumbers.has(parsed.data.student_number.toLowerCase())) return `Student number "${parsed.data.student_number}" already exists.`;
-    const created = await createStudent(schoolId, parsed.data, canManageLrn);
-    if (!created.ok) return created.error ?? 'Could not create student record.';
-    if (targetSectionId) {
-      const target = sections.find((section) => section.id === targetSectionId);
-      if (!target) return 'Student record saved, but the selected section is unavailable.';
-      const currentEnrollment = sectionEnrollments.find((item) => item.student_id === created.data?.id && item.school_year_id === target.school_year_id && item.enrollment_status === 'active');
-      if (currentEnrollment) return 'Student record saved, but this learner already has an active homeroom placement for that school year.';
-      const activeCount = sectionCounts.get(target.id) ?? 0;
-      if (target.capacity !== null && activeCount >= target.capacity) return 'Student record saved, but the selected section has reached its capacity.';
-      const assigned = await createSectionEnrollment(schoolId, {
-        student_id: created.data?.id ?? '',
-        school_year_id: target.school_year_id,
-        section_id: target.id,
-      });
-      if (!assigned.ok) return `Student record saved, but section placement failed: ${assigned.error ?? 'unknown error'}`;
-      sectionCounts.set(target.id, activeCount + 1);
-    }
+    const result = await createStudentEnrollment(schoolId, parsed.data, targetSectionId || null);
+    if (!result.ok) return result.error ?? 'Could not save student enrollment.';
     return null;
   };
 
@@ -108,29 +93,10 @@ export function EnrollmentTab({
     }
     setBusy(true);
     try {
-      const created = await createStudent(schoolId, parsed.data, canManageLrn);
-      if (!created.ok) {
-        setFormError(created.error ?? 'Could not save student.');
-        if (created.error?.startsWith('Student saved,')) await onRefresh();
+      const result = await createStudentEnrollment(schoolId, parsed.data, selectedSection?.id ?? null);
+      if (!result.ok) {
+        setFormError(result.error ?? 'Could not save student enrollment.');
         return;
-      }
-      if (selectedSection) {
-        const activeCount = sectionEnrollments.filter((item) => item.section_id === selectedSection.id && item.enrollment_status === 'active').length;
-        if (selectedSection.capacity !== null && activeCount >= selectedSection.capacity) {
-          setFormError('Student record saved, but the selected section has reached its capacity.');
-          await onRefresh();
-          return;
-        }
-        const placed = await createSectionEnrollment(schoolId, {
-          student_id: created.data?.id ?? '',
-          school_year_id: selectedSection.school_year_id,
-          section_id: selectedSection.id,
-        });
-        if (!placed.ok) {
-          setFormError(`Student record was saved, but section placement failed: ${placed.error ?? 'unknown error'}`);
-          await onRefresh();
-          return;
-        }
       }
       setFormNotice(selectedSection ? 'Student encoded and placed in the selected section.' : 'Student record encoded. Section placement can be completed later.');
       setStudentNumber(''); setFirstName(''); setMiddleName(''); setLastName(''); setSuffix(''); setLrn('');
@@ -224,10 +190,9 @@ export function EnrollmentTab({
     let failed = 0;
     const issues: string[] = [];
     try {
-      const sectionCounts = new Map(sections.map((section) => [section.id, sectionEnrollments.filter((item) => item.section_id === section.id && item.enrollment_status === 'active').length]));
       for (const row of importRows) {
         if (row.errors.length) { failed += 1; continue; }
-        const error = await saveOne(row, importSectionId, sectionCounts);
+        const error = await saveOne(row, importSectionId);
         if (error) {
           failed += 1;
           if (issues.length < 8) issues.push(`Row ${row.rowNumber}: ${error}`);
@@ -322,7 +287,7 @@ export function EnrollmentTab({
             </table>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-ink-muted">Invalid and duplicate rows are skipped. Valid rows are saved sequentially; if a network or database error occurs, earlier successful rows remain saved.</p>
+            <p className="text-xs text-ink-muted">Invalid and duplicate rows are skipped. Each student, optional LRN, and section placement is saved atomically. Earlier successful rows remain saved if a later row fails.</p>
             <button type="button" onClick={() => void handleImport()} disabled={!isLive || !canManage || importBusy || validCount === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{importBusy ? 'Importing…' : `Import ${validCount} valid row(s)`}</button>
           </div>
         </>}

@@ -326,6 +326,35 @@ export async function createClassOffering(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
+export async function createStudentEnrollment(
+  schoolId: string,
+  payload: {
+    student_number: string;
+    first_name: string;
+    middle_name: string;
+    last_name: string;
+    suffix: string;
+    deped_lrn: string;
+  },
+  sectionId: string | null,
+): Promise<ServiceResult<{ id: string }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client.rpc('create_student_enrollment', {
+    p_school_id: schoolId,
+    p_student_number: payload.student_number,
+    p_first_name: payload.first_name,
+    p_middle_name: payload.middle_name || null,
+    p_last_name: payload.last_name,
+    p_suffix: payload.suffix || null,
+    p_deped_lrn: payload.deped_lrn || null,
+    p_section_id: sectionId,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
+}
+
 export async function createStudent(
   schoolId: string,
   payload: {
