@@ -179,6 +179,58 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
     };
   }, [bulkSelected, bulkEligible, bulkTargets, bulkSuggestions, sections, gradeLevels, targetSections, sectionEnrollments, needsTargetSection, bulkDecision]);
 
+  const targetYearEnrollments = useMemo(() => sectionEnrollments.filter((item) =>
+    item.school_year_id === targetYearId && item.enrollment_status === 'active'
+  ), [sectionEnrollments, targetYearId]);
+  const rolloverSections = useMemo(() => targetSections.map((section) => {
+    const roster = targetYearEnrollments
+      .filter((enrollment) => enrollment.section_id === section.id)
+      .map((enrollment) => ({
+        enrollment,
+        student: students.find((student) => student.id === enrollment.student_id),
+      }))
+      .filter((entry) => entry.student?.status === 'active')
+      .sort((a, b) => (a.student?.last_name ?? '').localeCompare(b.student?.last_name ?? '')
+        || (a.student?.first_name ?? '').localeCompare(b.student?.first_name ?? ''));
+    const grade = gradeLevels.find((item) => item.id === section.grade_level_id);
+    return { section, grade, roster, count: roster.length,
+      full: section.capacity != null && roster.length > section.capacity,
+      remaining: section.capacity == null ? null : section.capacity - roster.length };
+  }).sort((a, b) => (a.grade?.sort_order ?? 0) - (b.grade?.sort_order ?? 0)
+    || a.section.name.localeCompare(b.section.name)), [targetSections, targetYearEnrollments, students, gradeLevels]);
+  const targetPlacementStudentIds = useMemo(() => new Set(targetYearEnrollments.map((item) => item.student_id)), [targetYearEnrollments]);
+  const missingRolloverPlacement = reportHistory.filter((item) =>
+    ['promoted', 'retained'].includes(item.decision) && !targetPlacementStudentIds.has(item.student_id)
+  );
+  const [rosterSectionId, setRosterSectionId] = useState('all');
+  const [rosterSearch, setRosterSearch] = useState('');
+  const visibleRolloverSections = rolloverSections
+    .filter((item) => rosterSectionId === 'all' || item.section.id === rosterSectionId)
+    .map((item) => ({ ...item, roster: item.roster.filter(({ student }) => {
+      const query = rosterSearch.trim().toLowerCase();
+      return !query || [student?.student_number, student?.first_name, student?.middle_name, student?.last_name]
+        .some((value) => String(value ?? '').toLowerCase().includes(query));
+    }) }));
+  const exportSectionRoster = () => {
+    const selected = visibleRolloverSections;
+    if (!targetYear || selected.length === 0) return;
+    const headers = ['School Year', 'Grade', 'Section', 'Student Number', 'Learner Name', 'Enrollment Status'];
+    const rows = selected.flatMap(({ section, grade, roster }) => roster.map(({ enrollment, student }) => [
+      targetYear.label, grade?.label ?? '', section.name, student?.student_number ?? '',
+      student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : enrollment.student_id,
+      enrollment.enrollment_status,
+    ].map(csvCell).join(',')));
+    const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `educore-class-lists-${targetYear.code}${rosterSectionId === 'all' ? '' : '-section'}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const pendingCount = sourceEnrollments.length;
   const processedCount = sourceHistory.length;
 
@@ -452,6 +504,50 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
           })}</tbody>
         </table>
       </div>}
+    </section>
+    <section className="overflow-hidden rounded-xl border border-line bg-surface">
+      <div className="border-b border-line px-5 py-4">
+        <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Next-year readiness</p>
+        <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
+          <div><h3 className="text-base font-semibold text-ink">Class-list rollover preview</h3>
+            <p className="mt-1 max-w-3xl text-xs text-ink-muted">A read-only view of actual active enrollments already recorded for the selected target year. This preview does not create, move, or modify enrollments.</p></div>
+          <button type="button" onClick={exportSectionRoster} disabled={!targetYearId || visibleRolloverSections.every((item) => item.roster.length === 0)} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50">Export class list CSV</button>
+        </div>
+      </div>
+      {!targetYearId ? <p className="px-5 py-6 text-sm text-ink-secondary">Choose a next school year to preview its class lists.</p> : <>
+        <div className="grid grid-cols-2 gap-3 border-b border-line p-5 sm:grid-cols-4">
+          <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Active sections</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.length}</p></div>
+          <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Placed learners</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.reduce((sum, item) => sum + item.count, 0)}</p></div>
+          <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Over capacity</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.filter((item) => item.full).length}</p></div>
+          <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Decisions missing placement</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{missingRolloverPlacement.length}</p></div>
+        </div>
+        {missingRolloverPlacement.length > 0 && <div role="alert" className="mx-5 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+          {missingRolloverPlacement.length} promoted or retained learner(s) have a recorded decision but no active enrollment in this target year. Review the decision history and enrollment records.
+        </div>}
+        <div className="grid gap-3 border-b border-line p-5 sm:grid-cols-2">
+          <label className="text-xs font-medium text-ink">Filter section
+            <select value={rosterSectionId} onChange={(event) => setRosterSectionId(event.target.value)} className="mt-1 min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
+              <option value="all">All sections</option>
+              {rolloverSections.map((item) => <option key={item.section.id} value={item.section.id}>{item.grade?.label ?? 'Grade'} · {item.section.name}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-medium text-ink">Find learner
+            <input value={rosterSearch} onChange={(event) => setRosterSearch(event.target.value)} placeholder="Search name or student number" className="mt-1 min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal" />
+          </label>
+        </div>
+        <div className="space-y-4 p-5">
+          {visibleRolloverSections.length === 0 ? <p className="text-sm text-ink-secondary">No active sections are configured for this school year.</p> : visibleRolloverSections.map(({ section, grade, roster, count, remaining, full }) => <div key={section.id} className="overflow-hidden rounded-lg border border-line">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-muted/60 px-4 py-3">
+              <div><p className="text-sm font-semibold text-ink">{grade?.label ?? 'Grade'} · {section.name}</p><p className="text-xs text-ink-muted">{roster.length} learner(s) shown · {count} enrolled overall</p></div>
+              <p className={`text-xs font-medium ${full ? 'text-blocked' : 'text-ink-secondary'}`}>{section.capacity == null ? `${count} enrolled · no capacity set` : `${count} / ${section.capacity} seats · ${Math.max(remaining ?? 0, 0)} remaining`}</p>
+            </div>
+            {roster.length === 0 ? <p className="px-4 py-4 text-xs text-ink-muted">No learners match this filter.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-left text-xs">
+              <thead><tr className="border-b border-line text-ink-muted"><th className="px-4 py-2">Student number</th><th className="px-4 py-2">Learner</th><th className="px-4 py-2">Enrollment</th></tr></thead>
+              <tbody className="divide-y divide-line">{roster.map(({ enrollment, student }) => <tr key={enrollment.id}><td className="px-4 py-2 text-ink-secondary">{student?.student_number ?? '—'}</td><td className="px-4 py-2 font-medium text-ink">{student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Learner record'}</td><td className="px-4 py-2 text-ink-secondary capitalize">{enrollment.enrollment_status}</td></tr>)}</tbody>
+            </table></div>}
+          </div>)}
+        </div>
+      </>}
     </section>
     <p className="text-xs leading-relaxed text-ink-muted">This is a decision-review workflow, not an automatic promotion engine. EduCore enforces higher-grade placement for promotion, same-grade placement for retention, target-year capacity, school-year sequence, and one decision per learner per source year in the database. Bulk decisions use one database transaction: if any learner fails validation, the entire batch is rolled back. Individual decisions remain available for exceptions.</p>
   </div>;
