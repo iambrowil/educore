@@ -1,15 +1,19 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Save, RotateCcw } from 'lucide-react';
 import {
   interpretTemplateReport,
   type InterpretedColumnMapping,
   type MappedFieldTarget,
 } from '../templateInterpreter';
 import type { TemplateInspectionReport } from '../templateTypes';
+import { saveTemplateMappings } from '../templateService';
 
 interface TemplateInterpretationPanelProps {
   report: TemplateInspectionReport;
+  schoolId?: string | null;
+  userId?: string | null;
+  templateVersionId?: string | null;
+  canManage?: boolean;
 }
 
 const TARGET_OPTIONS: Array<{ value: MappedFieldTarget; label: string }> = [
@@ -26,13 +30,11 @@ const TARGET_OPTIONS: Array<{ value: MappedFieldTarget; label: string }> = [
   { value: 'unknown', label: 'Needs Review (Unknown)' },
 ];
 
-export const DRAFT_HANDOFF_KEY = 'educore_template_config_handoff_v1';
-
-export function TemplateInterpretationPanel({ report }: TemplateInterpretationPanelProps) {
-  const navigate = useNavigate();
+export function TemplateInterpretationPanel({ report, schoolId, userId, templateVersionId, canManage = false }: TemplateInterpretationPanelProps) {
   const initialSummary = useMemo(() => interpretTemplateReport(report), [report]);
   const [mappings, setMappings] = useState<InterpretedColumnMapping[]>(initialSummary.mappings);
-  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const handleReanalyze = () => {
     setMappings(interpretTemplateReport(report).mappings);
@@ -60,42 +62,18 @@ export function TemplateInterpretationPanel({ report }: TemplateInterpretationPa
 
   const unresolvedCount = mappings.filter((m) => m.mapped_field === 'unknown').length;
 
-  const handleSendToConfig = () => {
-    const components = mappings
-      .filter((m) =>
-        ['written_work', 'performance_task', 'period_exam', 'rubric_criterion', 'competency_code', 'descriptive_note'].includes(
-          m.mapped_field,
-        ),
-      )
-      .map((m) => ({
-        key: `${m.mapped_field}_${m.column_letter.toLowerCase()}`,
-        label: m.detected_header || m.component_label,
-        assessment_mode:
-          m.mapped_field === 'rubric_criterion'
-            ? 'rubric'
-            : m.mapped_field === 'competency_code'
-              ? 'competency'
-              : m.mapped_field === 'descriptive_note'
-                ? 'descriptive'
-                : 'numerical',
-        weight_percent: Number(m.weight_percent) || 0,
-        max_score: Number(m.max_score) || undefined,
-      }));
-
-    try {
-      window.localStorage.setItem(
-        DRAFT_HANDOFF_KEY,
-        JSON.stringify({
-          source_filename: report.sanitized_filename,
-          created_at: new Date().toISOString(),
-          components,
-        }),
-      );
-      setHandoffNotice('Draft components prepared. Opening Configuration & Approval workflow.');
-      navigate('/policies?tab=configs');
-    } catch {
-      setHandoffNotice('Could not store draft handoff in browser storage.');
+  const handleSaveMappings = async () => {
+    if (!schoolId || !userId || !templateVersionId || !canManage) {
+      setSaveNotice('Save this inspected workbook to private storage first. Then reviewed mappings can be persisted to its immutable version.');
+      return;
     }
+    setIsSaving(true);
+    setSaveNotice(null);
+    const result = await saveTemplateMappings({ schoolId, versionId: templateVersionId, userId, mappings });
+    setIsSaving(false);
+    setSaveNotice(result.ok
+      ? 'Reviewed mappings saved to this template version. They remain suggestions until an authorized reviewer approves the grading configuration.'
+      : result.error ?? 'Could not save mappings.');
   };
 
   return (
@@ -105,7 +83,7 @@ export function TemplateInterpretationPanel({ report }: TemplateInterpretationPa
           <p className="text-xs font-medium text-ink-muted">Phase 4 · Deterministic Interpretation</p>
           <h2 className="mt-1 text-xl font-semibold text-ink">Header Mapping &amp; Manual Overrides</h2>
           <p className="mt-1 max-w-2xl text-sm text-ink-secondary">
-            Rule-based detection only (no AI calls). Ambiguous columns and unsupported formulas are flagged explicitly for human review before creating a draft configuration.
+            Rule-based detection only (no AI calls). Correct the suggestions, then save the reviewed column map to the stored template version. It does not approve grading rules.
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5">
@@ -119,19 +97,20 @@ export function TemplateInterpretationPanel({ report }: TemplateInterpretationPa
           </button>
           <button
             type="button"
-            onClick={handleSendToConfig}
-            disabled={mappings.length === 0}
+            onClick={() => void handleSaveMappings()}
+            disabled={mappings.length === 0 || isSaving || !templateVersionId || !canManage}
             className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-md bg-navy px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-60"
           >
-            <span>Send to Config Builder</span>
-            <ArrowRight className="h-4 w-4" />
+            <span>{isSaving ? 'Saving…' : 'Save Reviewed Mappings'}</span>
           </button>
         </div>
       </div>
 
-      {handoffNotice && (
+      {!templateVersionId && <p className="text-xs text-ink-secondary">Mappings can be adjusted here, but saving requires the inspected workbook to be stored as a private template version first.</p>}
+
+      {saveNotice && (
         <p role="status" className="text-xs font-medium text-verified">
-          {handoffNotice}
+          {saveNotice}
         </p>
       )}
 
