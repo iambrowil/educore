@@ -44,6 +44,7 @@ export function TemplateLabPage() {
   const [isInspecting, setIsInspecting] = useState(false);
   const [inspectError, setInspectError] = useState<string | null>(null);
   const [report, setReport] = useState<TemplateInspectionReport | null>(null);
+  const [savedTemplateVersionId, setSavedTemplateVersionId] = useState<string | null>(null);
 
   const [templateCode, setTemplateCode] = useState('');
   const [title, setTitle] = useState('');
@@ -93,6 +94,7 @@ export function TemplateLabPage() {
     setSaveNotice(null);
     setMetaErrors({});
     setReport(null);
+    setSavedTemplateVersionId(null);
     setSelectedFile(file);
   };
 
@@ -131,6 +133,7 @@ export function TemplateLabPage() {
     }
 
     setReport(result.data);
+    setSavedTemplateVersionId(null);
   };
 
   const handleSaveTemplate = async (event: FormEvent) => {
@@ -182,6 +185,7 @@ export function TemplateLabPage() {
       return;
     }
 
+    setSavedTemplateVersionId(result.data?.versionId ?? null);
     setSaveNotice('Template version uploaded to private storage and inspection snapshot saved.');
     setTemplateCode('');
     setTitle('');
@@ -426,7 +430,7 @@ export function TemplateLabPage() {
         <>
           <InspectionReportView report={report} />
           {report.inspection_status === 'inspected' && (
-            <TemplateInterpretationPanel report={report} />
+            <TemplateInterpretationPanel report={report} schoolId={schoolId} userId={user?.id} templateVersionId={savedTemplateVersionId} canManage={canManageTemplates} />
           )}
         </>
       )}
