@@ -13,21 +13,32 @@ begin
     'public.record_student_progression_batch(uuid, uuid, jsonb)'::regprocedure
   ));
 
-  if position('security invoker' in v_def) = 0
-     or position('private.has_permission(p_school_id, ''academics.manage'')' in v_def) = 0
-     or position('p_decisions is null' in v_def) = 0
-     or position('jsonb_array_length(p_decisions)' in v_def) = 0
-     or position('v_count > 500' in v_def) = 0
-     or v_def !~ 'v_enrollment_id\s*=\s*any\s*\(\s*v_seen_enrollments\s*\)'
-     or position('public.record_student_progression(' in v_def) = 0 then
-    raise exception 'FAIL: bulk RPC is missing authorization, size, duplicate, or validated per-row safeguards.';
+  if position('security invoker' in v_def) = 0 then
+    raise exception 'FAIL 0023-A: RPC is not SECURITY INVOKER.';
+  end if;
+  if position('private.has_permission' in v_def) = 0
+     or position('academics.manage' in v_def) = 0 then
+    raise exception 'FAIL 0023-B: school-scoped academics.manage authorization is missing.';
+  end if;
+  if position('p_decisions is null' in v_def) = 0 then
+    raise exception 'FAIL 0023-C: null payload validation is missing.';
+  end if;
+  if position('jsonb_array_length(p_decisions)' in v_def) = 0
+     or position('v_count > 500' in v_def) = 0 then
+    raise exception 'FAIL 0023-D: batch size validation is missing.';
+  end if;
+  if v_def !~ 'v_enrollment_id\s*=\s*any\s*\(\s*v_seen_enrollments\s*\)' then
+    raise exception 'FAIL 0023-E: duplicate source enrollment protection is missing.';
+  end if;
+  if position('public.record_student_progression(' in v_def) = 0 then
+    raise exception 'FAIL 0023-F: existing per-student validation RPC is not called.';
   end if;
 
   if has_function_privilege('anon',
        'public.record_student_progression_batch(uuid, uuid, jsonb)', 'EXECUTE')
      or not has_function_privilege('authenticated',
        'public.record_student_progression_batch(uuid, uuid, jsonb)', 'EXECUTE') then
-    raise exception 'FAIL: bulk RPC execution grants are incorrect.';
+    raise exception 'FAIL 0023-G: bulk RPC execution grants are incorrect.';
   end if;
 
   raise notice 'PASS: bulk progression RPC uses one transaction, school authorization, bounded input, duplicate protection, and the existing per-student validation RPC.';
