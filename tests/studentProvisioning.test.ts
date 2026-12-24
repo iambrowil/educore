@@ -24,7 +24,7 @@ const ACTIVE_STUDENT: StudentFixture = {
 
 function makeLookupAdmin(student: StudentFixture | null) {
   const maybeSingle = vi.fn().mockResolvedValue({ data: student, error: null });
-  const query = {
+  const query: any = {
     select: vi.fn(() => query),
     eq: vi.fn(() => query),
     maybeSingle,
