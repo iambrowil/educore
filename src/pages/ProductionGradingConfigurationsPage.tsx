@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
+import { fetchSchoolTemplates, fetchTemplateMappings } from '../features/templates/templateService';
+import type { SavedTemplateRecord, SavedTemplateVersionRecord } from '../features/templates/templateTypes';
 
 type ConfigRow = {
   id: string;
@@ -38,6 +40,10 @@ export function ProductionGradingConfigurationsPage() {
   const canDraft = hasPermission('grading.draft');
   const canReview = hasPermission('grading.approve');
   const [configs, setConfigs] = useState<ConfigRow[]>([]);
+  const [templateRecords, setTemplateRecords] = useState<SavedTemplateRecord[]>([]);
+  const [templateVersions, setTemplateVersions] = useState<SavedTemplateVersionRecord[]>([]);
+  const [selectedTemplateVersionId, setSelectedTemplateVersionId] = useState('');
+  const [sourceTemplateVersionId, setSourceTemplateVersionId] = useState<string | null>(null);
   const [versions, setVersions] = useState<VersionRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -56,6 +62,14 @@ export function ProductionGradingConfigurationsPage() {
       return;
     }
     setLoading(true);
+    const templateResult = await fetchSchoolTemplates(schoolId);
+    if (templateResult.ok && templateResult.data) {
+      setTemplateRecords(templateResult.data.templates);
+      setTemplateVersions(templateResult.data.versions);
+    } else {
+      setTemplateRecords([]);
+      setTemplateVersions([]);
+    }
     const { data: configData, error: configError } = await supabase
       .from('grading_configurations')
       .select('id, config_code, title, assessment_approach, status, created_at')
@@ -118,6 +132,7 @@ export function ProductionGradingConfigurationsPage() {
         title: title.trim(),
         assessment_approach: approach,
         created_by: profile.id,
+        source_template_version_id: sourceTemplateVersionId,
       })
       .select('id')
       .single();
@@ -145,8 +160,86 @@ export function ProductionGradingConfigurationsPage() {
     setCode('');
     setTitle('');
     setDefinition(JSON.stringify(STARTER_DEFINITION, null, 2));
+    setSourceTemplateVersionId(null);
     setNotice('Draft version 1 saved. It is not approved, published, or assignable to a class offering.');
     await load();
+  };
+
+
+  const generateDraftFromTemplate = async () => {
+    if (!schoolId || !selectedTemplateVersionId || !canDraft) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    const selectedVersion = templateVersions.find((item) => item.id === selectedTemplateVersionId);
+    const selectedTemplate = selectedVersion ? templateRecords.find((item) => item.id === selectedVersion.template_id) : null;
+    if (!selectedVersion || !selectedTemplate || selectedVersion.inspection_status !== 'inspected' || selectedVersion.macro_detected) {
+      setSaving(false);
+      setError('Choose a successfully inspected, macro-free stored template version.');
+      return;
+    }
+    const result = await fetchTemplateMappings(schoolId, selectedVersion.id);
+    if (!result.ok || !result.data || result.data.length === 0) {
+      setSaving(false);
+      setError(result.error ?? 'No reviewed column mappings are saved for this template version yet.');
+      return;
+    }
+    const unresolved = result.data.filter((row) => row.mapped_field === 'unknown');
+    if (unresolved.length > 0) {
+      setSaving(false);
+      setError(`${unresolved.length} column(s) are still marked Needs Review. Resolve them or explicitly mark them Ignored before generating a draft.`);
+      return;
+    }
+    const componentTargets = new Set(['written_work', 'performance_task', 'period_exam', 'rubric_criterion', 'competency_code', 'descriptive_note']);
+    const components = result.data.filter((row) => componentTargets.has(row.mapped_field)).map((row) => ({
+      component_id: `${row.sheet_name}!${row.column_letter}${row.row_number}`,
+      label: row.component_label?.trim() || row.detected_header || row.mapped_field,
+      component_type: row.mapped_field,
+      source: { sheet_name: row.sheet_name, header_cell: `${row.column_letter}${row.row_number}`, detected_header: row.detected_header },
+      max_score: row.max_score,
+      weight_percent: row.weight_percent,
+      confidence_score: row.confidence_score,
+      manually_reviewed: row.is_manual_override,
+      warning: row.warning_note,
+    }));
+    if (components.length === 0) {
+      setSaving(false);
+      setError('No grading components were mapped. At least one component column is required; learner identifiers and computed outputs are not grading components.');
+      return;
+    }
+    const proposedDefinition = {
+      schema_version: 1,
+      generation: {
+        method: 'template_mapping_import',
+        status: 'draft_requires_human_review',
+        source_template_version_id: selectedVersion.id,
+        source_filename: selectedVersion.original_filename,
+        source_sha256: selectedVersion.sha256_checksum,
+        generated_at: new Date().toISOString(),
+      },
+      assessment_approach: selectedTemplate.assessment_approach,
+      components,
+      computation: {
+        method: 'review_required',
+        rounding: 'not_configured',
+        note: 'No spreadsheet formulas were imported or executed. Configure and approve all calculation rules separately.',
+      },
+      safety: { formulas_executed: false, macros_executed: false, computed_spreadsheet_outputs_imported: false },
+      review_checklist: [
+        'Confirm every component and its assessment approach.',
+        'Set and verify maximum scores and component weights.',
+        'Define conversion, rounding, and computation rules.',
+        'Check alignment with the applicable school and DepEd grading policy.',
+      ],
+      notes: 'Automatically assembled from saved human-reviewed column mappings. This is a proposal only; it is not approved, published, or assignable.',
+    };
+    setCode(`TPL-${selectedTemplate.template_code}`.slice(0, 60));
+    setTitle(`${selectedTemplate.title} — Proposed Grading Configuration`.slice(0, 140));
+    setApproach(selectedTemplate.assessment_approach);
+    setDefinition(JSON.stringify(proposedDefinition, null, 2));
+    setSourceTemplateVersionId(selectedVersion.id);
+    setSaving(false);
+    setNotice(`Loaded ${components.length} proposed component(s) from ${selectedTemplate.title}. Review and edit the JSON before saving the draft.`);
   };
 
   const submitForReview = async (version: VersionRow) => {
@@ -256,9 +349,30 @@ export function ProductionGradingConfigurationsPage() {
         <p className="mt-1 text-sm text-ink-secondary">Create versioned drafts for numerical, descriptive, rubric, competency, or hybrid assessment. Draft JSON is stored as configuration data; this screen does not calculate official grades.</p>
       </header>
 
+
+      {canDraft && (
+        <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
+          <h2 className="font-semibold">Generate a draft from an inspected Excel template</h2>
+          <p className="text-sm text-ink-secondary">This imports only saved, human-reviewed column mappings. It does not import learner marks, execute spreadsheet formulas, or approve grading rules.</p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <select value={selectedTemplateVersionId} onChange={(event) => setSelectedTemplateVersionId(event.target.value)} className="min-h-10 flex-1 rounded-md border border-line bg-canvas px-3 py-2 text-sm">
+              <option value="">Choose a stored template version…</option>
+              {templateVersions.filter((version) => version.inspection_status === 'inspected' && !version.macro_detected).map((version) => {
+                const parent = templateRecords.find((item) => item.id === version.template_id);
+                return <option key={version.id} value={version.id}>{parent?.title ?? 'Template'} · v{version.version_number} · {version.original_filename}</option>;
+              })}
+            </select>
+            <button type="button" disabled={saving || !selectedTemplateVersionId} onClick={() => void generateDraftFromTemplate()} className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+              {saving ? 'Preparing…' : 'Generate proposed draft'}
+            </button>
+          </div>
+        </section>
+      )}
+
       {canDraft && (
         <form onSubmit={(event) => void createDraft(event)} className="space-y-3 rounded-lg border border-line bg-surface p-4">
           <h2 className="font-semibold">Create configuration draft</h2>
+          {sourceTemplateVersionId && <p className="text-xs text-ink-secondary">Source template version linked. Generated settings remain a proposal until independently reviewed and approved.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-medium">Configuration code
               <input required minLength={2} maxLength={60} value={code} onChange={(e) => setCode(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder="e.g. JHS-NUMERIC-2026" />
@@ -324,7 +438,7 @@ export function ProductionGradingConfigurationsPage() {
           ))}
         </section>
       )}
-      {(canReview && !canDraft) && <p className="text-xs text-ink-secondary">You have review permission. Approval and publishing controls will be enabled after the reviewer workflow and separation-of-duties checks are implemented.</p>}
+
     </main>
   );
 }
