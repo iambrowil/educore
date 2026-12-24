@@ -118,6 +118,12 @@ jobs:
                and to_regclass('public.grading_config_approvals') is not null
                and to_regclass('public.audit_logs') is not null
                and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
                and to_regclass('public.school_announcements') is null
                and to_regclass('public.grade_submission_batches') is null
                 then 'resume_after_0010'
