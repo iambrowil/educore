@@ -47,6 +47,16 @@ begin
     end if;
 
     if new.status = 'approved' then
+      if not exists (
+        select 1 from public.grading_config_approvals
+        where school_id = new.school_id
+          and config_version_id = new.id
+          and approver_profile_id = auth.uid()
+          and decision = 'approved'
+      ) then
+        raise exception 'The authenticated reviewer must record an approval decision before marking the version approved.'
+          using errcode = '42501';
+      end if;
       select case when require_dual_approval then 2 else 1 end
         into v_required_approvals
       from public.schools
@@ -61,6 +71,15 @@ begin
         raise exception 'The required number of independent approvals has not been recorded.'
           using errcode = '22000';
       end if;
+    elsif new.status = 'rejected' and not exists (
+      select 1 from public.grading_config_approvals
+      where school_id = new.school_id
+        and config_version_id = new.id
+        and approver_profile_id = auth.uid()
+        and decision = 'rejected'
+    ) then
+      raise exception 'The authenticated reviewer must record a rejection decision before rejecting the version.'
+        using errcode = '42501';
     end if;
     return new;
   end if;
