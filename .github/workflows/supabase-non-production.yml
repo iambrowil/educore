@@ -211,7 +211,7 @@ jobs:
             end
           ")"
           if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ]; then
-            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, or post-migration-0021 checkpoint. No SQL was applied. Inspect database state before proceeding."
+            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
           echo "mode=$state" >> "$GITHUB_OUTPUT"
@@ -254,6 +254,8 @@ jobs:
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           elif [ "$DB_MODE" = "resume_after_0021" ]; then
             echo "Resuming from verified post-migration-0021 checkpoint; skip already-applied migrations and historical tests."
+          elif [ "$DB_MODE" = "resume_after_0022" ]; then
+            echo "Resuming from verified post-migration-0022 checkpoint; skip already-applied migrations and historical tests."
           else
             echo "::error::Unknown database mode; refusing to apply SQL."
             exit 1
