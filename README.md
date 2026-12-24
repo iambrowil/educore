@@ -157,6 +157,8 @@ npm run build
 ```
 
 ### Database Security Updates
+Migration `0022_unpublished_academic_data_staff_only.sql` keeps raw assessment evidence and finalized-but-unpublished computed results staff-only. Students and guardians receive academic records through official immutable report snapshots only. Run SQL test `0015_unpublished_academic_data_staff_only_test.sql` after applying it. This closes the direct Supabase read path for pre-publication grades.
+
 
 Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and validates report snapshot actors, school references, checksums, and class-scoped publication permissions. Apply it only after Migrations `0001`–`0011`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` verifies that client-forged audit events are rejected.
 
