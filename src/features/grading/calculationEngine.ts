@@ -111,9 +111,59 @@ export function computeSnapshotFingerprint(snapshot: ReproducibleGradeSnapshot):
 
 export function validateConfigWeights(config: GradingConfigDefinition): string[] {
   const errors: string[] = [];
-  if (config.components.length === 0) {
-    errors.push('Configuration must define at least one grading component.');
-    return errors;
+  if (!config || !Array.isArray(config.components) || config.components.length === 0) {
+    return ['Configuration must define at least one grading component.'];
+  }
+  if (!['numerical', 'descriptive', 'rubric', 'competency', 'hybrid'].includes(config.assessment_approach)) {
+    errors.push('Configuration has an unsupported assessment approach.');
+  }
+  if (!['zero', 'exclude', 'incomplete'].includes(config.missing_score_policy)) {
+    errors.push('Configuration has an unsupported missing-score policy.');
+  }
+  if (!['none', 'half_up', 'half_even', 'floor', 'ceil'].includes(config.rounding_mode)) {
+    errors.push('Configuration has an unsupported rounding rule.');
+  }
+  if (!Number.isInteger(config.rounding_decimals) || config.rounding_decimals < 0 || config.rounding_decimals > 6) {
+    errors.push('Rounding decimals must be an integer from 0 to 6.');
+  }
+  if (config.passing_threshold !== null
+    && (!Number.isFinite(config.passing_threshold) || config.passing_threshold < 0 || config.passing_threshold > 100)) {
+    errors.push('Passing threshold must be between 0 and 100, or null.');
+  }
+
+  const keys = new Set<string>();
+  for (const component of config.components) {
+    if (!component || typeof component.key !== 'string' || !component.key.trim()) {
+      errors.push('Every grading component must have a non-empty unique key.');
+      continue;
+    }
+    if (keys.has(component.key)) errors.push(`Duplicate grading component key "${component.key}".`);
+    keys.add(component.key);
+    if (typeof component.label !== 'string' || !component.label.trim()) {
+      errors.push(`Component "${component.key}" must have a label.`);
+    }
+    if (!['numerical', 'descriptive', 'rubric', 'competency'].includes(component.assessment_mode)) {
+      errors.push(`Component "${component.key}" has an unsupported assessment mode.`);
+    }
+    if (!Number.isFinite(component.weight_percent) || component.weight_percent < 0 || component.weight_percent > 100) {
+      errors.push(`Component "${component.key}" must have a weight from 0 to 100.`);
+    }
+    if (component.max_score !== undefined
+      && (!Number.isFinite(component.max_score) || component.max_score <= 0)) {
+      errors.push(`Component "${component.key}" has an invalid maximum score.`);
+    }
+    if (component.assessment_mode === 'rubric') {
+      const levels = component.rubric_levels ?? [];
+      const levelKeys = new Set<string>();
+      if (levels.length === 0) errors.push(`Rubric component "${component.label}" must define rubric levels.`);
+      for (const level of levels) {
+        if (!level.level_key || levelKeys.has(level.level_key)
+          || !Number.isFinite(level.points) || level.points < 0) {
+          errors.push(`Rubric component "${component.label}" has an invalid or duplicate rubric level.`);
+        }
+        levelKeys.add(level.level_key);
+      }
+    }
   }
 
   const weightedComponents = config.components.filter(
@@ -122,15 +172,38 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
   if (weightedComponents.length > 0) {
     const totalWeight = weightedComponents.reduce((sum, c) => sum + c.weight_percent, 0);
     if (Math.abs(totalWeight - 100) > 0.01) {
-      errors.push(
-        `Weighted components must sum to 100% (currently ${totalWeight.toFixed(2)}%).`,
-      );
+      errors.push(`Weighted components must sum to 100% (currently ${totalWeight.toFixed(2)}%).`);
     }
   }
 
-  for (const band of config.conversion_scale) {
-    if (band.max_raw < band.min_raw) {
+  const bands = Array.isArray(config.conversion_scale) ? [...config.conversion_scale] : [];
+  if (!Array.isArray(config.conversion_scale)) {
+    errors.push('Conversion scale must be an array.');
+  }
+  for (const band of bands) {
+    if (!Number.isFinite(band.min_raw) || !Number.isFinite(band.max_raw)
+      || !Number.isFinite(band.converted_value)
+      || band.min_raw < 0 || band.max_raw > 100
+      || band.max_raw < band.min_raw) {
       errors.push(`Invalid conversion band: ${band.min_raw}–${band.max_raw}.`);
+    }
+  }
+  bands.sort((a, b) => a.min_raw - b.min_raw);
+  for (let index = 1; index < bands.length; index += 1) {
+    if (bands[index].min_raw <= bands[index - 1].max_raw) {
+      errors.push('Conversion scale bands must not overlap.');
+      break;
+    }
+  }
+  if (bands.length > 0) {
+    if (bands[0].min_raw > 0 || bands[bands.length - 1].max_raw < 100) {
+      errors.push('A configured conversion scale must cover the full raw-score range from 0 to 100.');
+    }
+    for (let index = 1; index < bands.length; index += 1) {
+      if (bands[index].min_raw - bands[index - 1].max_raw > 0.01) {
+        errors.push('A configured conversion scale must not contain gaps.');
+        break;
+      }
     }
   }
 
