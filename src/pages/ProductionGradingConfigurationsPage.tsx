@@ -191,6 +191,22 @@ export function ProductionGradingConfigurationsPage() {
       setError('Add at least one grading component before saving a configuration.');
       return;
     }
+    const componentKeys = new Set<string>();
+    for (const [index, component] of components.entries()) {
+      if (typeof component.key !== 'string' || !component.key.trim() || componentKeys.has(component.key)) {
+        setError(`Component ${index + 1} needs a unique, non-empty key.`);
+        return;
+      }
+      componentKeys.add(component.key);
+      if (!['numerical', 'descriptive', 'rubric', 'competency'].includes(String(component.assessment_mode))) {
+        setError(`Component ${index + 1} needs a supported assessment mode.`);
+        return;
+      }
+    }
+    if (approach !== 'hybrid' && components.some((item) => item.assessment_mode !== approach)) {
+      setError(`The ${approach} assessment approach must use ${approach} components only. Choose Hybrid for mixed component modes.`);
+      return;
+    }
     const numericComponents = components.filter((item) => item.assessment_mode === 'numerical' || item.assessment_mode === 'rubric');
     const weights = numericComponents.map((item) => item.weight_percent);
     if (numericComponents.length > 0 && (weights.some((weight) => typeof weight !== 'number')
