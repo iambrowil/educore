@@ -185,19 +185,25 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   const rolloverSections = useMemo(() => targetSections.map((section) => {
     const roster = targetYearEnrollments
       .filter((enrollment) => enrollment.section_id === section.id)
-      .map((enrollment) => ({
-        enrollment,
-        student: students.find((student) => student.id === enrollment.student_id),
-      }))
-      .filter((entry) => entry.student?.status === 'active')
+      .map((enrollment) => {
+        const student = students.find((candidate) => candidate.id === enrollment.student_id);
+        return {
+          enrollment,
+          student,
+          recordStatus: student?.status === 'active' ? 'Active learner' : student ? 'Inactive learner record' : 'Student record unavailable',
+        };
+      })
       .sort((a, b) => (a.student?.last_name ?? '').localeCompare(b.student?.last_name ?? '')
-        || (a.student?.first_name ?? '').localeCompare(b.student?.first_name ?? ''));
+        || (a.student?.first_name ?? '').localeCompare(b.student?.first_name ?? '')
+        || a.enrollment.id.localeCompare(b.enrollment.id));
     const grade = gradeLevels.find((item) => item.id === section.grade_level_id);
     return { section, grade, roster, count: roster.length,
       full: section.capacity != null && roster.length > section.capacity,
       remaining: section.capacity == null ? null : section.capacity - roster.length };
   }).sort((a, b) => (a.grade?.sort_order ?? 0) - (b.grade?.sort_order ?? 0)
     || a.section.name.localeCompare(b.section.name)), [targetSections, targetYearEnrollments, students, gradeLevels]);
+  const rolloverRecordWarnings = rolloverSections.reduce((total, item) =>
+    total + item.roster.filter((entry) => entry.recordStatus !== 'Active learner').length, 0);
   const targetPlacementStudentIds = useMemo(() => new Set(targetYearEnrollments.map((item) => item.student_id)), [targetYearEnrollments]);
   const missingRolloverPlacement = reportHistory.filter((item) =>
     ['promoted', 'retained'].includes(item.decision) && !targetPlacementStudentIds.has(item.student_id)
@@ -675,7 +681,11 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
           <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Placed learners</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.reduce((sum, item) => sum + item.count, 0)}</p></div>
           <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Over capacity</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverSections.filter((item) => item.full).length}</p></div>
           <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Decisions missing placement</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{missingRolloverPlacement.length}</p></div>
+          <div className="rounded-lg bg-surface-muted p-3"><p className="text-xs text-ink-muted">Enrollment records to review</p><p className="mt-1 text-xl font-semibold tabular-nums text-ink">{rolloverRecordWarnings}</p></div>
         </div>
+        {rolloverRecordWarnings > 0 && <div role="alert" className="mx-5 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+          {rolloverRecordWarnings} active enrollment record(s) point to an inactive or unavailable student record. They are included in section occupancy and shown for reconciliation.
+        </div>}
         {missingRolloverPlacement.length > 0 && <div role="alert" className="mx-5 mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
           {missingRolloverPlacement.length} promoted or retained learner(s) have a recorded decision but no active enrollment in this target year. Review the decision history and enrollment records.
         </div>}
@@ -698,7 +708,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
             </div>
             {roster.length === 0 ? <p className="px-4 py-4 text-xs text-ink-muted">No learners match this filter.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[440px] text-left text-xs">
               <thead><tr className="border-b border-line text-ink-muted"><th className="px-4 py-2">Student number</th><th className="px-4 py-2">Learner</th><th className="px-4 py-2">Enrollment</th></tr></thead>
-              <tbody className="divide-y divide-line">{roster.map(({ enrollment, student }) => <tr key={enrollment.id}><td className="px-4 py-2 text-ink-secondary">{student?.student_number ?? '—'}</td><td className="px-4 py-2 font-medium text-ink">{student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Learner record'}</td><td className="px-4 py-2 text-ink-secondary capitalize">{enrollment.enrollment_status}</td></tr>)}</tbody>
+              <tbody className="divide-y divide-line">{roster.map(({ enrollment, student, recordStatus }) => <tr key={enrollment.id}><td className="px-4 py-2 text-ink-secondary">{student?.student_number ?? '—'}</td><td className="px-4 py-2 font-medium text-ink">{student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Learner record'}</td><td className="px-4 py-2 text-ink-secondary"><span className="capitalize">{enrollment.enrollment_status}</span><span className={`ml-2 ${recordStatus === 'Active learner' ? 'text-verified' : 'font-semibold text-blocked'}`}>{recordStatus}</span></td></tr>)}</tbody>
             </table></div>}
           </div>)}
         </div>
