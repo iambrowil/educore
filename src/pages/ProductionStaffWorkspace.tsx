@@ -43,7 +43,7 @@ function WorkspaceHome() {
     { to: '/grading-configurations', title: 'Grading configurations', detail: 'Create and inspect versioned grading-rule drafts.', permission: 'grading.draft|grading.approve|policies.read' },
     { to: '/templates', title: 'ECR template lab', detail: 'Inspect macro-free Excel templates and save approved template records.', permission: 'templates.manage' },
     { to: '/grade-review', title: 'Grade submission review', detail: 'Review submitted class results and publication workflow.', permission: 'results.finalize' },
-    { to: '/teacher/gradebook', title: 'Teacher gradebook', detail: 'Open assigned teaching and grade-entry workflows.', permission: 'grading.draft' },
+    { to: '/teacher/gradebook', title: 'Teacher gradebook', detail: 'Open assigned teaching and grade-entry workflows.', permission: 'assessments.manage_assigned' },
   ];
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 p-4 text-ink sm:p-6">
@@ -81,7 +81,7 @@ export function ProductionStaffWorkspace() {
       <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={["grading.draft", "grading.approve", "policies.read"]}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
       <Route path="/templates" element={<PermissionRoute permission="templates.manage"><TemplateLabPage /></PermissionRoute>} />
       <Route path="/grade-review" element={<PermissionRoute permission="results.finalize"><GradeSubmissionReviewPage /></PermissionRoute>} />
-      <Route path="/teacher/gradebook" element={<PermissionRoute permission="grading.draft"><TeacherGradebookPage /></PermissionRoute>} />
+      <Route path="/teacher/gradebook" element={<PermissionRoute permission="assessments.manage_assigned"><TeacherGradebookPage /></PermissionRoute>} />
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>
   );
