@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { calculateLearnerResult, ENGINE_VERSION } from '../src/features/grading/calculationEngine.ts';
+import { calculateLearnerResult, ENGINE_VERSION, validateConfigWeights } from '../src/features/grading/calculationEngine.ts';
 import type {
   AssessmentItemInput,
   CompetencyRating,
@@ -106,6 +106,17 @@ export async function calculateAndSubmitGradeBatch(
     throw new GradeSubmissionError('The assigned grading configuration is unavailable or is not published.');
   }
   const config = configRow.definition_json as GradingConfigDefinition;
+  if (!config || typeof config !== 'object' || !Array.isArray(config.components)
+    || !Array.isArray(config.conversion_scale)) {
+    throw new GradeSubmissionError('The published grading configuration has an unsupported or incomplete definition.');
+  }
+  if (config.config_version !== configRow.version_number) {
+    throw new GradeSubmissionError('The published grading configuration version does not match its stored version record.');
+  }
+  const configErrors = validateConfigWeights(config);
+  if (configErrors.length > 0) {
+    throw new GradeSubmissionError('The published grading configuration is invalid: ' + configErrors.join(' '));
+  }
 
   const [enrollmentRes, itemRes] = await Promise.all([
     userClient.from('student_subject_enrollments')
