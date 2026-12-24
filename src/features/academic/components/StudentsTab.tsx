@@ -4,7 +4,7 @@ import {
   studentSchema,
   subjectEnrollmentSchema,
 } from '../academicSchemas';
-import { createSectionEnrollment, createStudentEnrollment, createSubjectEnrollment } from '../academicService';
+import { createSectionEnrollment, createStudentEnrollment, createSubjectEnrollment, transferStudentSection } from '../academicService';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -204,6 +204,20 @@ export function StudentsTab({
     await onRefresh();
   };
 
+  const handleTransferSection = async () => {
+    setSectionErrors({});
+    setSectionNotice(null);
+    const selectedSection = sections.find((section) => section.id === activeSectionId);
+    if (!schoolId || !isLive) { setSectionErrors({ form: 'Connect Supabase to transfer a student between sections.' }); return; }
+    if (!activeSectionStudentId || !selectedSection) { setSectionErrors({ form: 'Choose both a student and a destination section.' }); return; }
+    const currentEnrollment = sectionEnrollments.find((enrollment) => enrollment.student_id === activeSectionStudentId && enrollment.school_year_id === selectedSection.school_year_id && enrollment.enrollment_status === 'active');
+    if (!currentEnrollment) { setSectionErrors({ form: 'This student has no active section in the destination school year. Use Assign Homeroom Section instead.' }); return; }
+    if (currentEnrollment.section_id === selectedSection.id) { setSectionErrors({ form: 'Student is already in the selected section.' }); return; }
+    const result = await transferStudentSection(schoolId, activeSectionStudentId, selectedSection.id);
+    if (!result.ok) { setSectionErrors({ form: result.error ?? 'Could not transfer the student.' }); return; }
+    setSectionNotice('Student transferred. Previous section enrollment was preserved in the academic history.');
+    await onRefresh();
+  };
   const handleEnrollSubject = async (event: FormEvent) => {
     event.preventDefault();
     setEnrErrors({});
@@ -486,7 +500,10 @@ export function StudentsTab({
             </div>
             {sectionErrors.form && <p role="alert" className="text-xs text-blocked">{sectionErrors.form}</p>}
             {sectionNotice && <p role="status" className="text-xs text-verified">{sectionNotice}</p>}
-            <button type="submit" disabled={!isLive || !canManage || students.length === 0 || sections.length === 0} className="min-h-[44px] w-full rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">Assign to section</button>
+            <div className="flex flex-wrap gap-2">
+  <button type="submit" disabled={!isLive || !canManage || students.length === 0 || sections.length === 0} className="min-h-[44px] flex-1 rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">Assign to section</button>
+  <button type="button" onClick={handleTransferSection} disabled={!isLive || !canManage || students.length === 0 || sections.length === 0} className="min-h-[44px] flex-1 rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-60">Transfer student</button>
+</div>
           </form>
         </section>
       </div>
