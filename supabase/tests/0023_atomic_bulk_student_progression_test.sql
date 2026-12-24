@@ -17,10 +17,7 @@ begin
   select p.prosecdef
     into v_is_security_definer
   from pg_proc p
-  join pg_namespace n on n.oid = p.pronamespace
-  where n.nspname = 'public'
-    and p.proname = 'record_student_progression_batch'
-    and pg_get_function_identity_arguments(p.oid) = 'p_school_id uuid, p_target_school_year_id uuid, p_decisions jsonb';
+  where p.oid = 'public.record_student_progression_batch(uuid, uuid, jsonb)'::regprocedure;
 
   -- SECURITY INVOKER is PostgreSQL's default, so pg_get_functiondef omits the phrase.
   -- Inspect prosecdef directly: false means the function runs with caller privileges.
