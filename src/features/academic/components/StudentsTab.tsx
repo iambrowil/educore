@@ -191,11 +191,11 @@ export function StudentsTab({
       setSectionErrors({ form: 'This student already has an active section in this school year. A section-transfer workflow is required to move them safely.' });
       return;
     }
-    const result = await createSectionEnrollment(schoolId, {
-      student_id: activeSectionStudentId,
-      school_year_id: selectedSection.school_year_id,
-      section_id: selectedSection.id,
-    });
+    const result = await createSectionEnrollment(
+      schoolId,
+      activeSectionStudentId,
+      selectedSection.id,
+    );
     if (!result.ok) {
       setSectionErrors({ form: result.error ?? 'Could not assign the student to this section.' });
       return;
