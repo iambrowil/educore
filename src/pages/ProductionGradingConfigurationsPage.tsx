@@ -4,6 +4,15 @@ import { supabase } from '../lib/supabase';
 import { fetchSchoolTemplates, fetchTemplateMappings } from '../features/templates/templateService';
 import type { SavedTemplateRecord, SavedTemplateVersionRecord } from '../features/templates/templateTypes';
 
+type GradingComponent = {
+  component_id?: string;
+  label?: string;
+  component_type?: string;
+  max_score?: number | null;
+  weight_percent?: number | null;
+  [key: string]: unknown;
+};
+
 type ConfigRow = {
   id: string;
   config_code: string;
@@ -53,6 +62,39 @@ export function ProductionGradingConfigurationsPage() {
   const [title, setTitle] = useState('');
   const [approach, setApproach] = useState('numerical');
   const [definition, setDefinition] = useState(JSON.stringify(STARTER_DEFINITION, null, 2));
+  const parsedDefinitionForEditor = (() => {
+    try {
+      const parsed: unknown = JSON.parse(definition);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch { /* JSON editor displays its own validation message on save. */ }
+    return null;
+  })();
+  const editableComponents = Array.isArray(parsedDefinitionForEditor?.components)
+    ? parsedDefinitionForEditor.components as GradingComponent[]
+    : [];
+  const updateDefinitionField = (field: string, value: unknown) => {
+    if (!parsedDefinitionForEditor) return;
+    setDefinition(JSON.stringify({ ...parsedDefinitionForEditor, [field]: value }, null, 2));
+  };
+  const updateComponent = (index: number, field: keyof GradingComponent, value: unknown) => {
+    const next = [...editableComponents];
+    next[index] = { ...next[index], [field]: value };
+    updateDefinitionField('components', next);
+  };
+  const removeComponent = (index: number) => {
+    updateDefinitionField('components', editableComponents.filter((_, i) => i !== index));
+  };
+  const addComponent = () => {
+    updateDefinitionField('components', [
+      ...editableComponents,
+      { component_id: `manual_component_${editableComponents.length + 1}`, label: 'New grading component', component_type: 'written_work', max_score: null, weight_percent: null, manually_reviewed: true },
+    ]);
+  };
+  const definedWeights = editableComponents
+    .map((component) => component.weight_percent)
+    .filter((weight): weight is number => typeof weight === 'number' && Number.isFinite(weight));
+  const totalDefinedWeight = definedWeights.reduce((sum, weight) => sum + weight, 0);
+
 
   const load = useCallback(async () => {
     if (!supabase || !schoolId) {
@@ -119,6 +161,29 @@ export function ProductionGradingConfigurationsPage() {
       parsed = candidate as Record<string, unknown>;
     } catch {
       setError('The grading definition is not valid JSON. Correct it before saving.');
+      return;
+    }
+
+    const components = Array.isArray(parsed.components) ? parsed.components as GradingComponent[] : [];
+    for (const [index, component] of components.entries()) {
+      if (typeof component.label !== 'string' || !component.label.trim()) {
+        setError(`Component ${index + 1} needs a label.`);
+        return;
+      }
+      if (component.max_score !== null && component.max_score !== undefined
+        && (typeof component.max_score !== 'number' || !Number.isFinite(component.max_score) || component.max_score <= 0)) {
+        setError(`Component ${index + 1} maximum score must be a positive number.`);
+        return;
+      }
+      if (component.weight_percent !== null && component.weight_percent !== undefined
+        && (typeof component.weight_percent !== 'number' || !Number.isFinite(component.weight_percent) || component.weight_percent < 0 || component.weight_percent > 100)) {
+        setError(`Component ${index + 1} weight must be between 0 and 100 percent.`);
+        return;
+      }
+    }
+    const weights = components.map((item) => item.weight_percent).filter((value): value is number => typeof value === 'number');
+    if (weights.length > 0 && Math.abs(weights.reduce((sum, value) => sum + value, 0) - 100) > 0.01) {
+      setError('Defined component weights must total exactly 100%. Leave all weights blank until you are ready to configure the complete weighting scheme.');
       return;
     }
     setSaving(true);
@@ -346,7 +411,7 @@ export function ProductionGradingConfigurationsPage() {
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">Assessment rules</p>
         <h1 className="mt-1 text-2xl font-semibold">Grading configurations</h1>
-        <p className="mt-1 text-sm text-ink-secondary">Create versioned drafts for numerical, descriptive, rubric, competency, or hybrid assessment. Draft JSON is stored as configuration data; this screen does not calculate official grades.</p>
+        <p className="mt-1 text-sm text-ink-secondary">Create versioned drafts for numerical, descriptive, rubric, competency, or hybrid assessment. Configure components, score limits, weights, and computation rules. This screen does not calculate official grades.</p>
       </header>
 
 
@@ -390,9 +455,77 @@ export function ProductionGradingConfigurationsPage() {
           <label className="block text-sm font-medium">Title
             <input required minLength={3} maxLength={140} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder="Quarterly numerical grading framework" />
           </label>
-          <label className="block text-sm font-medium">Version 1 definition (JSON)
-            <textarea required rows={14} spellCheck={false} value={definition} onChange={(e) => setDefinition(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs" />
-          </label>
+
+          {parsedDefinitionForEditor && (
+            <section className="space-y-3 rounded-md border border-line p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="font-semibold">Grading component editor</h3>
+                  <p className="text-xs text-ink-secondary">Set component names, score limits, and weights. Leave weights blank until the full scheme is known.</p>
+                </div>
+                <button type="button" onClick={addComponent} className="rounded-md border border-line px-3 py-2 text-xs font-semibold">Add component</button>
+              </div>
+              {editableComponents.length === 0 ? (
+                <p className="rounded-md bg-canvas p-3 text-sm text-ink-secondary">No components yet. Add one manually or generate a proposal from a reviewed template.</p>
+              ) : editableComponents.map((component, index) => (
+                <div key={String(component.component_id ?? index)} className="grid gap-2 rounded-md bg-canvas p-3 sm:grid-cols-12">
+                  <label className="text-xs font-medium sm:col-span-5">Component name
+                    <input value={String(component.label ?? '')} onChange={(event) => updateComponent(index, 'label', event.target.value)} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm" />
+                  </label>
+                  <label className="text-xs font-medium sm:col-span-3">Component type
+                    <select value={String(component.component_type ?? 'written_work')} onChange={(event) => updateComponent(index, 'component_type', event.target.value)} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm">
+                      <option value="written_work">Written work</option>
+                      <option value="performance_task">Performance task</option>
+                      <option value="period_exam">Periodical exam</option>
+                      <option value="rubric_criterion">Rubric criterion</option>
+                      <option value="competency_code">Competency</option>
+                      <option value="descriptive_note">Descriptive note</option>
+                    </select>
+                  </label>
+                  <label className="text-xs font-medium sm:col-span-2">Maximum score
+                    <input type="number" min="0.01" step="0.01" value={component.max_score ?? ''} onChange={(event) => updateComponent(index, 'max_score', event.target.value === '' ? null : Number(event.target.value))} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm" placeholder="e.g. 20" />
+                  </label>
+                  <label className="text-xs font-medium sm:col-span-1">Weight %
+                    <input type="number" min="0" max="100" step="0.01" value={component.weight_percent ?? ''} onChange={(event) => updateComponent(index, 'weight_percent', event.target.value === '' ? null : Number(event.target.value))} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm" placeholder="%" />
+                  </label>
+                  <div className="flex items-end sm:col-span-1">
+                    <button type="button" onClick={() => removeComponent(index)} className="w-full rounded border border-line px-2 py-2 text-xs">Remove</button>
+                  </div>
+                </div>
+              ))}
+              {definedWeights.length > 0 && (
+                <p className={Math.abs(totalDefinedWeight - 100) <= 0.01 ? 'text-xs text-green-700' : 'text-xs text-amber-700'}>
+                  Defined weights total: {totalDefinedWeight.toFixed(2)}% {Math.abs(totalDefinedWeight - 100) <= 0.01 ? '— complete' : '— must total 100% before saving'}
+                </p>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-sm font-medium">Computation method
+                  <select value={String((parsedDefinitionForEditor.computation as Record<string, unknown> | undefined)?.method ?? 'review_required')} onChange={(event) => updateDefinitionField('computation', { ...(parsedDefinitionForEditor.computation as Record<string, unknown> ?? {}), method: event.target.value })} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
+                    <option value="review_required">Not configured — review required</option>
+                    <option value="weighted_components">Weighted components</option>
+                    <option value="total_points">Total points</option>
+                    <option value="rubric_aggregation">Rubric aggregation</option>
+                    <option value="competency_mastery">Competency mastery</option>
+                    <option value="descriptive_only">Descriptive only</option>
+                  </select>
+                </label>
+                <label className="text-sm font-medium">Rounding rule
+                  <select value={String((parsedDefinitionForEditor.computation as Record<string, unknown> | undefined)?.rounding ?? 'not_configured')} onChange={(event) => updateDefinitionField('computation', { ...(parsedDefinitionForEditor.computation as Record<string, unknown> ?? {}), rounding: event.target.value })} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
+                    <option value="not_configured">Not configured</option>
+                    <option value="nearest_integer">Nearest integer</option>
+                    <option value="one_decimal">One decimal place</option>
+                    <option value="two_decimals">Two decimal places</option>
+                    <option value="school_approved">School-approved rule</option>
+                  </select>
+                </label>
+              </div>
+              <details>
+                <summary className="cursor-pointer text-xs font-medium text-navy">Advanced JSON definition</summary>
+                <textarea required rows={12} spellCheck={false} value={definition} onChange={(event) => setDefinition(event.target.value)} className="mt-2 block w-full rounded-md border border-line bg-canvas px-3 py-2 font-mono text-xs" />
+              </details>
+            </section>
+          )}
+
           <p className="text-xs text-ink-secondary">Do not enter real learner data. No Excel formulas or macros are executed. Every grading rule must be reviewed and approved before official use.</p>
           <button type="submit" disabled={saving} className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Saving…' : 'Save draft version 1'}</button>
         </form>
