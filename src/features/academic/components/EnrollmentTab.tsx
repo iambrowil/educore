@@ -28,7 +28,7 @@ interface EnrollmentTabProps {
 }
 
 const normalizeHeader = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '');
-const textValue = (value: ExcelJS.CellValue | undefined) => {
+const textValue = (value: unknown) => {
   if (value === null || value === undefined) return '';
   if (typeof value === 'object' && 'text' in value) return String(value.text ?? '').trim();
   if (typeof value === 'object' && 'result' in value) return String(value.result ?? '').trim();
@@ -71,6 +71,10 @@ export function EnrollmentTab({
     if (targetSectionId) {
       const target = sections.find((section) => section.id === targetSectionId);
       if (!target) return 'Student record saved, but the selected section is unavailable.';
+      const currentEnrollment = sectionEnrollments.find((item) => item.student_id === created.data?.id && item.school_year_id === target.school_year_id && item.enrollment_status === 'active');
+      if (currentEnrollment) return 'Student record saved, but this learner already has an active homeroom placement for that school year.';
+      const activeCount = sectionEnrollments.filter((item) => item.section_id === target.id && item.enrollment_status === 'active').length;
+      if (target.capacity !== null && activeCount >= target.capacity) return 'Student record saved, but the selected section has reached its capacity.';
       const assigned = await createSectionEnrollment(schoolId, {
         student_id: created.data?.id ?? '',
         school_year_id: target.school_year_id,
@@ -106,9 +110,16 @@ export function EnrollmentTab({
       const created = await createStudent(schoolId, parsed.data, canManageLrn);
       if (!created.ok) {
         setFormError(created.error ?? 'Could not save student.');
+        if (created.error?.startsWith('Student saved,')) await onRefresh();
         return;
       }
       if (selectedSection) {
+        const activeCount = sectionEnrollments.filter((item) => item.section_id === selectedSection.id && item.enrollment_status === 'active').length;
+        if (selectedSection.capacity !== null && activeCount >= selectedSection.capacity) {
+          setFormError('Student record saved, but the selected section has reached its capacity.');
+          await onRefresh();
+          return;
+        }
         const placed = await createSectionEnrollment(schoolId, {
           student_id: created.data?.id ?? '',
           school_year_id: selectedSection.school_year_id,
@@ -141,7 +152,7 @@ export function EnrollmentTab({
     }
     try {
       const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(await file.arrayBuffer());
+      await workbook.xlsx.load(await file.arrayBuffer() as never);
       const sheet = workbook.worksheets[0];
       if (!sheet || sheet.rowCount < 2) {
         setImportError('The first worksheet must contain a header row and at least one student row.');
