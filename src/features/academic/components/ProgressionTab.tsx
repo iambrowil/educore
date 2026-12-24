@@ -361,7 +361,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   const formatDate = (value: string) => new Date(value).toLocaleDateString();
 
   return <div className="space-y-6">
-    <section className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+    <section id="year-end-controls" className="scroll-mt-6 rounded-xl border border-line bg-surface p-5 sm:p-6">
       <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">School operations · Year-end processing</p>
       <h2 className="mt-1 text-xl font-semibold text-ink">Promotion & retention</h2>
       <p className="mt-2 max-w-3xl text-sm text-ink-secondary">Review unprocessed learners, record a decision, and place promoted or retained learners into a target-year section. Every decision is committed separately in a database transaction; source-year enrollment history is preserved.</p>
@@ -389,7 +389,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       {sourceYearId && pendingCount === 0 && !historyLoading && <p className="mt-3 text-sm text-ink-secondary">No unprocessed active learners were found for this source year. Check the year selection or review the decision history below.</p>}
     </section>
 
-    <section className="rounded-xl border border-line bg-surface p-5 sm:p-6">
+    <section id="bulk-year-end-decisions" className="scroll-mt-6 rounded-xl border border-line bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Batch operation</p>
@@ -544,7 +544,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       <button type="submit" disabled={!isLive || !canManage || busy || !sourceYearId || !targetYearId || !enrollmentId || Boolean(gradeRuleError) || Boolean(capacityWarning)} className="mt-4 min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Recording decision…' : 'Record progression decision'}</button>
     </form>
 
-    <section className="overflow-hidden rounded-xl border border-line bg-surface">
+    <section id="progression-decision-history" className="scroll-mt-6 overflow-hidden rounded-xl border border-line bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
         <div><h3 className="text-base font-semibold text-ink">Decision history</h3><p className="mt-1 text-xs text-ink-muted">Previously recorded decisions are excluded from the pending queue and cannot be submitted twice.</p></div>
         <button type="button" onClick={exportProgressionCsv} disabled={!sourceYearId || reportHistory.length === 0 || !targetYear} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50">Export year-end CSV</button>
@@ -561,7 +561,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         </table>
       </div>}
     </section>
-    <section className="overflow-hidden rounded-xl border border-line bg-surface">
+    <section id="target-year-class-lists" className="scroll-mt-6 overflow-hidden rounded-xl border border-line bg-surface">
       <div className="border-b border-line px-5 py-4">
         <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">Next-year readiness</p>
         <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
@@ -578,9 +578,22 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
             <p className="text-xs font-semibold text-ink">{readinessBlockedCount} blocker(s) · {readinessWarningCount} warning(s)</p>
           </div>
           <ul className="mt-3 divide-y divide-line">
-            {readinessChecks.map((check) => <li key={check.label} className="flex items-start gap-3 py-3">
-              <span aria-label={check.status} className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${check.status === 'ready' ? 'bg-verified/10 text-verified' : check.status === 'blocked' ? 'bg-blocked/10 text-blocked' : 'bg-surface-muted text-ink-muted'}`}>{check.status === 'ready' ? '✓' : check.status === 'blocked' ? '!' : '•'}</span>
-              <span className="min-w-0"><span className="block text-xs font-semibold text-ink">{check.label}</span><span className="mt-0.5 block text-xs text-ink-muted">{check.detail}</span></span>
+            {readinessChecks.map((check) => <li key={check.label} className="flex flex-wrap items-start justify-between gap-3 py-3">
+              <span className="flex min-w-0 flex-1 items-start gap-3">
+                <span aria-label={check.status} className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${check.status === 'ready' ? 'bg-verified/10 text-verified' : check.status === 'blocked' ? 'bg-blocked/10 text-blocked' : 'bg-surface-muted text-ink-muted'}`}>{check.status === 'ready' ? '✓' : check.status === 'blocked' ? '!' : '•'}</span>
+                <span className="min-w-0"><span className="block text-xs font-semibold text-ink">{check.label}</span><span className="mt-0.5 block text-xs text-ink-muted">{check.detail}</span></span>
+              </span>
+              {check.status !== 'ready' && <button type="button" onClick={() => {
+                const targetId = check.label === 'Source-year learners have decisions'
+                  ? 'bulk-year-end-decisions'
+                  : check.label === 'Promoted and retained learners are placed' || check.label === 'Progression history is available'
+                    ? 'progression-decision-history'
+                    : check.label === 'Target sections are within capacity' || check.label === 'Section capacity limits are configured' || check.label === 'Every target section has a grade level' || check.label === 'Target-year sections configured'
+                      ? 'target-year-class-lists'
+                      : 'year-end-controls';
+                if (check.label === 'Target sections are within capacity' && rolloverSections.some((item) => item.full)) setRosterSectionId(rolloverSections.find((item) => item.full)!.section.id);
+                document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }} className="min-h-[34px] shrink-0 rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-muted">Review</button>}
             </li>)}
           </ul>
           {readinessBlockedCount > 0 && <p className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">Rollover is not ready: resolve the blocker items above. This checklist does not lock the school year or finalize records.</p>}
