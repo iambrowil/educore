@@ -210,21 +210,26 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   );
   const [rosterSectionId, setRosterSectionId] = useState('all');
   const [rosterSearch, setRosterSearch] = useState('');
+  const [rosterIntegrityFilter, setRosterIntegrityFilter] = useState('all');
   const visibleRolloverSections = rolloverSections
     .filter((item) => rosterSectionId === 'all' || item.section.id === rosterSectionId)
-    .map((item) => ({ ...item, roster: item.roster.filter(({ student }) => {
+    .map((item) => ({ ...item, roster: item.roster.filter(({ student, enrollment, recordStatus }) => {
       const query = rosterSearch.trim().toLowerCase();
-      return !query || [student?.student_number, student?.first_name, student?.middle_name, student?.last_name]
+      const matchesSearch = !query || [student?.student_number, student?.first_name, student?.middle_name, student?.last_name, enrollment.student_id]
         .some((value) => String(value ?? '').toLowerCase().includes(query));
+      const matchesIntegrity = rosterIntegrityFilter === 'all'
+        || (rosterIntegrityFilter === 'active' && recordStatus === 'Active learner')
+        || (rosterIntegrityFilter === 'review' && recordStatus !== 'Active learner');
+      return matchesSearch && matchesIntegrity;
     }) }));
   const exportSectionRoster = () => {
     const selected = visibleRolloverSections;
     if (!targetYear || selected.length === 0) return;
-    const headers = ['School Year', 'Grade', 'Section', 'Student Number', 'Learner Name', 'Enrollment Status'];
-    const rows = selected.flatMap(({ section, grade, roster }) => roster.map(({ enrollment, student }) => [
+    const headers = ['School Year', 'Grade', 'Section', 'Student Number', 'Learner Name', 'Student Record ID', 'Enrollment Status', 'Record Integrity'];
+    const rows = selected.flatMap(({ section, grade, roster }) => roster.map(({ enrollment, student, recordStatus }) => [
       targetYear.label, grade?.label ?? '', section.name, student?.student_number ?? '',
-      student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : enrollment.student_id,
-      enrollment.enrollment_status,
+      student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Unavailable student record',
+      enrollment.student_id, enrollment.enrollment_status, recordStatus,
     ].map(csvCell).join(',')));
     const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -696,8 +701,15 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
               {rolloverSections.map((item) => <option key={item.section.id} value={item.section.id}>{item.grade?.label ?? 'Grade'} · {item.section.name}</option>)}
             </select>
           </label>
-          <label className="text-xs font-medium text-ink">Find learner
-            <input value={rosterSearch} onChange={(event) => setRosterSearch(event.target.value)} placeholder="Search name or student number" className="mt-1 min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal" />
+          <label className="text-xs font-medium text-ink">Find learner or record ID
+            <input value={rosterSearch} onChange={(event) => setRosterSearch(event.target.value)} placeholder="Search name, student number, or ID" className="mt-1 min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal" />
+          </label>
+          <label className="text-xs font-medium text-ink">Record integrity
+            <select value={rosterIntegrityFilter} onChange={(event) => setRosterIntegrityFilter(event.target.value)} className="mt-1 min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal">
+              <option value="all">All enrollment records</option>
+              <option value="active">Active learner records</option>
+              <option value="review">Needs reconciliation</option>
+            </select>
           </label>
         </div>
         <div className="space-y-4 p-5">
