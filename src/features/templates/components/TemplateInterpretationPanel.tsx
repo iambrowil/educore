@@ -38,7 +38,7 @@ export function TemplateInterpretationPanel({ report, schoolId, userId, template
 
   const handleReanalyze = () => {
     setMappings(interpretTemplateReport(report).mappings);
-    setHandoffNotice('Re-analyzed using deterministic rules. Manual overrides reset.');
+    setSaveNotice('Re-analyzed using deterministic rules. Manual overrides reset.');
   };
 
   const updateMapping = (
