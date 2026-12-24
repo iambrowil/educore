@@ -160,7 +160,21 @@ export function calculateLearnerResult(
   const warnings: string[] = [];
 
   const scoreByItem = new Map<string, LearnerScoreInput>();
+  const knownItemIds = new Set(items.map((item) => item.item_id));
+  if (knownItemIds.size !== items.length) {
+    validationErrors.push('Assessment item IDs must be unique.');
+  }
+  const seenScoreIds = new Set<string>();
   for (const score of scores) {
+    if (!knownItemIds.has(score.item_id)) {
+      validationErrors.push(`Score references unknown assessment item "${score.item_id}".`);
+      continue;
+    }
+    if (seenScoreIds.has(score.item_id)) {
+      validationErrors.push(`Duplicate score record for assessment item "${score.item_id}".`);
+      continue;
+    }
+    seenScoreIds.add(score.item_id);
     scoreByItem.set(score.item_id, score);
   }
 
@@ -173,6 +187,12 @@ export function calculateLearnerResult(
 
   for (const component of config.components) {
     const componentItems = items.filter((item) => item.component_key === component.key);
+    if (
+      (component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric')
+      && componentItems.length === 0
+    ) {
+      validationErrors.push(`Weighted component "${component.label}" has no active assessment items.`);
+    }
     let rawTotal = 0;
     let maxTotal = 0;
     let missingCount = 0;
