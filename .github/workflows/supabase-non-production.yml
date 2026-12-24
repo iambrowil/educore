@@ -183,3 +183,5 @@ jobs:
           run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
           run_sql supabase/migrations/0016_grading_config_review_workflow.sql
           run_sql supabase/tests/0009_grading_config_review_workflow_test.sql
+          run_sql supabase/migrations/0017_template_mapping_identity.sql
+          run_sql supabase/tests/0010_template_mapping_cell_uniqueness_test.sql
