@@ -411,6 +411,21 @@ export function TeacherGradebookPage() {
   };
 
   const componentOptions = useMemo(() => components, [components]);
+  const [learnerSearch, setLearnerSearch] = useState('');
+  const visibleStudents = useMemo(() => {
+    const query = learnerSearch.trim().toLocaleLowerCase();
+    if (!query) return students;
+    return students.filter((student) =>
+      `${student.first_name} ${student.last_name} ${student.student_number}`.toLocaleLowerCase().includes(query),
+    );
+  }, [students, learnerSearch]);
+  const scoreProgress = useMemo(() => {
+    const recorded = students.filter((student) => (scores[student.id] ?? EMPTY_SCORE).status === 'recorded').length;
+    const excused = students.filter((student) => (scores[student.id] ?? EMPTY_SCORE).status === 'excused').length;
+    const exempt = students.filter((student) => (scores[student.id] ?? EMPTY_SCORE).status === 'exempt').length;
+    const missing = students.length - recorded - excused - exempt;
+    return { recorded, excused, exempt, missing, total: students.length };
+  }, [students, scores]);
 
   return (
     <div className="space-y-6">
@@ -483,29 +498,46 @@ export function TeacherGradebookPage() {
                   {items.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.assessment_mode}</option>)}
                 </select>
               </div>
-              {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : 'Save scores'}</button>}
+              {canManageScores && selectedItem && <button type="button" onClick={() => void handleSaveScores()} disabled={saving || students.length === 0 || !scoresDirty} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-60">{saving ? 'Saving scores…' : scoresDirty ? 'Save changes' : 'All changes saved'}</button>}
               {canManageScores && config && selectedOffering && <button type="button" onClick={() => void handleCalculateAndSubmit()} disabled={submitting || saving || scoresDirty || students.length === 0 || items.length === 0 || (submissionStatus !== null && ['submitted', 'approved', 'published'].includes(submissionStatus.status))} className="min-h-[44px] rounded-md border border-line-strong bg-surface px-5 text-sm font-medium text-ink disabled:opacity-60">{submitting ? 'Calculating & submitting…' : 'Calculate & submit for review'}</button>}
             </div>
+            {selectedItem && (
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-md bg-surface-muted px-3 py-2"><p className="text-[11px] text-ink-muted">Recorded</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{scoreProgress.recorded}<span className="ml-1 text-xs font-normal text-ink-muted">/ {scoreProgress.total}</span></p></div>
+                <div className="rounded-md bg-surface-muted px-3 py-2"><p className="text-[11px] text-ink-muted">Missing / not entered</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{scoreProgress.missing}</p></div>
+                <div className="rounded-md bg-surface-muted px-3 py-2"><p className="text-[11px] text-ink-muted">Excused</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{scoreProgress.excused}</p></div>
+                <div className="rounded-md bg-surface-muted px-3 py-2"><p className="text-[11px] text-ink-muted">Exempt</p><p className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{scoreProgress.exempt}</p></div>
+              </div>
+            )}
+            {selectedItem && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <label htmlFor="gradebook-learner-search" className="min-w-[220px] flex-1 text-xs font-medium text-ink-secondary">
+                  Find a learner
+                  <input id="gradebook-learner-search" type="search" value={learnerSearch} onChange={(event) => setLearnerSearch(event.target.value)} placeholder="Search name or student number…" className="mt-1 min-h-[42px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink" />
+                </label>
+                <p className="text-xs text-ink-muted">{visibleStudents.length} of {students.length} learners shown{scoresDirty ? ' · Unsaved changes' : ''}</p>
+              </div>
+            )}
             {!assignment && <p className="mt-4 rounded-md border border-line bg-surface-muted p-3 text-sm text-ink-secondary">No published grading configuration is assigned to this offering. Ask the administrator to assign an approved version before creating assessments.</p>}
             {items.length === 0 && assignment && <p className="mt-4 text-sm text-ink-muted">No assessments yet. Create the first assessment above.</p>}
             {selectedItem && (
               <div className="mt-4 overflow-x-auto">
-                <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-                  <thead><tr className="border-b border-line text-xs text-ink-muted"><th className="py-3 pr-3">Learner</th><th className="py-3 pr-3">Score / evidence</th><th className="py-3 pr-3">Status</th><th className="py-3">Remarks</th></tr></thead>
+                <table className="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm">
+                  <thead><tr className="sticky top-0 z-20 bg-surface-muted text-xs text-ink-muted"><th className="sticky left-0 z-30 border-b border-r border-line bg-surface-muted py-3 pl-3 pr-3">Learner</th><th className="border-b border-line py-3 pr-3">Score / evidence</th><th className="border-b border-line py-3 pr-3">Status</th><th className="border-b border-line py-3">Remarks</th></tr></thead>
                   <tbody>
-                    {students.map((student) => {
+                    {visibleStudents.map((student) => {
                       const draft = scores[student.id] ?? EMPTY_SCORE;
                       const rubricLevels = selectedItem.rubric_criteria ?? [];
-                      return <tr key={student.id} className="border-b border-line align-top">
-                        <td className="py-3 pr-3"><div className="font-medium text-ink">{student.last_name}, {student.first_name}</div><div className="font-mono text-xs text-ink-muted">{student.student_number}</div></td>
-                        <td className="py-3 pr-3">
+                      return <tr key={student.id} className="align-top even:bg-surface-muted/35">
+                        <td className="sticky left-0 z-10 border-b border-r border-line bg-surface py-3 pl-3 pr-3"><div className="font-medium text-ink">{student.last_name}, {student.first_name}</div><div className="font-mono text-xs text-ink-muted">{student.student_number}</div></td>
+                        <td className="border-b border-line py-3 pr-3">
                           {selectedItem.assessment_mode === 'numerical' && <input aria-label={`Score for ${student.first_name} ${student.last_name}`} type="number" min="0" max={selectedItem.max_score ?? undefined} step="0.01" value={draft.numeric} onChange={(event) => updateScore(student.id, { numeric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-28 rounded-md border border-line-strong bg-surface px-2 text-sm disabled:opacity-60" placeholder={selectedItem.max_score ? `/ ${selectedItem.max_score}` : 'Score'} />}
                           {selectedItem.assessment_mode === 'descriptive' && <textarea aria-label={`Evidence for ${student.first_name} ${student.last_name}`} value={draft.descriptive} onChange={(event) => updateScore(student.id, { descriptive: event.target.value, status: 'recorded' })} disabled={!canManageScores} rows={2} className="min-h-[44px] w-64 rounded-md border border-line-strong bg-surface p-2 text-sm" placeholder="Describe evidence or achievement…" />}
                           {selectedItem.assessment_mode === 'rubric' && <select aria-label={`Rubric level for ${student.first_name} ${student.last_name}`} value={draft.rubric} onChange={(event) => updateScore(student.id, { rubric: event.target.value, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-sm"><option value="">Choose level</option>{rubricLevels.map((level) => <option key={level.level_key} value={level.level_key}>{level.label} · {level.points} pts</option>)}</select>}
                           {selectedItem.assessment_mode === 'competency' && <select aria-label={`Competency rating for ${student.first_name} ${student.last_name}`} value={draft.competency} onChange={(event) => updateScore(student.id, { competency: event.target.value as CompetencyRating, status: 'recorded' })} disabled={!canManageScores} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-sm"><option value="">Choose rating</option>{(['beginning','developing','proficient','advanced','not_observed'] as CompetencyRating[]).map((rating) => <option key={rating} value={rating}>{rating.replace('_',' ')}</option>)}</select>}
                         </td>
-                        <td className="py-3 pr-3"><select aria-label={`Status for ${student.first_name} ${student.last_name}`} value={draft.status} onChange={(event) => updateScore(student.id, { status: event.target.value as ScoreStatus })} disabled={!canManageScores} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="recorded">Recorded</option><option value="missing">Missing</option><option value="excused">Excused</option><option value="exempt">Exempt</option></select></td>
-                        <td className="py-3"><input aria-label={`Remarks for ${student.first_name} ${student.last_name}`} value={draft.remarks} onChange={(event) => updateScore(student.id, { remarks: event.target.value })} disabled={!canManageScores} maxLength={500} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-xs" placeholder="Optional remarks" /></td>
+                        <td className="border-b border-line py-3 pr-3"><select aria-label={`Status for ${student.first_name} ${student.last_name}`} value={draft.status} onChange={(event) => updateScore(student.id, { status: event.target.value as ScoreStatus })} disabled={!canManageScores} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-2 text-xs"><option value="recorded">Recorded</option><option value="missing">Missing</option><option value="excused">Excused</option><option value="exempt">Exempt</option></select></td>
+                        <td className="border-b border-line py-3"><input aria-label={`Remarks for ${student.first_name} ${student.last_name}`} value={draft.remarks} onChange={(event) => updateScore(student.id, { remarks: event.target.value })} disabled={!canManageScores} maxLength={500} className="min-h-[40px] w-48 rounded-md border border-line-strong bg-surface px-2 text-xs" placeholder="Optional remarks" /></td>
                       </tr>;
                     })}
                   </tbody>
