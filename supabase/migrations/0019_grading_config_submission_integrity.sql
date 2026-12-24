@@ -81,6 +81,21 @@ begin
     return new;
   end if;
 
+  if old.status = 'published' and new.status = 'superseded'
+     and new.definition_json is not distinct from old.definition_json
+     and new.configuration_id = old.configuration_id
+     and new.version_number = old.version_number
+     and new.submitted_by is not distinct from old.submitted_by
+     and new.submitted_at is not distinct from old.submitted_at
+     and new.published_by is not distinct from old.published_by
+     and new.published_at is not distinct from old.published_at then
+    if not private.has_permission(new.school_id, 'grading.approve') then
+      raise exception 'The grading.approve permission is required to supersede a published configuration.'
+        using errcode = '42501';
+    end if;
+    return new;
+  end if;
+
   if old.status = 'draft' and new.status = 'draft' then
     if not private.has_permission(new.school_id, 'grading.draft') then
       raise exception 'The grading.draft permission is required to edit a draft.'
@@ -105,8 +120,8 @@ begin
       raise exception 'Submitted grading configuration content and provenance are locked.'
         using errcode = '22000';
     end if;
-    if old.status = 'in_review' and not private.has_permission(new.school_id, 'grading.approve') then
-      raise exception 'Only an authorized reviewer may update review notes.'
+    if not private.has_permission(new.school_id, 'grading.approve') then
+      raise exception 'Only an authorized reviewer may update submitted configuration review notes.'
         using errcode = '42501';
     end if;
     return new;
