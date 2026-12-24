@@ -278,7 +278,7 @@ jobs:
             run_sql supabase/migrations/0014_published_report_portal_metadata.sql
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ]; then
+          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ]; then
             run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
             run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
             run_sql supabase/migrations/0016_grading_config_review_workflow.sql
@@ -294,7 +294,7 @@ jobs:
             run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
             run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ]; then
+          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ]; then
             run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
           else
             echo "Migration 0022 is already present; skipping reapplication."
