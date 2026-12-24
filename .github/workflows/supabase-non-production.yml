@@ -185,7 +185,6 @@ jobs:
           elif [ "$DB_MODE" = "resume_after_0014" ]; then
             echo "Resuming from verified post-migration-0014 checkpoint."
             run_sql supabase/tests/0004_grading_and_results_rls_test.sql
-            run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
             run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           else
@@ -214,3 +213,6 @@ jobs:
           run_sql supabase/tests/0012_grading_config_submission_integrity_test.sql
           run_sql supabase/migrations/0020_announcement_author_attribution.sql
           run_sql supabase/tests/0013_announcement_author_attribution_test.sql
+          run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
+          run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
+          run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
