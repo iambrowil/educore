@@ -23,8 +23,8 @@ describe('calculateNumericGrade', () => {
       { component_id: 'ww', earned_score: 15 },
       { component_id: 'pt', earned_score: 40 },
     ]);
-    expect(result.raw_percentage).toBe(75);
-    expect(result.final_percentage).toBe(75);
+    expect(result.raw_percentage).toBe(78);
+    expect(result.final_percentage).toBe(78);
     expect(result.component_results.map((item) => item.weighted_contribution)).toEqual([30, 48]);
   });
 
