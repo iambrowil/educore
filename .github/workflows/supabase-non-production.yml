@@ -259,3 +259,4 @@ jobs:
           run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
           run_sql supabase/tests/0015_unpublished_academic_data_staff_only_test.sql
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
+          run_sql supabase/tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql
