@@ -167,6 +167,13 @@ jobs:
                 then 'resume_after_0021'
               when to_regclass('public.student_progression_decisions') is not null
                and to_regprocedure('public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text)') is not null
+               and not has_table_privilege('anon', 'public.student_progression_decisions', 'SELECT')
+               and not has_table_privilege('authenticated', 'public.student_progression_decisions', 'INSERT')
+               and not has_table_privilege('authenticated', 'public.student_progression_decisions', 'UPDATE')
+               and not has_table_privilege('authenticated', 'public.student_progression_decisions', 'DELETE')
+                then 'resume_after_0025'
+              when to_regclass('public.student_progression_decisions') is not null
+               and to_regprocedure('public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text)') is not null
                 then 'resume_after_0024'
               when to_regclass('public.schools') is not null
                and to_regprocedure('private.prepare_report_snapshot()') is not null
@@ -217,7 +224,7 @@ jobs:
               else 'unknown'
             end
           ")"
-          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ] && [ "$state" != "resume_after_0023" ] && [ "$state" != "resume_after_0024" ]; then
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ] && [ "$state" != "resume_after_0023" ] && [ "$state" != "resume_after_0024" ] && [ "$state" != "resume_after_0025" ]; then
             echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022, or post-migration-0023 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
@@ -265,6 +272,10 @@ jobs:
             echo "Resuming from verified post-migration-0022 checkpoint; skip already-applied migrations and historical tests."
           elif [ "$DB_MODE" = "resume_after_0023" ]; then
             echo "Resuming from verified post-migration-0023 checkpoint; skip already-applied migrations and historical tests."
+          elif [ "$DB_MODE" = "resume_after_0024" ]; then
+            echo "Resuming from verified post-migration-0024 checkpoint; apply privilege hardening migration."
+          elif [ "$DB_MODE" = "resume_after_0025" ]; then
+            echo "Resuming from verified post-migration-0025 checkpoint; skip applied migrations."
           else
             echo "::error::Unknown database mode; refusing to apply SQL."
             exit 1
@@ -278,7 +289,7 @@ jobs:
             run_sql supabase/migrations/0014_published_report_portal_metadata.sql
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ]; then
+          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ]; then
             run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
             run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
             run_sql supabase/migrations/0016_grading_config_review_workflow.sql
@@ -294,20 +305,25 @@ jobs:
             run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
             run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ]; then
+          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ]; then
             run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
           else
             echo "Migration 0022 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ]; then
+          if [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ]; then
             run_sql supabase/migrations/0023_report_snapshot_pgcrypto_schema_fix.sql
           else
             echo "Migration 0023 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0024" ]; then
+          if [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ]; then
             run_sql supabase/migrations/0024_student_progression_decisions.sql
           else
             echo "Migration 0024 is already present; skipping reapplication."
+          fi
+          if [ "$DB_MODE" != "resume_after_0025" ]; then
+            run_sql supabase/migrations/0025_student_progression_decision_privileges.sql
+          else
+            echo "Migration 0025 is already present; skipping reapplication."
           fi
           run_sql supabase/tests/0015_unpublished_academic_data_staff_only_test.sql
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
