@@ -320,3 +320,38 @@ export async function saveTemplateMappings(params: {
   if (insertError) return { ok: false, error: 'Could not save reviewed mappings. Check that Migration 0017 is applied and your role has templates.manage permission.' };
   return { ok: true };
 }
+
+
+export interface SavedTemplateMapping {
+  id: string;
+  sheet_name: string;
+  row_number: number;
+  column_letter: string;
+  detected_header: string;
+  mapped_field: string;
+  confidence_score: number;
+  is_manual_override: boolean;
+  component_label: string | null;
+  max_score: number | null;
+  weight_percent: number | null;
+  warning_note: string | null;
+}
+
+export async function fetchTemplateMappings(
+  schoolId: string,
+  versionId: string,
+): Promise<ServiceResult<SavedTemplateMapping[]>> {
+  if (!supabase) return { ok: false, error: 'Supabase is not configured.' };
+  const { data, error } = await supabase
+    .from('template_interpretation_mappings')
+    .select('id, sheet_name, row_number, column_letter, detected_header, mapped_field, confidence_score, is_manual_override, component_label, max_score, weight_percent, warning_note')
+    .eq('school_id', schoolId)
+    .eq('template_version_id', versionId)
+    .order('sheet_name', { ascending: true })
+    .order('row_number', { ascending: true })
+    .order('column_letter', { ascending: true });
+  if (error) {
+    return { ok: false, error: 'Could not load reviewed mappings. Confirm Migration 0008 and your template access.' };
+  }
+  return { ok: true, data: (data ?? []) as SavedTemplateMapping[] };
+}
