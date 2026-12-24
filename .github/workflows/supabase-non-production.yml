@@ -289,7 +289,7 @@ jobs:
             echo "Resuming from verified post-migration-0026 checkpoint; apply existing-student placement migration."
           elif [ "$DB_MODE" = "resume_after_0027" ]; then
             echo "Resuming from verified post-migration-0027 checkpoint; apply section transfer migration."
-          elif [ "$DB_MODE" = "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          elif [ "$DB_MODE" = "resume_after_0028" ]; then
             echo "Resuming from verified post-migration-0028 checkpoint; apply atomic bulk progression migration."
           elif [ "$DB_MODE" = "resume_after_0029" ]; then
             echo "Resuming from verified post-migration-0029 checkpoint; skip applied migrations."
@@ -306,7 +306,7 @@ jobs:
             run_sql supabase/migrations/0014_published_report_portal_metadata.sql
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
             run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
             run_sql supabase/migrations/0016_grading_config_review_workflow.sql
@@ -322,27 +322,27 @@ jobs:
             run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
             run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
           fi
-          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
           else
             echo "Migration 0022 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0023_report_snapshot_pgcrypto_schema_fix.sql
           else
             echo "Migration 0023 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0024_student_progression_decisions.sql
           else
             echo "Migration 0024 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0025_student_progression_decision_privileges.sql
           else
             echo "Migration 0025 is already present; skipping reapplication."
           fi
-          if [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0026_atomic_student_enrollment.sql
           else
             echo "Migration 0026 is already present; skipping reapplication."
@@ -354,7 +354,7 @@ jobs:
           run_sql supabase/tests/0018_grade_workflow_state_machine_test.sql
           run_sql supabase/tests/0019_student_progression_decisions_test.sql
           run_sql supabase/tests/0020_atomic_student_enrollment_test.sql
-          if [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028"  && [ "$DB_MODE" != "resume_after_0029" ]; then
+          if [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
             run_sql supabase/migrations/0027_existing_student_section_placement.sql
           else
             echo "Migration 0027 is already present; skipping reapplication."
