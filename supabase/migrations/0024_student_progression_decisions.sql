@@ -82,6 +82,9 @@ begin
   if p_decision not in ('promoted', 'retained', 'graduated', 'transferred_out') then
     raise exception 'Invalid progression decision.' using errcode = '22023';
   end if;
+  if p_decision = 'retained' and char_length(trim(coalesce(p_reason, ''))) = 0 then
+    raise exception 'A reason is required for a retention decision.' using errcode = '23514';
+  end if;
 
   select * into v_source
   from public.student_section_enrollments
@@ -122,7 +125,8 @@ begin
     where school_id = p_school_id
       and id = p_target_section_id
       and school_year_id = p_target_school_year_id
-      and status = 'active';
+      and status = 'active'
+    for update;
     if not found then
       raise exception 'Target section must be active and belong to the target school year.'
         using errcode = '23514';
@@ -134,6 +138,9 @@ begin
     select gl.* into v_target_grade
     from public.grade_levels gl
     where gl.school_id = p_school_id and gl.id = v_target_section.grade_level_id;
+    if v_source_grade.id is null or v_target_grade.id is null then
+      raise exception 'Source and target sections must reference valid grade levels.' using errcode = '23514';
+    end if;
     if p_decision = 'retained' and v_target_grade.sort_order <> v_source_grade.sort_order then
       raise exception 'Retention requires a target section at the same grade level.' using errcode = '23514';
     end if;
@@ -170,7 +177,7 @@ begin
 
   update public.student_section_enrollments
   set enrollment_status = case when p_decision = 'transferred_out' then 'transferred_out' else 'completed' end,
-      effective_to = coalesce(effective_to, current_date)
+      effective_to = coalesce(effective_to, greatest(current_date, effective_from))
   where school_id = p_school_id and id = p_source_enrollment_id;
 
   if p_decision in ('promoted', 'retained') then
