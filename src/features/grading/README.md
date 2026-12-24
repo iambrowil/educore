@@ -1,27 +1,31 @@
 # EduCore grading calculation engine
 
-The calculation module is deliberately pure: it accepts an approved configuration definition and supplied assessment evidence, then returns a deterministic result. It does not read student records, write grades, publish results, or infer school policy.
+EduCore has one canonical grading engine: `calculationEngine.ts`. Both the trusted server-side grade-submission workflow and the historical snapshot replay use this engine. Keep calculation rules centralized; do not introduce a second implementation for the same gradebook path.
 
-## Supported numeric methods
+## Trusted submission path
 
-- `weighted_components`: each component percentage is multiplied by its configured weight. All component weights must be present, within 0–100, and total 100%.
-- `total_points`: total earned points divided by total possible points. Component weights are not used.
-- `rubric_aggregation`: weighted aggregation of numeric rubric-criterion scores. Each criterion is treated as a component and all criterion weights must total 100%.
+1. The teacher's signed-in request is checked against the active school membership and `assessments.manage_assigned` permission.
+2. The server verifies the teacher's assignment to the class offering.
+3. It loads exactly one active, published grading-configuration version through the teacher's RLS-scoped Supabase client.
+4. It loads the active roster, assessments, and saved evidence; each assessment must belong to the assigned published configuration.
+5. `calculateLearnerResult` computes each learner's result on the server.
+6. A service-role client writes calculation drafts; the database submission RPC rechecks the live configuration, roster, assessment, and evidence snapshot before creating a submission batch.
+7. An independent reviewer approves/finalizes the batch. Publication is a separate operation that creates immutable report snapshots.
 
-Scores must be supplied exactly once for every configured component. Missing, duplicate, unknown, negative, non-finite, and over-maximum scores are rejected.
+The service-role key is server-only. Browser clients cannot write computed results directly.
 
-## Non-numeric evidence
+## Calculation behavior
 
-- `evaluateCompetencies` counts mastered, developing, and not-yet-mastered competencies. Its mastery percentage is descriptive evidence, not a report-card grade.
-- `collectDescriptiveEvidence` preserves criterion comments without converting them into numbers.
+- Numerical and rubric components are weighted using the weights in the published configuration.
+- Missing evidence follows the configuration's explicit `zero`, `exclude`, or `incomplete` policy.
+- Entire components that are excused or exempt may have their weight redistributed, with a warning. A weighted component with no active assessment items is invalid.
+- Competency evidence produces a descriptive mastery summary, not a fabricated numeric grade.
+- Descriptive evidence remains qualitative and is not converted into an average.
+- Conversion/transmutation and rounding use only the rules stored in the approved configuration. No default DepEd grading table is silently applied.
+- Every result carries the engine version and a reproducible input snapshot/fingerprint.
 
-## Transmutation
+## Integrity boundaries
 
-`applyTransmutation` accepts an explicit table of raw-score ranges and grade values. It validates range bounds, coverage for the requested score, and overlap. **No DepEd or school transmutation table is bundled.** A school must configure and approve the exact applicable table before using this function.
+The engine rejects invalid scores, unknown or duplicate score rows, invalid component weights, and weighted components without active assessment items. Database constraints and the submission RPC provide additional school-scope, authorization, stale-snapshot, immutability, and audit protections.
 
-## Deliberate boundaries
-
-- The module does not decide DepEd component percentages, grading-period policy, minimum passing marks, transmutation, rounding, or special-case rules.
-- The module does not execute Excel formulas/macros or import spreadsheet-calculated values.
-- The module does not fetch data or persist results.
-- Only the calculation functions are implemented at this stage. Connecting them to gradebook submissions requires a separate server/database workflow that verifies the published configuration version, class offering assignment, teacher authorization, and audit trail.
+The synthetic presets and their tests are development fixtures only. They are not official DepEd grading policy and must never be treated as a school's approved configuration.
