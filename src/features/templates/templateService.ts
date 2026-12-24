@@ -311,14 +311,12 @@ export async function saveTemplateMappings(params: {
   if (rows.some((row) => (row.max_score !== null && (!Number.isFinite(row.max_score) || row.max_score <= 0)) || (row.weight_percent !== null && (!Number.isFinite(row.weight_percent) || row.weight_percent < 0 || row.weight_percent > 100)))) {
     return { ok: false, error: 'Mapping scores must be positive numbers and weights must be between 0 and 100.' };
   }
-  const { error: deleteError } = await supabase
-    .from('template_interpretation_mappings')
-    .delete()
-    .eq('school_id', params.schoolId)
-    .eq('template_version_id', params.versionId);
-  if (deleteError) return { ok: false, error: 'Could not replace prior mapping draft. No new mappings were saved.' };
   if (rows.length === 0) return { ok: true };
-  const { error: insertError } = await supabase.from('template_interpretation_mappings').insert(rows);
-  if (insertError) return { ok: false, error: 'Could not save reviewed mappings. Check templates.manage permission and the selected template version.' };
+  const { error: insertError } = await supabase
+    .from('template_interpretation_mappings')
+    .upsert(rows, {
+      onConflict: 'school_id,template_version_id,sheet_name,row_number,column_letter',
+    });
+  if (insertError) return { ok: false, error: 'Could not save reviewed mappings. Check that Migration 0017 is applied and your role has templates.manage permission.' };
   return { ok: true };
 }
