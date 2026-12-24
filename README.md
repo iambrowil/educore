@@ -15,8 +15,10 @@ A configurable, DepEd-aligned school management platform foundation designed for
 - **Database:** migrations `0001`–`0023` have been applied to the dedicated disposable non-production Supabase project. The manual workflow [#51517834959](https://github.com/iambrowil/educore/actions/runs/51517834959) passed SQL integrity tests `0015`–`0018`, including synthetic student/guardian report-access checks.
 - **Important limitation:** these checks do not constitute a full live multi-account acceptance test. Teacher assignment boundaries, reviewer/principal separation, grade return/resubmission, publication, invitation email delivery, and end-to-end school workflows still need dedicated test accounts and synthetic records.
 - **Production gate:** staff access remains gated while remaining staff pages are migrated from browser-local data to database-backed identity and records. The student portal currently supports read-only access to the learner's own published academic snapshots; broader student communications/account features are not production-ready.
-- **Hosting gate:** no production deployment has been performed. Render preview/deployment configuration and server-only secrets must be reviewed before any deployment.
-- **Release controls:** no PR merge, production database migration, or production deployment has been performed. The non-production database workflow is manual-only.
+- **Preview hosting:** Render preview service is live on commit `fdaffdfcf61016dfd1cf7823b30b8c3ec3a2c6cc`, which is behind the current feature branch. Automatic deploys are disabled, so it does not automatically receive new commits. A previous preview startup attempt failed when `DEVELOPER_PASSCODE` was not configured; a later deploy started the server successfully.
+- **Production hosting:** the Render `educore` service tracks `main`. Its latest deploy attempt (`dep-dcm75hcs728c73a70lu0`) failed because `DEVELOPER_PASSCODE` is missing from that service's environment. Do not treat the production service as healthy until the required server-side secret is configured and a deploy is verified live.
+- **Release gate:** no successful production release of this feature branch has occurred. Review server-only secrets, complete the remaining staff data migration, and perform multi-account acceptance tests before rollout.
+- **Release controls:** PR #6 remains unmerged; no production database migration or successful production deployment has occurred. The non-production database workflow is manual-only.
 
 ## Development Progress
 
