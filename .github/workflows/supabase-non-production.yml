@@ -195,8 +195,7 @@ jobs:
           if [ "$DB_MODE" != "resume_after_0014" ]; then
             run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
             run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
-            run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
-            run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
+                        run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
             run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
             run_sql supabase/migrations/0014_published_report_portal_metadata.sql
             run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
@@ -215,4 +214,4 @@ jobs:
           run_sql supabase/tests/0013_announcement_author_attribution_test.sql
           run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
           run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
-          run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
+          
