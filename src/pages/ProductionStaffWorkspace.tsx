@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from '../features/auth/AuthContext';
 import { AcademicStructurePage } from './AcademicStructurePage';
@@ -15,7 +16,7 @@ function AccessDenied({ message }: { message: string }) {
   );
 }
 
-function PermissionRoute({ permission, children }: { permission: string; children: React.ReactNode }) {
+function PermissionRoute({ permission, children }: { permission: string; children: ReactNode }) {
   const { hasPermission } = useAuth();
   return hasPermission(permission)
     ? <>{children}</>
@@ -56,7 +57,7 @@ function WorkspaceHome() {
 }
 
 export function ProductionStaffWorkspace() {
-  const { activeMembership, hasPermission } = useAuth();
+  const { activeMembership } = useAuth();
   if (!activeMembership) return <AccessDenied message="An active school membership is required." />;
   return (
     <Routes>
