@@ -34,7 +34,7 @@ function PermissionAnyRoute({ permissions, children }: { permissions: string[]; 
 }
 
 function WorkspaceHome() {
-  const { activeMembership, profile, hasPermission, signOut } = useAuth();
+  const { activeMembership, memberships, profile, hasPermission, setActiveSchoolId, signOut } = useAuth();
   const school = activeMembership?.school;
   const links = [
     { to: '/academic', title: 'School operations', detail: 'School years, curricula, subjects, sections, student masterlist, teachers and class offerings.', permission: 'academics.read' },
@@ -48,10 +48,25 @@ function WorkspaceHome() {
   return (
     <main className="mx-auto w-full max-w-5xl space-y-6 p-4 text-ink sm:p-6">
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-5">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">EduCore · Database-backed workspace</p>
           <h1 className="mt-1 text-2xl font-semibold">{school?.name ?? 'School workspace'}</h1>
           <p className="mt-1 text-sm text-ink-secondary">{profile?.display_name} · {activeMembership?.roles.map((r) => r.label).join(', ')}</p>
+          {memberships.length > 1 && (
+            <label className="mt-3 block max-w-sm text-xs font-medium text-ink-secondary">
+              Active school
+              <select
+                value={activeMembership?.school_id ?? ''}
+                onChange={(event) => setActiveSchoolId(event.target.value)}
+                className="mt-1 block min-h-[42px] w-full rounded-md border border-line bg-surface px-3 text-sm text-ink"
+                aria-label="Choose active school"
+              >
+                {memberships.map((membership) => (
+                  <option key={membership.school_id} value={membership.school_id}>{membership.school.name}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
         <button className="rounded-md border border-line px-3 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
       </header>
