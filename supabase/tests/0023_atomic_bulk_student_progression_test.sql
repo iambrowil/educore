@@ -4,6 +4,7 @@ begin;
 do $$
 declare
   v_def text;
+  v_is_security_definer boolean;
 begin
   if to_regprocedure('public.record_student_progression_batch(uuid, uuid, jsonb)') is null then
     raise exception 'FAIL: bulk progression RPC is missing.';
@@ -13,8 +14,18 @@ begin
     'public.record_student_progression_batch(uuid, uuid, jsonb)'::regprocedure
   ));
 
-  if position('security invoker' in v_def) = 0 then
-    raise exception 'FAIL 0023-A: RPC is not SECURITY INVOKER.';
+  select p.prosecdef
+    into v_is_security_definer
+  from pg_proc p
+  join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname = 'public'
+    and p.proname = 'record_student_progression_batch'
+    and pg_get_function_identity_arguments(p.oid) = 'p_school_id uuid, p_target_school_year_id uuid, p_decisions jsonb';
+
+  -- SECURITY INVOKER is PostgreSQL's default, so pg_get_functiondef omits the phrase.
+  -- Inspect prosecdef directly: false means the function runs with caller privileges.
+  if v_is_security_definer is distinct from false then
+    raise exception 'FAIL 0023-A: RPC must run as SECURITY INVOKER (prosecdef=false).';
   end if;
   if position('private.has_permission' in v_def) = 0
      or position('academics.manage' in v_def) = 0 then
