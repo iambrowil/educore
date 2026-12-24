@@ -74,7 +74,6 @@ export function TeacherGradebookPage() {
   const [config, setConfig] = useState<ConfigVersion | null>(null);
   const [items, setItems] = useState<AssessmentItem[]>([]);
   const [selectedItemId, setSelectedItemId] = useState('');
-  const [scores, setScores] = useState<Record<string, ScoreDraft>>({});
   const [matrixScores, setMatrixScores] = useState<Record<string, Record<string, ScoreDraft>>>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -131,7 +130,6 @@ export function TeacherGradebookPage() {
       setConfig(null);
       setItems([]);
       setSelectedItemId('');
-      setScores({});
       setMatrixScores({});
       setScoresDirty(false);
       return;
@@ -192,36 +190,6 @@ export function TeacherGradebookPage() {
     }
   }, [schoolId, selectedOfferingId]);
 
-  const loadScores = useCallback(async () => {
-    if (!supabase || !schoolId || !selectedItemId) {
-      setScores({});
-      setScoresDirty(false);
-      return;
-    }
-    const { data, error: scoreError } = await supabase.from('assessment_scores')
-      .select('student_id, score_status, numeric_score, descriptive_value, rubric_levels_json, competency_rating, remarks')
-      .eq('school_id', schoolId).eq('assessment_item_id', selectedItemId);
-    if (scoreError) {
-      setError('Could not load saved assessment scores.');
-      return;
-    }
-    const next: Record<string, ScoreDraft> = {};
-    for (const row of data ?? []) {
-      const rubric = row.rubric_levels_json && typeof row.rubric_levels_json === 'object'
-        ? String((row.rubric_levels_json as Record<string, unknown>).level_key ?? '')
-        : '';
-      next[row.student_id] = {
-        status: row.score_status as ScoreStatus,
-        numeric: row.numeric_score === null ? '' : String(row.numeric_score),
-        descriptive: row.descriptive_value ?? '',
-        rubric,
-        competency: (row.competency_rating ?? '') as CompetencyRating | '',
-        remarks: row.remarks ?? '',
-      };
-    }
-    setScores(next);
-    setScoresDirty(false);
-  }, [schoolId, selectedItemId]);
 
   useEffect(() => { void loadOfferings(); }, [loadOfferings]);
   useEffect(() => { void loadOfferingData(); }, [loadOfferingData]);
@@ -250,8 +218,6 @@ export function TeacherGradebookPage() {
     void loadSubmissionStatus();
     return () => { active = false; };
   }, [schoolId, selectedOfferingId, notice]);
-
-  useEffect(() => { void loadScores(); }, [loadScores]);
 
   const loadMatrixScores = useCallback(async () => {
     if (!supabase || !schoolId || items.length === 0) {
@@ -343,7 +309,7 @@ export function TeacherGradebookPage() {
   };
 
   const handleSaveScores = async () => {
-    if (!supabase || !schoolId || !selectedItem || !canManageScores) return;
+    if (!supabase || !schoolId || items.length === 0 || !canManageScores) return;
     if (students.length === 0) {
       setNotice('There are no enrolled learners to save.');
       return;
@@ -380,7 +346,14 @@ export function TeacherGradebookPage() {
          (item.max_score !== null && row.numeric_score > item.max_score));
     });
     if (invalidNumeric) {
-      setError(`Enter valid numerical scores from 0 to ${selectedItem.max_score ?? 'the allowed maximum'} or mark the learner missing/excused/exempt.`);
+      const invalidItem = rows.find((row) => {
+        const item = items.find((candidate) => candidate.id === row.assessment_item_id);
+        return row.score_status === 'recorded' && item?.assessment_mode === 'numerical' &&
+          (row.numeric_score === null || !Number.isFinite(row.numeric_score) || row.numeric_score < 0 ||
+           (item.max_score !== null && row.numeric_score > item.max_score));
+      });
+      const invalidAssessment = items.find((item) => item.id === invalidItem?.assessment_item_id);
+      setError(`Check recorded scores for ${invalidAssessment?.title ?? 'the numerical assessment'}; enter a value from 0 to ${invalidAssessment?.max_score ?? 'the allowed maximum'} or mark the learner missing/excused/exempt.`);
       setSaving(false);
       return;
     }
