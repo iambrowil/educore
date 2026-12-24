@@ -28,7 +28,7 @@ begin
   if auth.uid() is null then
     raise exception 'Authentication is required.' using errcode = '42501';
   end if;
-  if jsonb_typeof(p_decisions) <> 'array' then
+  if p_decisions is null or jsonb_typeof(p_decisions) <> 'array' then
     raise exception 'Batch decisions must be a JSON array.' using errcode = '22023';
   end if;
 
