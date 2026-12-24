@@ -290,6 +290,33 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
   const readinessBlockedCount = readinessChecks.filter((item) => item.status === 'blocked').length;
   const readinessWarningCount = readinessChecks.filter((item) => item.status === 'warning').length;
 
+  const exportReadinessReport = () => {
+    if (!sourceYear || !targetYear) return;
+    const generatedAt = new Date().toISOString();
+    const headers = ['Report Generated', 'Source School Year', 'Target School Year', 'Overall Status', 'Blockers', 'Warnings', 'Check', 'Status', 'Details'];
+    const overallStatus = readinessBlockedCount > 0 ? 'Blocked' : readinessWarningCount > 0 ? 'Review warnings' : 'Checks passed';
+    const rows = readinessChecks.map((check) => [
+      generatedAt,
+      sourceYear.label,
+      targetYear.label,
+      overallStatus,
+      readinessBlockedCount,
+      readinessWarningCount,
+      check.label,
+      check.status,
+      check.detail,
+    ].map(csvCell).join(','));
+    const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `educore-rollover-readiness-${sourceYear.code}-to-${targetYear.code}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setError(''); setNotice('');
     if (!schoolId || !sourceYear || !targetYear || !selectedEnrollment || !canManage || !isLive) {
@@ -575,7 +602,10 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div><h4 className="text-sm font-semibold text-ink">School-year readiness checklist</h4>
               <p className="mt-1 text-xs text-ink-muted">A read-only operational check. Resolve blockers before treating the target-year roster as ready.</p></div>
-            <p className="text-xs font-semibold text-ink">{readinessBlockedCount} blocker(s) · {readinessWarningCount} warning(s)</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold text-ink">{readinessBlockedCount} blocker(s) · {readinessWarningCount} warning(s)</p>
+              <button type="button" onClick={exportReadinessReport} disabled={!sourceYear || !targetYear} className="min-h-[38px] rounded-md border border-line-strong bg-surface px-3 py-2 text-xs font-medium text-ink disabled:opacity-50">Export readiness CSV</button>
+            </div>
           </div>
           <ul className="mt-3 divide-y divide-line">
             {readinessChecks.map((check) => <li key={check.label} className="flex flex-wrap items-start justify-between gap-3 py-3">
