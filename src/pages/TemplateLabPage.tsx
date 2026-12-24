@@ -217,22 +217,38 @@ export function TemplateLabPage() {
         }
       />
 
-      <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-navy/30 bg-navy-soft/55 px-5 py-4">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-navy">
-            Looking to attach your DepEd E-Class Record (.xlsx) per subject &amp; grade level?
-          </p>
-          <p className="mt-0.5 text-xs text-ink-secondary">
-            Admins can upload ECR workbooks, set WW / PT / Exam weights, and publish them directly to Faculty Gradebook &amp; Student Summaries.
+      <section className="space-y-4 rounded-lg border border-line bg-surface px-5 py-5">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">ECR setup workflow</p>
+          <h2 className="mt-1 text-base font-semibold text-ink">From Excel workbook to an approved grading configuration</h2>
+          <p className="mt-1 max-w-3xl text-sm leading-relaxed text-ink-secondary">
+            EduCore does not publish an uploaded spreadsheet straight into student records. It inspects the workbook, lets an authorized staff member review column mappings, and turns those mappings into a proposed grading-configuration draft.
           </p>
         </div>
-        <Link
-          to="/admin?tab=ecr"
-          className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover"
-        >
-          Open Admin → ECR Templates
-          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </Link>
+        <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ['1', 'Inspect', 'Upload a blank or anonymized .xlsx file. Workbook formulas are inspected, never executed.'],
+            ['2', 'Map', 'Review detected headers and correct every uncertain column mapping.'],
+            ['3', 'Configure', 'Generate a proposed grading draft, then confirm weights and computation rules.'],
+            ['4', 'Approve', 'Submit for independent review. Only an approved and published configuration can be used officially.'],
+          ].map(([number, heading, detail]) => (
+            <li key={number} className="min-w-0 border-l-2 border-navy/30 pl-3">
+              <span className="text-xs font-semibold text-navy">STEP {number}</span>
+              <h3 className="mt-1 text-sm font-semibold text-ink">{heading}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{detail}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link
+            to="/grading-configurations"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover"
+          >
+            Continue to grading configurations
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+          <Link to="/admin" className="text-xs font-medium text-navy underline underline-offset-2">Back to school workspace</Link>
+        </div>
       </section>
 
       {!isLive && (
