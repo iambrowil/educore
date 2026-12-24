@@ -5,9 +5,9 @@ import { fetchSchoolTemplates, fetchTemplateMappings } from '../features/templat
 import type { SavedTemplateRecord, SavedTemplateVersionRecord } from '../features/templates/templateTypes';
 
 type GradingComponent = {
-  component_id?: string;
+  key?: string;
   label?: string;
-  component_type?: string;
+  assessment_mode?: 'numerical' | 'descriptive' | 'rubric' | 'competency';
   max_score?: number | null;
   weight_percent?: number | null;
   [key: string]: unknown;
@@ -34,12 +34,18 @@ type VersionRow = {
 
 const STARTER_DEFINITION = {
   schema_version: 1,
+  config_id: 'draft',
+  config_version: 1,
+  title: 'Draft grading configuration',
   assessment_approach: 'numerical',
+  is_synthetic_preset: false,
+  missing_score_policy: 'incomplete',
+  rounding_mode: 'half_up',
+  rounding_decimals: 0,
+  passing_threshold: null,
   components: [],
-  computation: {
-    method: 'weighted_components',
-    rounding: 'school_approved',
-  },
+  conversion_scale: [],
+  computation: { method: 'review_required', rounding: 'not_configured' },
   notes: 'Draft only. Define and review every component, weight, and computation rule before approval.',
 };
 
@@ -87,7 +93,7 @@ export function ProductionGradingConfigurationsPage() {
   const addComponent = () => {
     updateDefinitionField('components', [
       ...editableComponents,
-      { component_id: `manual_component_${editableComponents.length + 1}`, label: 'New grading component', component_type: 'written_work', max_score: null, weight_percent: null, manually_reviewed: true },
+      { key: `manual_component_${editableComponents.length + 1}`, label: 'New grading component', assessment_mode: 'numerical', max_score: null, weight_percent: 0, manually_reviewed: true },
     ]);
   };
   const definedWeights = editableComponents
@@ -257,9 +263,11 @@ export function ProductionGradingConfigurationsPage() {
     }
     const componentTargets = new Set(['written_work', 'performance_task', 'period_exam', 'rubric_criterion', 'competency_code', 'descriptive_note']);
     const components = result.data.filter((row) => componentTargets.has(row.mapped_field)).map((row) => ({
-      component_id: `${row.sheet_name}!${row.column_letter}${row.row_number}`,
+      key: `${row.sheet_name}!${row.column_letter}${row.row_number}`,
       label: row.component_label?.trim() || row.detected_header || row.mapped_field,
-      component_type: row.mapped_field,
+      assessment_mode: row.mapped_field === 'rubric_criterion' ? 'rubric'
+        : row.mapped_field === 'competency_code' ? 'competency'
+        : row.mapped_field === 'descriptive_note' ? 'descriptive' : 'numerical',
       source: { sheet_name: row.sheet_name, header_cell: `${row.column_letter}${row.row_number}`, detected_header: row.detected_header },
       max_score: row.max_score,
       weight_percent: row.weight_percent,
@@ -274,6 +282,15 @@ export function ProductionGradingConfigurationsPage() {
     }
     const proposedDefinition = {
       schema_version: 1,
+      config_id: 'template-proposal',
+      config_version: 1,
+      title: `${selectedTemplate.title} — Proposed Grading Configuration`,
+      is_synthetic_preset: false,
+      missing_score_policy: 'incomplete',
+      rounding_mode: 'half_up',
+      rounding_decimals: 0,
+      passing_threshold: null,
+      conversion_scale: [],
       generation: {
         method: 'template_mapping_import',
         status: 'draft_requires_human_review',
@@ -468,18 +485,16 @@ export function ProductionGradingConfigurationsPage() {
               {editableComponents.length === 0 ? (
                 <p className="rounded-md bg-canvas p-3 text-sm text-ink-secondary">No components yet. Add one manually or generate a proposal from a reviewed template.</p>
               ) : editableComponents.map((component, index) => (
-                <div key={String(component.component_id ?? index)} className="grid gap-2 rounded-md bg-canvas p-3 sm:grid-cols-12">
+                <div key={String(component.key ?? index)} className="grid gap-2 rounded-md bg-canvas p-3 sm:grid-cols-12">
                   <label className="text-xs font-medium sm:col-span-5">Component name
                     <input value={String(component.label ?? '')} onChange={(event) => updateComponent(index, 'label', event.target.value)} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm" />
                   </label>
-                  <label className="text-xs font-medium sm:col-span-3">Component type
-                    <select value={String(component.component_type ?? 'written_work')} onChange={(event) => updateComponent(index, 'component_type', event.target.value)} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm">
-                      <option value="written_work">Written work</option>
-                      <option value="performance_task">Performance task</option>
-                      <option value="period_exam">Periodical exam</option>
-                      <option value="rubric_criterion">Rubric criterion</option>
-                      <option value="competency_code">Competency</option>
-                      <option value="descriptive_note">Descriptive note</option>
+                  <label className="text-xs font-medium sm:col-span-3">Assessment mode
+                    <select value={String(component.assessment_mode ?? 'numerical')} onChange={(event) => updateComponent(index, 'assessment_mode', event.target.value)} className="mt-1 block w-full rounded border border-line bg-surface px-2 py-2 text-sm">
+                      <option value="numerical">Numerical</option>
+                      <option value="rubric">Rubric</option>
+                      <option value="competency">Competency</option>
+                      <option value="descriptive">Descriptive</option>
                     </select>
                   </label>
                   <label className="text-xs font-medium sm:col-span-2">Maximum score
@@ -502,11 +517,9 @@ export function ProductionGradingConfigurationsPage() {
                 <label className="text-sm font-medium">Computation method
                   <select value={String((parsedDefinitionForEditor.computation as Record<string, unknown> | undefined)?.method ?? 'review_required')} onChange={(event) => updateDefinitionField('computation', { ...(parsedDefinitionForEditor.computation as Record<string, unknown> ?? {}), method: event.target.value })} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
                     <option value="review_required">Not configured — review required</option>
-                    <option value="weighted_components">Weighted components</option>
-                    <option value="total_points">Total points</option>
-                    <option value="rubric_aggregation">Rubric aggregation</option>
-                    <option value="competency_mastery">Competency mastery</option>
-                    <option value="descriptive_only">Descriptive only</option>
+                    <option value="weighted_components">Weighted numerical / rubric components</option>
+                    <option value="competency_mastery">Competency evidence only</option>
+                    <option value="descriptive_only">Descriptive evidence only</option>
                   </select>
                 </label>
                 <label className="text-sm font-medium">Rounding rule
@@ -515,7 +528,6 @@ export function ProductionGradingConfigurationsPage() {
                     <option value="nearest_integer">Nearest integer</option>
                     <option value="one_decimal">One decimal place</option>
                     <option value="two_decimals">Two decimal places</option>
-                    <option value="school_approved">School-approved rule</option>
                   </select>
                 </label>
               </div>
