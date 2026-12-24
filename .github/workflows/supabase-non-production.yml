@@ -56,21 +56,47 @@ jobs:
           import sys
           from urllib.parse import urlparse
 
-          parsed = urlparse(sys.argv[1])
+          raw_url = sys.argv[1]
           project_ref = sys.argv[2]
+          try:
+              parsed = urlparse(raw_url)
+              scheme = parsed.scheme
+              hostname = parsed.hostname or ""
+              username = parsed.username or ""
+              has_password = bool(parsed.password)
+          except ValueError as exc:
+              print(f"Connection URL parse error: {type(exc).__name__}")
+              raise SystemExit("Refusing database target: malformed connection URL.") from None
+
           direct_host = f"db.{project_ref}.supabase.co"
-          pooler_host = (parsed.hostname or "").endswith(".pooler.supabase.com")
-          direct_match = parsed.hostname == direct_host and parsed.username in (
-              "postgres", f"postgres.{project_ref}"
-          )
-          pooler_match = pooler_host and parsed.username == f"postgres.{project_ref}"
-          if parsed.scheme not in ("postgres", "postgresql") or not (direct_match or pooler_match):
+          direct_host_match = hostname == direct_host
+          pooler_host_match = hostname.endswith(".pooler.supabase.com")
+          direct_user_match = username in ("postgres", f"postgres.{project_ref}")
+          pooler_user_match = username == f"postgres.{project_ref}"
+          scheme_match = scheme in ("postgres", "postgresql")
+          direct_match = direct_host_match and direct_user_match
+          pooler_match = pooler_host_match and pooler_user_match
+
+          # Safe diagnostics: never print the URL, password, or other credential material.
+          print(f"Parsed scheme: {scheme or '<empty>'}")
+          print(f"Parsed hostname: {hostname or '<empty>'}")
+          print(f"Parsed username: {username or '<empty>'}")
+          print(f"Password present: {'yes' if has_password else 'no'}")
+          print(f"Scheme accepted: {'yes' if scheme_match else 'no'}")
+          print(f"Direct host match: {'yes' if direct_host_match else 'no'}")
+          print(f"Pooler host match: {'yes' if pooler_host_match else 'no'}")
+          print(f"Direct username match: {'yes' if direct_user_match else 'no'}")
+          print(f"Pooler username match: {'yes' if pooler_user_match else 'no'}")
+
+          if not scheme_match:
+              raise SystemExit("Refusing database target: connection URL must use postgres:// or postgresql://.")
+          if not (direct_match or pooler_match):
               raise SystemExit(
-                  "Refusing database target: use the project's direct host "
-                  f"{direct_host!r} or its Supabase session pooler with username "
-                  f"'postgres.{project_ref}'."
+                  "Refusing database target: parsed host/username do not match the selected project. "
+                  "Use its direct host with an accepted username, or its session pooler "
+                  "with username postgres.<project-ref>."
               )
-          if not parsed.password:
+          if not has_password:
               raise SystemExit("Database URL must include its password.")
           print(f"Verified dedicated Supabase project ref: {project_ref}")
           PY
