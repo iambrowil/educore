@@ -444,3 +444,29 @@ export async function fetchComputedResults(
     return { ok: false, error: 'Network error while loading grading results.' };
   }
 }
+
+export async function recordStudentProgression(
+  schoolId: string,
+  payload: {
+    studentId: string;
+    sourceEnrollmentId: string;
+    targetSchoolYearId: string;
+    decision: 'promoted' | 'retained' | 'graduated' | 'transferred_out';
+    targetSectionId: string | null;
+    reason: string;
+  },
+): Promise<ServiceResult<{ id: string }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+  const { data, error } = await client.rpc('record_student_progression', {
+    p_school_id: schoolId,
+    p_student_id: payload.studentId,
+    p_source_enrollment_id: payload.sourceEnrollmentId,
+    p_target_school_year_id: payload.targetSchoolYearId,
+    p_decision: payload.decision,
+    p_target_section_id: payload.targetSectionId,
+    p_reason: payload.reason,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
+}
