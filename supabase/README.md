@@ -72,7 +72,9 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 | `migrations/0019_grading_config_submission_integrity.sql` | Locks submitted grading definitions and provenance, requires authenticated reviewer decisions, and enforces approval thresholds and valid lifecycle transitions. | `0001`–`0018` |
 | `tests/0012_grading_config_submission_integrity_test.sql` | Verifies grading-configuration submission integrity and reviewer identity safeguards. | `0001`–`0019` |
 | `migrations/0020_announcement_author_attribution.sql` | Binds announcement author identity to the authenticated publisher and derives the displayed author from the active profile. | `0001`–`0019` |
-| `tests/0013_announcement_author_attribution_test.sql` | Verifies announcement author identity, canonical display name, insert policy, and trigger. | `0001`–`0020` |\n| `migrations/0021_report_snapshot_draft_insert_boundary.sql` | Reasserts the actor-bound, draft-only report snapshot client insert policy as a forward repair for databases with historical policy drift. | `0001`–`0020` |\n| `tests/0014_report_snapshot_draft_insert_boundary_test.sql` | Verifies report snapshot client inserts are actor-bound, draft-only, and teacher-assignment scoped. | `0001`–`0021` |
+| `tests/0013_announcement_author_attribution_test.sql` | Verifies announcement author identity, canonical display name, insert policy, and trigger. | `0001`–`0020` |
+| `migrations/0021_report_snapshot_draft_insert_boundary.sql` | Reasserts the actor-bound, draft-only report snapshot client insert policy as a forward repair for databases with historical policy drift. | `0001`–`0020` |
+| `tests/0014_report_snapshot_draft_insert_boundary_test.sql` | Verifies report snapshot client inserts are actor-bound, draft-only, and teacher-assignment scoped. | `0001`–`0021` |
 
 ## Review & Apply Order (Supabase SQL Editor or CLI)
 
@@ -86,7 +88,7 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 7. Run `0011` → `0012` → `tests/0005_trusted_academic_record_integrity_test.sql` → `0013` → `tests/0006_grade_submission_review_integrity_test.sql` → `0014` → `tests/0007_published_report_portal_metadata_test.sql`.
 8. Run `0015` → `tests/0008_grade_reviewer_role_boundary_test.sql` → `0016` → `tests/0009_grading_config_review_workflow_test.sql` → `0017` → `tests/0010_template_mapping_cell_uniqueness_test.sql` → `0018` → `tests/0011_template_mapping_reviewer_attribution_test.sql` → `0019` → `tests/0012_grading_config_submission_integrity_test.sql` → `0020` → `tests/0013_announcement_author_attribution_test.sql` → `0021` → `tests/0014_report_snapshot_draft_insert_boundary_test.sql` → `tests/0005_trusted_academic_record_integrity_test.sql`.
 9. Verify the database migration history and current checkpoint before resuming; never reapply migrations blindly.
-8. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, immutable result snapshots, and student-own-record versus cross-student denial. The Reports page reads official class-record snapshots; the production student portal resolves the linked student profile and reads only its own published progress snapshots.
+10. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, immutable result snapshots, and student-own-record versus cross-student denial. The Reports page reads official class-record snapshots; the production student portal resolves the linked student profile and reads only its own published progress snapshots.
 
 
 ## Automated non-production database validation
