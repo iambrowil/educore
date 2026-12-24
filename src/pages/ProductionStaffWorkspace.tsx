@@ -34,7 +34,7 @@ function PermissionAnyRoute({ permissions, children }: { permissions: string[]; 
 }
 
 function WorkspaceHome() {
-  const { activeMembership, profile, activePermissions, signOut } = useAuth();
+  const { activeMembership, profile, hasPermission, signOut } = useAuth();
   const school = activeMembership?.school;
   const links = [
     { to: '/academic', title: 'School operations', detail: 'School years, curricula, subjects, sections, student masterlist, teachers and class offerings.', permission: 'academics.read' },
@@ -56,7 +56,7 @@ function WorkspaceHome() {
         <button className="rounded-md border border-line px-3 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
       </header>
       <section className="grid gap-3 sm:grid-cols-2">
-        {links.filter((item) => item.permission.split('|').some((permission) => activePermissions.includes(permission))).map((item) => (
+        {links.filter((item) => item.permission.split('|').some(hasPermission)).map((item) => (
           <Link key={item.to} to={item.to} className="rounded-lg border border-line bg-surface p-4 transition hover:border-navy">
             <h2 className="font-semibold">{item.title}</h2>
             <p className="mt-2 text-sm text-ink-secondary">{item.detail}</p>
