@@ -66,6 +66,27 @@ describe('EduCore Deterministic Calculation Engine (15 QA Scenarios)', () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
+  it('QA-18: rejects overlapping conversion bands and duplicate component keys', () => {
+    const overlapping: GradingConfigDefinition = {
+      ...SYNTHETIC_NUMERICAL_CONFIG,
+      conversion_scale: [
+        { min_raw: 0, max_raw: 60, converted_value: 70 },
+        { min_raw: 59, max_raw: 100, converted_value: 80 },
+      ],
+    };
+    expect(validateConfigWeights(overlapping).some((error) => error.includes('must not overlap'))).toBe(true);
+
+    const duplicateKeys: GradingConfigDefinition = {
+      ...SYNTHETIC_NUMERICAL_CONFIG,
+      conversion_scale: [],
+      components: [
+        { key: 'same', label: 'Written Work', assessment_mode: 'numerical', weight_percent: 50 },
+        { key: 'same', label: 'Performance Task', assessment_mode: 'numerical', weight_percent: 50 },
+      ],
+    };
+    expect(validateConfigWeights(duplicateKeys).some((error) => error.includes('Duplicate grading component key'))).toBe(true);
+  });
+
   it('QA-05: handles missing score as zero when missing_score_policy = "zero"', () => {
     const res = calculateLearnerResult(SYNTHETIC_NUMERICAL_CONFIG, numItems, [
       { item_id: 'ww-1', status: 'missing' }, // 0/20
