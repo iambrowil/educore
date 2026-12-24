@@ -83,7 +83,8 @@ function assertFiniteNumber(value: number, label: string): void {
 }
 
 function roundValue(value: number, rule: RoundingRule): number {
-  const digits = rule === 'nearest_integer' ? 0 : rule === 'one_decimal' ? 1 : rule === 'two_decimals' ? 2 : 6;
+  if (rule === 'none') return value;
+  const digits = rule === 'nearest_integer' ? 0 : rule === 'one_decimal' ? 1 : 2;
   const factor = 10 ** digits;
   return Math.round((value + Number.EPSILON) * factor) / factor;
 }
@@ -172,7 +173,7 @@ export function calculateNumericGrade(
 
   return {
     kind: 'numeric',
-    raw_percentage: roundValue(rawPercentage, 'two_decimals'),
+    raw_percentage: rawPercentage,
     final_percentage: roundValue(rawPercentage, rounding),
     rounding,
     component_results: componentResults.map((item) => ({
