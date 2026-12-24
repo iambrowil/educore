@@ -38,7 +38,7 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ---
 
-## Current Technologies (Phase 0–1D)
+## Technology Stack
 
 | Layer | Technology | Status |
 | :--- | :--- | :--- |
