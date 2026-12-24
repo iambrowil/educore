@@ -45,7 +45,7 @@ const STARTER_DEFINITION = {
   passing_threshold: null,
   components: [],
   conversion_scale: [],
-  computation: { method: 'review_required', rounding: 'not_configured' },
+  computation: { method: 'weighted_components', rounding: 'none' },
   notes: 'Draft only. Define and review every component, weight, and computation rule before approval.',
 };
 
@@ -187,11 +187,54 @@ export function ProductionGradingConfigurationsPage() {
         return;
       }
     }
-    const weights = components.map((item) => item.weight_percent).filter((value): value is number => typeof value === 'number');
-    if (weights.length > 0 && Math.abs(weights.reduce((sum, value) => sum + value, 0) - 100) > 0.01) {
-      setError('Defined component weights must total exactly 100%. Leave all weights blank until you are ready to configure the complete weighting scheme.');
+    const numericComponents = components.filter((item) => item.assessment_mode === 'numerical' || item.assessment_mode === 'rubric');
+    const weights = numericComponents.map((item) => item.weight_percent);
+    if (numericComponents.length > 0 && (weights.some((weight) => typeof weight !== 'number')
+      || Math.abs((weights as number[]).reduce((sum, value) => sum + value, 0) - 100) > 0.01)) {
+      setError('Numerical and rubric component weights must be defined and total exactly 100%.');
       return;
     }
+    if (components.some((item) => item.assessment_mode === 'numerical'
+      && (typeof item.max_score !== 'number' || item.max_score <= 0))) {
+      setError('Every numerical component needs a positive maximum score.');
+      return;
+    }
+    if (components.some((item) => item.assessment_mode === 'rubric'
+      && (!Array.isArray(item.rubric_levels) || item.rubric_levels.length === 0))) {
+      setError('Every rubric component needs rubric levels with point values. Define them in the advanced JSON editor.');
+      return;
+    }
+    const computation = parsed.computation && typeof parsed.computation === 'object'
+      ? parsed.computation as Record<string, unknown> : {};
+    const supportedMethods = ['weighted_components', 'competency_mastery', 'descriptive_only'];
+    if (!supportedMethods.includes(String(computation.method))) {
+      setError('Choose a supported computation method before saving: weighted components, competency evidence, or descriptive evidence.');
+      return;
+    }
+    const roundingRules: Record<string, { mode: string; decimals: number }> = {
+      none: { mode: 'none', decimals: 0 },
+      nearest_integer: { mode: 'half_up', decimals: 0 },
+      one_decimal: { mode: 'half_up', decimals: 1 },
+      two_decimals: { mode: 'half_up', decimals: 2 },
+    };
+    const selectedRounding = roundingRules[String(computation.rounding)];
+    if (!selectedRounding) {
+      setError('Choose an explicit supported rounding rule before saving this grading configuration.');
+      return;
+    }
+    parsed = {
+      ...parsed,
+      config_id: code.trim().toUpperCase(),
+      config_version: 1,
+      title: title.trim(),
+      assessment_approach: approach,
+      is_synthetic_preset: false,
+      missing_score_policy: parsed.missing_score_policy ?? 'incomplete',
+      rounding_mode: selectedRounding.mode,
+      rounding_decimals: selectedRounding.decimals,
+      passing_threshold: parsed.passing_threshold ?? null,
+      conversion_scale: Array.isArray(parsed.conversion_scale) ? parsed.conversion_scale : [],
+    };
     setSaving(true);
     setError(null);
     setNotice(null);
@@ -302,8 +345,10 @@ export function ProductionGradingConfigurationsPage() {
       assessment_approach: selectedTemplate.assessment_approach,
       components,
       computation: {
-        method: 'review_required',
-        rounding: 'not_configured',
+        method: components.some((component) => component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric')
+          ? 'weighted_components'
+          : selectedTemplate.assessment_approach === 'competency' ? 'competency_mastery' : 'descriptive_only',
+        rounding: 'none',
         note: 'No spreadsheet formulas were imported or executed. Configure and approve all calculation rules separately.',
       },
       safety: { formulas_executed: false, macros_executed: false, computed_spreadsheet_outputs_imported: false },
@@ -460,7 +505,7 @@ export function ProductionGradingConfigurationsPage() {
               <input required minLength={2} maxLength={60} value={code} onChange={(e) => setCode(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder="e.g. JHS-NUMERIC-2026" />
             </label>
             <label className="text-sm font-medium">Assessment approach
-              <select value={approach} onChange={(e) => setApproach(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
+              <select value={approach} onChange={(e) => { setApproach(e.target.value); updateDefinitionField('assessment_approach', e.target.value); }} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
                 <option value="numerical">Numerical</option>
                 <option value="descriptive">Descriptive</option>
                 <option value="rubric">Rubric-based</option>
@@ -524,7 +569,7 @@ export function ProductionGradingConfigurationsPage() {
                 </label>
                 <label className="text-sm font-medium">Rounding rule
                   <select value={String((parsedDefinitionForEditor.computation as Record<string, unknown> | undefined)?.rounding ?? 'not_configured')} onChange={(event) => updateDefinitionField('computation', { ...(parsedDefinitionForEditor.computation as Record<string, unknown> ?? {}), rounding: event.target.value })} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
-                    <option value="not_configured">Not configured</option>
+                    <option value="none">No rounding</option>
                     <option value="nearest_integer">Nearest integer</option>
                     <option value="one_decimal">One decimal place</option>
                     <option value="two_decimals">Two decimal places</option>
