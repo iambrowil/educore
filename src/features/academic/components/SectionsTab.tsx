@@ -59,6 +59,9 @@ export function SectionsTab({
   const [offTeacherId, setOffTeacherId] = useState('');
   const [offErrors, setOffErrors] = useState<Record<string, string>>({});
   const [offNotice, setOffNotice] = useState<string | null>(null);
+  const [sectionSearch, setSectionSearch] = useState('');
+  const [sectionYearFilter, setSectionYearFilter] = useState('all');
+  const [capacityFilter, setCapacityFilter] = useState('all');
 
   const activeSyId = syId || schoolYears[0]?.id || '';
   const activeGlId = glId || gradeLevels[0]?.id || '';
@@ -154,6 +157,29 @@ export function SectionsTab({
   };
   const findGradeLabel = (id: string) => gradeLevels.find((level) => level.id === id)?.label ?? '—';
   const findSchoolYearLabel = (id: string) => schoolYears.find((year) => year.id === id)?.label ?? '—';
+
+  const filteredSections = sections.filter((section) => {
+    const enrollmentCount = sectionEnrollments.filter((enrollment) =>
+      enrollment.section_id === section.id
+      && enrollment.school_year_id === section.school_year_id
+      && enrollment.enrollment_status === 'active',
+    ).length;
+    const search = sectionSearch.trim().toLowerCase();
+    const searchable = [
+      section.name,
+      findGradeLabel(section.grade_level_id),
+      findSchoolYearLabel(section.school_year_id),
+      findTeacherName(section.adviser_teacher_id),
+    ].join(' ').toLowerCase();
+    if (search && !searchable.includes(search)) return false;
+    if (sectionYearFilter !== 'all' && section.school_year_id !== sectionYearFilter) return false;
+    if (capacityFilter === 'no-limit' && section.capacity != null) return false;
+    if (capacityFilter === 'over' && !(section.capacity != null && enrollmentCount > section.capacity)) return false;
+    if (capacityFilter === 'full' && !(section.capacity != null && enrollmentCount === section.capacity)) return false;
+    if (capacityFilter === 'available' && !(section.capacity != null && enrollmentCount < section.capacity)) return false;
+    return true;
+  });
+
 
   return (
     <div className="space-y-8">
@@ -368,8 +394,28 @@ export function SectionsTab({
       {/* Section Masterlist */}
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
         <div className="border-b border-line px-5 py-4">
-          <h2 className="text-sm font-semibold text-ink">Section Masterlist ({sections.length})</h2>
+          <h2 className="text-sm font-semibold text-ink">Section Masterlist ({filteredSections.length} of {sections.length})</h2>
           <p className="mt-1 text-xs text-ink-muted">Homeroom sections are school-year specific. Enrollment counts include active learners in that section and school year.</p>
+          <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+            <label className="text-xs font-medium text-ink-secondary">Search sections
+              <input type="search" value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} placeholder="Section, grade, school year, adviser…" className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink" />
+            </label>
+            <label className="text-xs font-medium text-ink-secondary">School year
+              <select value={sectionYearFilter} onChange={(event) => setSectionYearFilter(event.target.value)} className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
+                <option value="all">All school years</option>
+                {schoolYears.map((year) => <option key={year.id} value={year.id}>{year.label}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-medium text-ink-secondary">Capacity status
+              <select value={capacityFilter} onChange={(event) => setCapacityFilter(event.target.value)} className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
+                <option value="all">All sections</option>
+                <option value="over">Over capacity</option>
+                <option value="full">At capacity</option>
+                <option value="available">Has open seats</option>
+                <option value="no-limit">No limit configured</option>
+              </select>
+            </label>
+          </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <div className="rounded-md bg-surface-muted px-3 py-2">
               <p className="text-[11px] text-ink-muted">At or over capacity</p>
@@ -409,7 +455,8 @@ export function SectionsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {sections.map((section) => {
+                {filteredSections.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-sm text-ink-muted">No sections match these filters.</td></tr>}
+                {filteredSections.map((section) => {
                   const enrollmentCount = sectionEnrollments.filter((enrollment) =>
                     enrollment.section_id === section.id
                     && enrollment.school_year_id === section.school_year_id
