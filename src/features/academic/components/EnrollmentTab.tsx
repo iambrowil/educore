@@ -187,7 +187,7 @@ export function EnrollmentTab({
     if (!rows.length) return;
     const cell = (value: unknown) => {
       const text = String(value ?? '');
-      const safe = /^[=+\\-@\\t\\r]/.test(text) ? `'${text}` : text;
+      const safe = /^[=+@]/.test(text) || text.startsWith('-') || text.startsWith('\t') || text.startsWith('\r') ? `'${text}` : text;
       return `"${safe.replace(/"/g, '""')}"`;
     };
     const csv = [
