@@ -2,7 +2,7 @@ name: EduCore CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feature/school-operations-workspace"]
   push:
     branches: [main, "fix/**", "test/**", "feature/**"]
 
