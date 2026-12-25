@@ -307,6 +307,30 @@ export async function createSection(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
+export async function updateSection(
+  schoolId: string,
+  sectionId: string,
+  payload: {
+    name: string;
+    adviser_teacher_id: string | null;
+    capacity: number | null;
+  },
+): Promise<ServiceResult> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client
+    .from('sections')
+    .update(payload)
+    .eq('school_id', schoolId)
+    .eq('id', sectionId)
+    .select('id')
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: 'Section was not updated. Check your permission or refresh the section list.' };
+  return { ok: true };
+}
+
 export async function createClassOffering(
   schoolId: string,
   payload: {
