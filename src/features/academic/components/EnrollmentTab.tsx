@@ -193,7 +193,7 @@ export function EnrollmentTab({
     const csv = [
       ['Excel row', 'Student number', 'First name', 'Middle name', 'Last name', 'Suffix', 'Validation issue'],
       ...rows.map((row) => [row.rowNumber, row.student_number, row.first_name, row.middle_name, row.last_name, row.suffix, row.errors.join(' ')]),
-    ].map((row) => row.map(cell).join(',')).join('\\r\\n');
+    ].map((row) => row.map(cell).join(',')).join('\r\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -297,6 +297,7 @@ export function EnrollmentTab({
         </div>
         {importError && <p role="alert" className="mt-3 text-sm text-blocked">{importError}</p>}
         {importNotice && <p role="status" className="mt-3 text-sm text-verified">{importNotice}</p>}
+        {importRows.length > 0 && importNotice && <p className="mt-2 text-xs text-ink-secondary">The rows still shown below were not saved. Use the issue report to locate them in Excel, correct the source workbook, and upload it again. You can also clear this preview when finished.</p>}
         {importRows.length > 0 && <>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-ink">{importFileName} · {importRows.length} rows · {validCount} valid · {invalidCount} need attention</p>
@@ -310,7 +311,7 @@ export function EnrollmentTab({
             </table>
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-ink-muted">Invalid and duplicate rows are skipped. Each student, optional LRN, and section placement is saved atomically. Earlier successful rows remain saved if a later row fails.</p>
+            <p className="text-xs text-ink-muted">Invalid and duplicate rows are skipped. Each student record and its optional section placement are saved atomically. Successful rows stay saved if another row fails. To correct remaining rows, download the issue report, fix those rows in the original workbook, then upload the corrected .xlsx; the preview is for reference and does not edit the workbook.</p>
             <button type="button" onClick={() => void handleImport()} disabled={!isLive || !canManage || importBusy || validCount === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{importBusy ? 'Importing…' : `Import ${validCount} valid row(s)`}</button>
           </div>
         </>}
