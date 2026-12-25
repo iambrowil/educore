@@ -41,7 +41,7 @@ describe('section masterlist CSV export', () => {
 
   it('preserves ordinary values and formats numeric fields', () => {
     const csv = buildSectionsCsv([row]);
-    expect(csv).toContain('"Teacher Santos",38,40,2,"active"');
+    expect(csv).toContain('"Teacher Santos","38","40","2","active"');
   });
 
   it('supports sections without a configured capacity', () => {
