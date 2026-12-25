@@ -370,6 +370,28 @@ export function SectionsTab({
         <div className="border-b border-line px-5 py-4">
           <h2 className="text-sm font-semibold text-ink">Section Masterlist ({sections.length})</h2>
           <p className="mt-1 text-xs text-ink-muted">Homeroom sections are school-year specific. Enrollment counts include active learners in that section and school year.</p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            <div className="rounded-md bg-surface-muted px-3 py-2">
+              <p className="text-[11px] text-ink-muted">At or over capacity</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-ink">{sections.filter((section) => {
+                if (section.capacity == null) return false;
+                const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.school_year_id === section.school_year_id && enrollment.enrollment_status === 'active').length;
+                return count >= section.capacity;
+              }).length}</p>
+            </div>
+            <div className="rounded-md bg-surface-muted px-3 py-2">
+              <p className="text-[11px] text-ink-muted">Over capacity</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-ink">{sections.filter((section) => {
+                if (section.capacity == null) return false;
+                const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.school_year_id === section.school_year_id && enrollment.enrollment_status === 'active').length;
+                return count > section.capacity;
+              }).length}</p>
+            </div>
+            <div className="rounded-md bg-surface-muted px-3 py-2">
+              <p className="text-[11px] text-ink-muted">Capacity not configured</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-ink">{sections.filter((section) => section.capacity == null).length}</p>
+            </div>
+          </div>
         </div>
         {sections.length === 0 ? (
           <p className="px-5 py-6 text-sm text-ink-secondary">{isLive ? 'No sections have been created yet.' : 'Connect Supabase to manage school sections.'}</p>
@@ -399,7 +421,12 @@ export function SectionsTab({
                       <td className="px-5 py-3 text-ink-secondary">{findGradeLabel(section.grade_level_id)}</td>
                       <td className="px-5 py-3 text-ink-secondary">{findSchoolYearLabel(section.school_year_id)}</td>
                       <td className="px-5 py-3 text-ink-secondary">{findTeacherName(section.adviser_teacher_id)}</td>
-                      <td className="px-5 py-3 tabular-nums text-ink-secondary">{enrollmentCount}{section.capacity ? ` / ${section.capacity}` : ''}</td>
+                      <td className="px-5 py-3 tabular-nums text-ink-secondary">
+                        {section.capacity == null ? `${enrollmentCount} · No limit` : `${enrollmentCount} / ${section.capacity}`}
+                        {section.capacity != null && enrollmentCount > section.capacity && <span className="mt-1 block text-xs font-medium text-blocked">{enrollmentCount - section.capacity} above capacity</span>}
+                        {section.capacity != null && enrollmentCount === section.capacity && <span className="mt-1 block text-xs font-medium text-ink-muted">At capacity</span>}
+                        {section.capacity != null && enrollmentCount < section.capacity && <span className="mt-1 block text-xs text-ink-muted">{section.capacity - enrollmentCount} place(s) remaining</span>}
+                      </td>
                       <td className="px-5 py-3 text-xs capitalize text-ink-muted">{section.status}</td>
                     </tr>
                   );
