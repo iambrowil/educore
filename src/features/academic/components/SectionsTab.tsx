@@ -62,6 +62,7 @@ export function SectionsTab({
   const [sectionSearch, setSectionSearch] = useState('');
   const [sectionYearFilter, setSectionYearFilter] = useState('all');
   const [capacityFilter, setCapacityFilter] = useState('all');
+  const [sectionStatusFilter, setSectionStatusFilter] = useState('all');
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
   const [editCapacity, setEditCapacity] = useState('');
@@ -232,6 +233,7 @@ export function SectionsTab({
     ].join(' ').toLowerCase();
     if (search && !searchable.includes(search)) return false;
     if (sectionYearFilter !== 'all' && section.school_year_id !== sectionYearFilter) return false;
+    if (sectionStatusFilter !== 'all' && section.status !== sectionStatusFilter) return false;
     if (capacityFilter === 'no-limit' && section.capacity != null) return false;
     if (capacityFilter === 'over' && !(section.capacity != null && enrollmentCount > section.capacity)) return false;
     if (capacityFilter === 'full' && !(section.capacity != null && enrollmentCount === section.capacity)) return false;
@@ -455,7 +457,7 @@ export function SectionsTab({
         <div className="border-b border-line px-5 py-4">
           <h2 className="text-sm font-semibold text-ink">Section Masterlist ({filteredSections.length} of {sections.length})</h2>
           <p className="mt-1 text-xs text-ink-muted">Homeroom sections are school-year specific. Enrollment counts include active learners in that section and school year.</p>
-          <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
             <label className="text-xs font-medium text-ink-secondary">Search sections
               <input type="search" value={sectionSearch} onChange={(event) => setSectionSearch(event.target.value)} placeholder="Section, grade, school year, adviser…" className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink" />
             </label>
@@ -472,6 +474,13 @@ export function SectionsTab({
                 <option value="full">At capacity</option>
                 <option value="available">Has open seats</option>
                 <option value="no-limit">No limit configured</option>
+              </select>
+            </label>
+            <label className="text-xs font-medium text-ink-secondary">Section status
+              <select value={sectionStatusFilter} onChange={(event) => setSectionStatusFilter(event.target.value)} className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
               </select>
             </label>
           </div>
