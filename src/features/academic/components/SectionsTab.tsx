@@ -218,6 +218,27 @@ export function SectionsTab({
   const findGradeLabel = (id: string) => gradeLevels.find((level) => level.id === id)?.label ?? '—';
   const findSchoolYearLabel = (id: string) => schoolYears.find((year) => year.id === id)?.label ?? '—';
 
+  const exportSectionsCsv = () => {
+    const csvCell = (value: string | number | null | undefined) => {
+      const raw = String(value ?? '');
+      const safe = /^[=+@]/.test(raw) || raw.startsWith('-') || raw.startsWith('\\t') || raw.startsWith('\\r') ? "'" + raw : raw;
+      return '"' + safe.replace(/"/g, '""') + '"';
+    };
+    const rows = [
+      ['Section', 'Grade level', 'School year', 'Class adviser', 'Active enrollment', 'Capacity', 'Available seats', 'Status'],
+      ...filteredSections.map((section) => {
+        const count = sectionEnrollments.filter((enrollment) => enrollment.section_id === section.id && enrollment.school_year_id === section.school_year_id && enrollment.enrollment_status === 'active').length;
+        return [section.name, findGradeLabel(section.grade_level_id), findSchoolYearLabel(section.school_year_id), findTeacherName(section.adviser_teacher_id), count, section.capacity ?? 'No limit', section.capacity == null ? 'No limit' : section.capacity - count, section.status];
+      }),
+    ];
+    const csv = rows.map((row) => row.map((value) => csvCell(value)).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob(['\\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'educore-section-masterlist.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   const filteredSections = sections.filter((section) => {
     const enrollmentCount = sectionEnrollments.filter((enrollment) =>
       enrollment.section_id === section.id
@@ -391,7 +412,8 @@ export function SectionsTab({
                   disabled={!isLive || !canManage || sections.length === 0}
                   className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted"
                 >
-                  {sections.length === 0 ? (
+                  {sections.length > 0 && <div className="flex justify-end border-b border-line px-5 py-3"><button type="button" onClick={exportSectionsCsv} disabled={filteredSections.length === 0} className="min-h-[36px] rounded-md border border-line px-3 text-xs font-medium text-ink hover:bg-surface-muted disabled:opacity-50">Export filtered CSV</button></div>}
+        {sections.length === 0 ? (
                     <option value="">No sections yet</option>
                   ) : (
                     sections.map((s) => (
