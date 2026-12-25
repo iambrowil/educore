@@ -36,7 +36,7 @@ const textValue = (value: unknown) => {
 };
 
 export function EnrollmentTab({
-  schoolId, canManage, canManageLrn, isLive, students, sections, schoolYears, onRefresh,
+  schoolId, canManage, canManageLrn, isLive, students, sections, schoolYears, sectionEnrollments, onRefresh,
 }: EnrollmentTabProps) {
   const [studentNumber, setStudentNumber] = useState('');
   const [firstName, setFirstName] = useState('');
