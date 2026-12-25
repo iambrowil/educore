@@ -65,7 +65,7 @@ export function EnrollmentTab({
     : 0;
   const singleEnrollmentWouldExceedCapacity = Boolean(selectedSection?.capacity != null
     && selectedSectionEnrollmentCount + 1 > selectedSection.capacity);
-  const selectedSectionEnrollmentCount = selectedImportSection
+  const selectedImportSectionEnrollmentCount = selectedImportSection
     ? sectionEnrollments.filter((enrollment) => enrollment.section_id === selectedImportSection.id
       && enrollment.school_year_id === selectedImportSection.school_year_id
       && enrollment.enrollment_status === 'active').length
@@ -198,7 +198,7 @@ export function EnrollmentTab({
 
   const validCount = importRows.filter((row) => row.errors.length === 0).length;
   const invalidCount = importRows.length - validCount;
-  const projectedSectionCount = selectedImportSection ? selectedSectionEnrollmentCount + validCount : 0;
+  const projectedSectionCount = selectedImportSection ? selectedImportSectionEnrollmentCount + validCount : 0;
   const exceedsSectionCapacity = Boolean(selectedImportSection?.capacity != null
     && projectedSectionCount > selectedImportSection.capacity);
 
