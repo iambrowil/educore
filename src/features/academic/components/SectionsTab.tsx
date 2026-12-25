@@ -523,6 +523,7 @@ export function SectionsTab({
                     && enrollment.enrollment_status === 'active',
                   ).length;
                   return (
+                    <>
                     <tr key={section.id}>
                       <td className="px-5 py-3 font-medium text-ink">{section.name}</td>
                       <td className="px-5 py-3 text-ink-secondary">{findGradeLabel(section.grade_level_id)}</td>
@@ -566,6 +567,7 @@ export function SectionsTab({
                         </td>
                       </tr>
                     )}
+                    </>
                   );
                 })}
               </tbody>
