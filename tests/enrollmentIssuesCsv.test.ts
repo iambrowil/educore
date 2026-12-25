@@ -17,7 +17,7 @@ describe('buildEnrollmentIssuesCsv', () => {
     const csv = buildEnrollmentIssuesCsv([issue()]);
     expect(csv.charCodeAt(0)).toBe(0xfeff);
     expect(csv).toContain('"Excel row","Student number","First name"');
-    expect(csv).toContain('\\r\\n');
+    expect(csv).toContain('\r\n');
   });
 
   it('quotes commas and escapes embedded quotes', () => {
@@ -37,6 +37,6 @@ describe('buildEnrollmentIssuesCsv', () => {
   it('keeps ordinary values unchanged and handles an empty issue list', () => {
     const csv = buildEnrollmentIssuesCsv([issue()]);
     expect(csv).toContain('"Alex"');
-    expect(buildEnrollmentIssuesCsv([])).toBe('\\uFEFF' + '"Excel row","Student number","First name","Middle name","Last name","Suffix","Validation issue"');
+    expect(buildEnrollmentIssuesCsv([])).toBe('\uFEFF' + '"Excel row","Student number","First name","Middle name","Last name","Suffix","Validation issue"');
   });
 });
