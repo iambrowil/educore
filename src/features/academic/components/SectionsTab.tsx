@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import {
   classOfferingSchema,
   extractFieldErrors,
@@ -475,6 +475,7 @@ export function SectionsTab({
               </select>
             </label>
           </div>
+          {editSectionNotice && <p role="status" className="mt-3 rounded-md bg-surface-muted px-3 py-2 text-xs text-verified">{editSectionNotice}</p>}
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <div className="rounded-md bg-surface-muted px-3 py-2">
               <p className="text-[11px] text-ink-muted">At or over capacity</p>
@@ -523,8 +524,8 @@ export function SectionsTab({
                     && enrollment.enrollment_status === 'active',
                   ).length;
                   return (
-                    <>
-                    <tr key={section.id}>
+                    <Fragment key={section.id}>
+                    <tr>
                       <td className="px-5 py-3 font-medium text-ink">{section.name}</td>
                       <td className="px-5 py-3 text-ink-secondary">{findGradeLabel(section.grade_level_id)}</td>
                       <td className="px-5 py-3 text-ink-secondary">{findSchoolYearLabel(section.school_year_id)}</td>
@@ -567,7 +568,7 @@ export function SectionsTab({
                         </td>
                       </tr>
                     )}
-                    </>
+                    </Fragment>
                   );
                 })}
               </tbody>
