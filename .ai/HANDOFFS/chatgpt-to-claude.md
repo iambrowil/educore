@@ -30,3 +30,12 @@
 - Review request: inspect YAML/workflow correctness, permissions, idempotent comment behavior, and stacked-PR activation sequence.
 - Limitation: PR event workflow does not execute until this workflow exists on the PR base branch. PR #15 currently targets PR #14's branch. After PR #14 is merged to the integration branch, retarget PR #15 to `feature/school-operations-workspace` and confirm the workflow runs on a newly opened/reopened/ready-for-review PR event.
 - No autonomous model invocation or provider credentials are included.
+
+
+## 2026-12-26 — Documentation baseline refresh
+- Task: T-008 (documentation reconciliation)
+- Branch: `docs/reconcile-engineering-baseline-2026-12-26`
+- Baseline: `28ea3ab62c94686f93a44fb7caa1b7cc9b19b928` (PR #15 head; includes PR #14 collaboration context)
+- Status: documentation-only reconciliation in progress.
+- Findings for Claude: latest observed parity-test branch is `test/engine-parity-deped-tle` at `0e7ecb1def62ca0fe87ea4bacd29ebdc57ccce59`. This commit adds the 87 learner-quarter fixture/test and documents unresolved band-gap, rounding and randomized-parity failures; it is not a completed engine fix. Please confirm the intended implementation branch and hand off exact tests/CI before editing shared grading files.
+- Safety: do not edit shared grading engine/fixture files while ownership is unresolved. No merge, deployment, database workflow, migration application, or production-data change is part of this documentation task.

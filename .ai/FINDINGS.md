@@ -26,3 +26,22 @@ Last reviewed: 2026-12-25. Revalidate against current code before changing behav
 - Status: active investigation assigned to Claude.
 - Observed: the previous bounded-band conversion behavior did not match the reviewed DepEd TLE workbook's approximate lower-bound lookup behavior in some gaps; intermediate rounding also differed in sampled comparisons.
 - Follow-up: await Claude's fixture-backed parity report and review the implementation/versioning impact. Do not overlap the owned engine files.
+
+
+## F-005 — Engineering documentation drift
+- Status: confirmed on 2026-12-26.
+- Observed: `supabase/README.md` ended at migration 0021 while the implementation tree and guarded workflow include migrations 0022–0029 and tests 0015–0023. The feature README also described the Phase 0 directory layout as current. The canonical state/task board did not reflect all open PRs and the exact Claude parity-test branch/commit.
+- Risk: agents may apply migrations from stale instructions, duplicate work, or assume code/PRs are integrated when they are not.
+- Resolution: reconcile documentation against the live Git tree, open PRs, and observed workflow runs. Keep `.ai/CURRENT_STATE.md` as the canonical engineering snapshot and refresh it before each new task.
+
+## F-006 — In-app roadmap status is stale
+- Status: confirmed in source at implementation baseline.
+- Observed: `src/data/roadmapData.ts` still marks Phase 0 active and Phases 1–9 planned while the feature branch contains substantial database-backed academic, grading, reporting and progression implementation.
+- Risk: the in-app roadmap misrepresents implementation progress.
+- Resolution: track a separate code task to derive or update roadmap statuses from verified milestones. This documentation reconciliation does not modify application code.
+
+## F-007 — DepEd parity test branch documents unresolved calculation defects
+- Status: confirmed in Claude's latest observed test commit `0e7ecb1def62ca0fe87ea4bacd29ebdc57ccce59`.
+- Observed: the test commit adds a 2024–25 Grade 10 TLE fixture covering 87 learner-quarter results. Its handoff reports parity on those fixture quarterly grades but retains `.fails` tests for conversion-band gaps, intermediate rounding and randomized parity; it reports 761 mismatches in 200,000 generated learners, including 300 pass/fail flips.
+- Risk: official grades near band boundaries may diverge from the DepEd workbook semantics.
+- Resolution: Claude must implement and verify the fix on an explicitly identified branch, then remove the expected-failure markers only when the tests pass. Do not overlap the grading engine files before handoff/ownership refresh.

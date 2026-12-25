@@ -76,6 +76,24 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 | `migrations/0021_report_snapshot_draft_insert_boundary.sql` | Reasserts the actor-bound, draft-only report snapshot client insert policy as a forward repair for databases with historical policy drift. | `0001`–`0020` |
 | `tests/0014_report_snapshot_draft_insert_boundary_test.sql` | Verifies report snapshot client inserts are actor-bound, draft-only, and teacher-assignment scoped. | `0001`–`0021` |
 
+| `migrations/0022_unpublished_academic_data_staff_only.sql` | Restricts raw assessment evidence and unpublished computed results to authorized staff; students and guardians receive official records through published snapshots. | `0001`–`0021` |
+| `migrations/0023_report_snapshot_pgcrypto_schema_fix.sql` | Fixes the report-snapshot checksum trigger to call the `pgcrypto` digest function in the Supabase `extensions` schema. | `0001`–`0022` |
+| `migrations/0024_student_progression_decisions.sql` | Adds audited year-end promotion, retention, graduation, and transfer-out decisions while preserving prior-year enrollment history. | `0001`–`0023` |
+| `migrations/0025_student_progression_decision_privileges.sql` | Makes progression decisions readable to authenticated users but writable only through the permission-checked database RPC. | `0001`–`0024` |
+| `migrations/0026_atomic_student_enrollment.sql` | Creates a student profile, optional protected LRN, and optional homeroom placement in one transaction. | `0001`–`0025` |
+| `migrations/0027_existing_student_section_placement.sql` | Adds an atomic, permission-checked RPC for placing an existing learner into a section with capacity and school-year validation. | `0001`–`0026` |
+| `migrations/0028_atomic_student_section_transfer.sql` | Adds atomic section transfers while preserving the previous enrollment history and enforcing capacity/tenant checks. | `0001`–`0027` |
+| `migrations/0029_atomic_bulk_student_progression.sql` | Adds all-or-nothing bulk student progression using the validated single-student progression RPC. | `0001`–`0028` |
+| `tests/0015_unpublished_academic_data_staff_only_test.sql` | Catalog assertions that unpublished assessment evidence and computed results remain staff-only. | `0001`–`0022` |
+| `tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql` | Synthetic runtime personas verify students and guardians can read only their linked official report snapshots. | `0001`–`0022` |
+| `tests/0017_grade_submission_reviewer_publication_guardrails_test.sql` | Checks assigned-teacher submission, independent reviewer separation, and publication RPC guardrails. | `0001`–`0022` |
+| `tests/0018_grade_workflow_state_machine_test.sql` | Checks submitted → returned → resubmitted → approved → published transitions and retry safety. | `0001`–`0022` |
+| `tests/0019_student_progression_decisions_test.sql` | Checks progression RPC authorization, tenant boundaries, row locks, capacity, and decision access. | `0001`–`0024` |
+| `tests/0020_atomic_student_enrollment_test.sql` | Checks the atomic student-enrollment RPC, permission boundary, optional LRN, placement and capacity safeguards. | `0001`–`0026` |
+| `tests/0021_existing_student_section_placement_test.sql` | Checks authorization, active learner/section, duplicate placement, school year and capacity safeguards. | `0001`–`0027` |
+| `tests/0022_atomic_student_section_transfer_test.sql` | Checks authorized section transfer, capacity and preservation of enrollment history. | `0001`–`0028` |
+| `tests/0023_atomic_bulk_student_progression_test.sql` | Checks all-or-nothing bulk progression RPC authorization, payload validation, caller privilege context and batch bounds. | `0001`–`0029` |
+
 ## Review & Apply Order (Supabase SQL Editor or CLI)
 
 1. Run `0001` → `0002` → `0003` (skip any already applied and verified in your project).
@@ -86,19 +104,21 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 6. Run `0008` → `0009` → `0010` → `tests/0004_grading_and_results_rls_test.sql` → confirm `PASS 1`–`PASS 7`. Because all test scripts end with `rollback;`, zero synthetic data stays in your database.
 
 7. Run `0011` → `0012` → `tests/0005_trusted_academic_record_integrity_test.sql` → `0013` → `tests/0006_grade_submission_review_integrity_test.sql` → `0014` → `tests/0007_published_report_portal_metadata_test.sql`.
-8. Run `0015` → `tests/0008_grade_reviewer_role_boundary_test.sql` → `0016` → `tests/0009_grading_config_review_workflow_test.sql` → `0017` → `tests/0010_template_mapping_cell_uniqueness_test.sql` → `0018` → `tests/0011_template_mapping_reviewer_attribution_test.sql` → `0019` → `tests/0012_grading_config_submission_integrity_test.sql` → `0020` → `tests/0013_announcement_author_attribution_test.sql` → `0021` → `tests/0014_report_snapshot_draft_insert_boundary_test.sql` → `tests/0005_trusted_academic_record_integrity_test.sql`.
-9. Verify the database migration history and current checkpoint before resuming; never reapply migrations blindly.
-10. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, immutable result snapshots, and student-own-record versus cross-student denial. The Reports page reads official class-record snapshots; the production student portal resolves the linked student profile and reads only its own published progress snapshots.
+8. Run `0015` → `tests/0008_grade_reviewer_role_boundary_test.sql` → `0016` → `tests/0009_grading_config_review_workflow_test.sql` → `0017` → `tests/0010_template_mapping_cell_uniqueness_test.sql` → `0018` → `tests/0011_template_mapping_reviewer_attribution_test.sql` → `0019` → `tests/0012_grading_config_submission_integrity_test.sql` → `0020` → `tests/0013_announcement_author_attribution_test.sql` → `0021` → `tests/0014_report_snapshot_draft_insert_boundary_test.sql`.
+9. Apply `0022` and `0023`, then run `tests/0015_unpublished_academic_data_staff_only_test.sql`, `tests/0005_trusted_academic_record_integrity_test.sql`, `tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql`, `tests/0017_grade_submission_reviewer_publication_guardrails_test.sql`, and `tests/0018_grade_workflow_state_machine_test.sql`.
+10. Apply `0024` → `0025` → `0026`, then run `tests/0019_student_progression_decisions_test.sql` and `tests/0020_atomic_student_enrollment_test.sql`. Apply `0027` → `tests/0021_existing_student_section_placement_test.sql`, `0028` → `tests/0022_atomic_student_section_transfer_test.sql`, and `0029` → `tests/0023_atomic_bulk_student_progression_test.sql`.
+11. Verify the database migration history and current checkpoint before resuming; never reapply migrations blindly.
+12. Run all migrations and tests against a dedicated non-production Supabase project before enabling the production portal. The catalog tests do not replace runtime persona tests for teacher assignment boundaries, reviewer separation, return/resubmit, approval rollback, immutable result snapshots, and student-own-record versus cross-student denial. The Reports page reads official class-record snapshots; the production student portal resolves the linked student profile and reads only its own published progress snapshots.
 
 
 ## Automated non-production database validation
 
 A guarded GitHub Actions workflow is available at `.github/workflows/supabase-non-production.yml`.
 
-1. Use a dedicated disposable Supabase test project. Do not use the production project or a project containing real learner data. A fresh database receives the full migration sequence; the workflow also supports verified recovery checkpoints after migrations `0010` and `0014`.
+1. Use a dedicated disposable Supabase test project. Do not use the production project or a project containing real learner data. A fresh database receives the full migration sequence through `0029`; the workflow also supports only its explicitly recognized, catalog-verified recovery checkpoints (after `0010`, `0014`, and `0021`–`0029`).
 2. In the repository's GitHub Actions secrets, add `SUPABASE_TEST_DB_URL` using that project's PostgreSQL connection string. Keep it out of source files and chat.
 3. Open **Actions → Supabase Non-Production Integration → Run workflow**. Select the feature branch, enter that test project's 20-character project ref, and explicitly confirm that it is non-production.
-4. The workflow verifies the selected project ref against the database host and username, requires explicit non-production confirmation, and accepts only a fresh database or a verified recovery checkpoint after `0010` or `0014`. It applies the remaining migrations and SQL tests through `0021` in dependency order and stops at the first SQL error.
+4. The workflow verifies the selected project ref against the database host and username, requires explicit non-production confirmation, and accepts only a fresh database or a catalog-verified recovery checkpoint recognized by the workflow (after `0010`, `0014`, or `0021`–`0029`). It applies the remaining migrations through `0029` and SQL tests through `0023` in dependency order, stopping at the first SQL error.
 5. A successful run validates migration execution and the included SQL integrity/catalog tests. It does **not** replace runtime persona tests using separate student, teacher, and reviewer accounts, nor a real invitation-email test.
 
 The workflow is manual-only and does not deploy the application. Never add a production database URL to `SUPABASE_TEST_DB_URL`.

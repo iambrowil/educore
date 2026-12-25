@@ -8,17 +8,21 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ---
 
-## Current Implementation Status (December 24, 2026)
+## Current implementation and release status (2026-12-26)
 
-- **Active branch:** `feature/school-operations-workspace`; **open PR:** [#6](https://github.com/iambrowil/educore/pull/6). It has not been merged.
-- **Latest verified commit:** `b42571bdabfc49b69c633bbf52e786170667afc0`. GitHub Actions run [#219](https://github.com/iambrowil/educore/actions/runs/51519039123) passed dependency installation, automated tests, TypeScript checks, and the production frontend build.
-- **Database:** migrations `0001`–`0023` have been applied to the dedicated disposable non-production Supabase project. The manual workflow [#51517834959](https://github.com/iambrowil/educore/actions/runs/51517834959) passed SQL integrity tests `0015`–`0018`, including synthetic student/guardian report-access checks.
-- **Important limitation:** these checks do not constitute a full live multi-account acceptance test. Teacher assignment boundaries, reviewer/principal separation, grade return/resubmission, publication, invitation email delivery, and end-to-end school workflows still need dedicated test accounts and synthetic records.
-- **Production application:** the production staff workspace routes for academic structure, announcements, policies, grading configurations, templates, grade review, and teacher gradebook are wired to Supabase-backed identity/data paths. The student portal currently supports read-only access to the learner's own published academic snapshots. This is implementation status, not proof of full school-wide acceptance; invitation delivery and multi-account workflow tests remain outstanding.
-- **Preview hosting:** Render preview service is live on commit `fdaffdfcf61016dfd1cf7823b30b8c3ec3a2c6cc`, which is behind the current feature branch. Automatic deploys are disabled, so it does not automatically receive new commits. A previous preview startup attempt failed when `DEVELOPER_PASSCODE` was not configured; a later deploy started the server successfully.
-- **Production hosting:** the Render `educore` service tracks `main`. Its latest deploy attempt (`dep-dcm75hcs728c73a70lu0`) failed because `DEVELOPER_PASSCODE` is missing. A read-only environment-key audit also found that the service lacks both `VITE_SUPABASE_PUBLISHABLE_KEY` and the legacy `VITE_SUPABASE_ANON_KEY`; therefore the browser Supabase client would remain unconfigured even after fixing the passcode. Configure the required values as server-side/Render environment settings (public Supabase key is intended for the browser) before a controlled deploy, then verify the service is live.
-- **Release gate:** no successful production release of this feature branch has occurred. Review server-only secrets, complete the remaining staff data migration, and perform multi-account acceptance tests before rollout.
-- **Release controls:** PR #6 remains unmerged; no production database migration or successful production deployment has occurred. The non-production database workflow is manual-only.
+The canonical engineering status, active ownership, review queue, and release boundaries are maintained in [`.ai/CURRENT_STATE.md`](.ai/CURRENT_STATE.md). This README is the product and setup overview; refresh the canonical state before acting on historical notes.
+
+- **Default branch:** `main` at `e4af3dc513c0dc8381c93798c7d142169d4ee484`.
+- **Implementation baseline:** `feature/school-operations-workspace` at `9b729e178b3591e82e96b7a615d88ab414202bac`; PR [#6](https://github.com/iambrowil/educore/pull/6) remains open and unmerged.
+- **Open implementation follow-ups:** PRs [#9](https://github.com/iambrowil/educore/pull/9), [#10](https://github.com/iambrowil/educore/pull/10), [#11](https://github.com/iambrowil/educore/pull/11), [#12](https://github.com/iambrowil/educore/pull/12), and [#13](https://github.com/iambrowil/educore/pull/13) all target the school-operations branch. Do not assume their changes are already in the implementation baseline.
+- **Application scope on the implementation branch:** Supabase-backed school identity and memberships, academic structure, student/teacher administration, enrollment and teaching assignments, grading configuration, teacher gradebook, submission/review/approval/publication, student read-only academic snapshots, and year-end progression workflows.
+- **Database source inventory:** migrations `0001`–`0029` and SQL tests `0001`–`0023` exist in the implementation tree. The non-production workflow contains guarded migration/recovery logic through `0029`.
+- **Database application evidence:** PR #6 records migrations `0001`–`0023` applied to the disposable non-production project. The prior AI handoff reports `0024`–`0029` applied there. These are repository/PR reports, not a live database inspection in this review. Verify the actual migration history before applying anything; never infer applied state from filenames.
+- **CI evidence refreshed 2026-12-26:** PR #9 push CI passed; PR #10 has no associated workflow run returned for its current head; PR #11, #12, and #13 push CI passed. PR #14 AI Context Check passed; PR #15 EduCore CI passed; PR #16 AI Context Check passed and its Claude-only handoff job was skipped because the tested head branch is `feat/agent-handoff-automation`, not `claude/*`. The CI run for the main school-operations application commit through `b42571b` was reported passing in PR #6.
+- **AI collaboration layer:** PR [#14](https://github.com/iambrowil/educore/pull/14) adds root agent instructions and `.ai/` records to the feature branch. PR [#15](https://github.com/iambrowil/educore/pull/15) adds GitHub-mediated PR coordination. PR [#16](https://github.com/iambrowil/educore/pull/16) adds a Claude handoff validation gate. All remain open and unmerged. These workflows do not autonomously invoke Claude or ChatGPT.
+- **Deployment/release:** PR #6 documents an older preview deployment, missing production environment configuration, and no successful production release of this feature branch. Those are historical reports; current Render configuration was not inspected here. No production rollout is approved by this README.
+
+**Roadmap caveat:** the in-app roadmap data in `src/data/roadmapData.ts` still marks Phase 0 active and Phases 1–9 planned, while this README and the implementation tree describe substantial later-phase work. That UI mismatch is known and intentionally deferred to a separate code task; do not treat the in-app roadmap as the current engineering status.
 
 ## Development Progress
 
@@ -52,8 +56,8 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Icons | Lucide React | Active |
 | Backend API | Node.js + Express + Multer (memory-only uploads) | Active (Phase 3) |
 | Excel Inspection | ExcelJS (read-only, ZIP central-directory guard, no macro execution) | Active (Phase 3) |
-| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0023`) | Applied to disposable non-production project; production not migrated |
-| Testing | Vitest unit/workflow tests + SQL integrity tests | CI verified; non-production SQL checks through `0018` executed |
+| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0029`) | Applied to disposable non-production project; production not migrated |
+| Testing | Vitest unit/workflow tests + SQL integrity tests (`0001`–`0023`); see canonical state for exact observed runs |
 
 > **Environment Note**: Google AI Studio runs a managed Node/Vite preview and does not provision Supabase projects natively. Phase 0 runs purely locally with no database lock-in so Phase 1 can connect either an external Supabase project or AI Studio's hosted PostgreSQL option.
 
@@ -81,68 +85,37 @@ EduCore is planned as a **modular monolith** separated across four trust boundar
 
 ## Project File Structure
 
-### Current Structure (Phase 0 Foundation)
+### Current implementation layout
 
 ```text
 educore/
-├── .env.example                    # Documented placeholder env vars (no secrets)
-├── index.html                      # App title, meta tags & Google Fonts
-├── metadata.json                   # AI Studio app metadata
-├── package.json                    # Dependencies & scripts
-├── README.md                       # Project documentation & progress tracker
-├── tsconfig.json                   # TypeScript configuration
-├── vite.config.ts                  # Vite bundler configuration
-└── src/
-    ├── main.tsx                    # React entry point
-    ├── index.css                   # Tailwind v4 design tokens & global base rules
-    ├── App.tsx                     # Client-side router wrapping AppShell
-    ├── types/
-    │   └── blueprint.ts            # Shared TypeScript interfaces for Phase 0 views
-    ├── data/
-    │   ├── navigation.ts           # Sidebar groups & breadcrumb mappings
-    │   ├── architectureData.ts     # Layers, trust zones & main data flow data
-    │   ├── databaseData.ts         # 6-domain multi-tenant database strategy
-    │   ├── policyData.ts           # 5 policy authority tiers & 4 assessment models
-    │   ├── roadmapData.ts          # Phases 0–9, Phase 0 checklist, env vars & accounts
-    │   └── modulesData.ts          # Honest empty-state specs for planned modules
-    ├── components/
-    │   ├── ui/
-    │   │   └── PageHeader.tsx      # Reusable page title & action header
-    │   └── layout/
-    │       ├── AppShell.tsx        # Main responsive shell + persisted sidebar state
-    │       ├── Sidebar.tsx         # Collapsible rail (desktop) + drawer (tablet/mobile)
-    │       └── TopHeader.tsx       # Breadcrumb header & contextual action link
-    ├── features/
-    │   ├── auth/                   # Supabase Auth context, schemas & protected routes (Phase 1D)
-    │   ├── academic/               # Phase 2 types, Zod schemas, RLS-scoped service & 4 tab components
-    │   └── templates/              # Phase 3 Excel Template Lab types, schemas, service & report view
-    └── pages/
-        ├── OverviewPage.tsx        # Phase 0 workspace overview
-        ├── ArchitecturePage.tsx    # Interactive trust-boundary diagram & inspector
-        ├── DatabaseStrategyPage.tsx# Filterable 6-domain database blueprint
-        ├── PolicyModelPage.tsx     # Policy hierarchy & assessment approach switcher
-        ├── RoadmapPage.tsx         # Phase 0–9 tracker & localStorage checklist
-        ├── AcademicStructurePage.tsx # Phase 2 live/preview academic structure workspace
-        ├── TemplateLabPage.tsx     # Phase 3 Excel Template Lab & private storage uploader
-        ├── LoginPage.tsx           # Staff sign-in page (Phase 1D)
-        ├── ResetPasswordPage.tsx   # Password recovery page (Phase 1D)
-        ├── AccountPage.tsx         # Profile, multi-school switcher & permissions (Phase 1D)
-        ├── ModuleFoundationPage.tsx# Planned module specs (zero fake data)
-        └── NotFoundPage.tsx        # Graceful fallback route
+├── AGENTS.md                       # Repository-wide coding-agent instructions
+├── CLAUDE.md                       # Claude Code entry point
+├── .ai/                            # Shared project context, decisions, tasks, findings & handoffs
+├── .github/workflows/              # CI, AI context checks, handoff checks & guarded DB validation
+├── server/                         # Trusted Express API, auth/permission guards & domain operations
+├── src/
+│   ├── features/
+│   │   ├── auth/                   # Supabase identity and protected routes
+│   │   ├── academic/               # School years, sections, enrollments & progression
+│   │   ├── grading/                # Grading configuration, calculations & gradebook
+│   │   └── ...                     # Other feature-oriented UI modules
+│   ├── components/                 # Shared UI and layout components
+│   ├── pages/                      # Route-level pages
+│   └── data/                       # Static presentation data, including the legacy roadmap tracker
+├── supabase/
+│   ├── migrations/                 # Ordered PostgreSQL migrations 0001–0029
+│   ├── tests/                      # SQL integrity/runtime tests 0001–0023
+│   └── README.md                   # Migration inventory and guarded validation instructions
+├── tests/                          # Vitest application and domain tests
+├── package.json
+└── README.md
 ```
 
-### Planned Future Expansion (Phases 4–9)
-
-```text
-educore/
-├── server/                         # Express REST API, Supabase JWT authorization & domain services
-├── supabase/migrations/            # Numbered, incremental PostgreSQL + RLS migrations (Phase 1+)
-├── src/features/                   # Feature modules (auth, academic, templates, gradebook, reports)
-└── tests/                          # Vitest unit/integration & Playwright E2E tests (Phase 6 & 9)
-```
+The actual tree at the implementation baseline is authoritative for file presence. This abbreviated map is intended for orientation, not a complete manifest. In particular, the roadmap data file is a legacy UI tracker and is not the authoritative project status.
 
 ---
-
+ 
 ## Local Setup & Testing
 
 ### Prerequisites
