@@ -237,7 +237,7 @@ export function SectionsTab({
     link.href = url;
     link.download = 'educore-section-masterlist.csv';
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   const filteredSections = sections.filter((section) => {
     const enrollmentCount = sectionEnrollments.filter((enrollment) =>
