@@ -8,7 +8,8 @@ Update this board when claiming, changing, or completing work. One active owner 
 | T-002 | Independent grade-submission workflow security/integrity review | ChatGPT | Queued | Start from refreshed feature branch | Review server flow, migrations 0013–0023, RLS, submit/review/approve/return/resubmit/publish, enrollment linkage, snapshot integrity, and concurrency; findings with evidence; no migration |
 | T-003 | Subject-enrollment eligibility design | ChatGPT | Investigation | Start from refreshed feature branch | Trace enrollment write/read/grading paths; propose type-aware transactional validation preserving valid exceptions; no schema changes |
 | T-004 | Deterministic lock ordering for bulk progression | ChatGPT | Proposed | Requires new migration; not authorized | Confirm deadlock scenario and test plan; do not implement/apply migration without authorization |
-| T-005 | AI collaboration records | ChatGPT | In progress | `chore/ai-collaboration-layer` from `9b729e1` | Add durable context, rules, board, handoffs; open review PR; no merge |
+| T-005 | AI collaboration records | ChatGPT | Review | `chore/ai-collaboration-layer` from `9b729e1` | PR #14 open; shared context and validation workflow committed; no merge |
+| T-006 | GitHub-mediated agent PR coordination | ChatGPT | Review | `feat/agent-pr-coordination` from `ba6e623` | Add PR/issue templates and least-privilege PR event checklist; open review PR; no model invocation or secrets |
 
 ## Task lifecycle
 - `queued` → `in progress` → `review` → `done` or `blocked`.
