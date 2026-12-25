@@ -1,0 +1,87 @@
+name: EduCore Agent Handoff Gate
+
+on:
+  pull_request:
+    branches:
+      - main
+      - feature/school-operations-workspace
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  handoff:
+    name: Verify Claude handoff and task ownership
+    runs-on: ubuntu-latest
+    if: startsWith(github.event.pull_request.head.ref, 'claude/')
+    steps:
+      - name: Check out proposed changes
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+
+      - name: Require task-board and handoff updates
+        id: changed
+        shell: bash
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin "$BASE_REF"
+          changed="$(git diff --name-only "origin/$BASE_REF...$HEAD_SHA")"
+          printf '%s\n' "$changed" > /tmp/changed-files.txt
+          echo "Changed files:"
+          cat /tmp/changed-files.txt
+
+          grep -Fxq '.ai/TASK_BOARD.md' /tmp/changed-files.txt || {
+            echo "::error::Claude PRs must update .ai/TASK_BOARD.md with task status and ownership."
+            exit 1
+          }
+          grep -Fxq '.ai/HANDOFFS/claude-to-chatgpt.md' /tmp/changed-files.txt || {
+            echo "::error::Claude PRs must append a handoff to .ai/HANDOFFS/claude-to-chatgpt.md."
+            exit 1
+          }
+
+      - name: Validate handoff sections
+        shell: bash
+        run: |
+          set -euo pipefail
+          handoff='.ai/HANDOFFS/claude-to-chatgpt.md'
+          test -s "$handoff"
+          required=(
+            'Commit SHA:'
+            'PR:'
+            'Tests run'
+            'Known risks'
+            'Requested review'
+          )
+          for section in "${required[@]}"; do
+            grep -Fq "$section" "$handoff" || {
+              echo "::error::Handoff is missing required field: $section"
+              exit 1
+            }
+          done
+          echo "Claude handoff contains the required review fields."
+
+      - name: Publish coordination summary
+        shell: bash
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          {
+            echo "## EduCore agent handoff"
+            echo
+            echo "- Pull request: #$PR_NUMBER"
+            echo "- Agent branch: `$HEAD_REF`"
+            echo "- Commit: `$HEAD_SHA`"
+            echo "- Base: `$BASE_REF`"
+            echo
+            echo "Task board and Claude handoff updates are present."
+            echo "Review the handoff for scope, tests, known risks, and requested action."
+          } >> "$GITHUB_STEP_SUMMARY"
