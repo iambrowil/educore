@@ -1,0 +1,59 @@
+name: EduCore Agent PR Coordination
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: agent-pr-coordination-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  publish-handoff-checklist:
+    name: Publish agent handoff checklist
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add or refresh coordination comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const marker = '<!-- educore-agent-coordination -->';
+            const body = [
+              marker,
+              '## EduCore agent coordination',
+              '',
+              'Before review, the implementing owner should:',
+              '1. Read AGENTS.md and the current .ai/ records.',
+              '2. Confirm task owner, task ID, base branch, and baseline SHA in the PR and .ai/TASK_BOARD.md.',
+              '3. Record exact tests, type-check/build results, CI links, and anything not verified.',
+              '4. Append a dated handoff in .ai/HANDOFFS/ with commit SHA and the precise review requested.',
+              '',
+              '### PR snapshot',
+              '- PR: #' + pr.number + ' — ' + pr.title,
+              '- Author: @' + pr.user.login,
+              '- Base: ' + pr.base.ref + ' (' + pr.base.sha + ')',
+              '- Head: ' + pr.head.ref + ' (' + pr.head.sha + ')',
+              '',
+              'This notice is a workflow reminder, not an AI agent invocation or approval. Repository instructions remain authoritative.',
+              '',
+              'Release boundary: do not merge, deploy, run database workflows, apply migrations, or modify production data without explicit approval from Wil.'
+            ].join('\n');
+            const { owner, repo } = context.repo;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: pr.number, per_page: 100
+            });
+            const existing = comments.find(comment => comment.body && comment.body.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner, repo, comment_id: existing.id, body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: pr.number, body
+              });
+            }
