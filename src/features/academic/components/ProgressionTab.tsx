@@ -379,7 +379,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         [destinationGrade?.label, destination?.name].filter(Boolean).join(' · '),
         item.decision_reason,
         new Date(item.decided_at).toISOString(),
-      ].map(csvCell).join(',');
+      ];
     });
     const blob = new Blob([buildProgressionCsv(headers, rows)], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
