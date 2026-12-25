@@ -58,6 +58,13 @@ export function EnrollmentTab({
   const activeSections = useMemo(() => sections.filter((section) => section.status === 'active'), [sections]);
   const selectedSection = sections.find((section) => section.id === sectionId);
   const selectedImportSection = sections.find((section) => section.id === importSectionId);
+  const selectedSectionEnrollmentCount = selectedSection
+    ? sectionEnrollments.filter((enrollment) => enrollment.section_id === selectedSection.id
+      && enrollment.school_year_id === selectedSection.school_year_id
+      && enrollment.enrollment_status === 'active').length
+    : 0;
+  const singleEnrollmentWouldExceedCapacity = Boolean(selectedSection?.capacity != null
+    && selectedSectionEnrollmentCount + 1 > selectedSection.capacity);
   const selectedSectionEnrollmentCount = selectedImportSection
     ? sectionEnrollments.filter((enrollment) => enrollment.section_id === selectedImportSection.id
       && enrollment.school_year_id === selectedImportSection.school_year_id
@@ -94,6 +101,10 @@ export function EnrollmentTab({
     }
     if (existingNumbers.has(parsed.data.student_number.toLowerCase())) {
       setFormError('That internal student number already exists in this school.');
+      return;
+    }
+    if (singleEnrollmentWouldExceedCapacity) {
+      setFormError(`Section ${selectedSection?.name ?? ''} is at capacity. Choose another section or save the student record without a section placement.`);
       return;
     }
     setBusy(true);
@@ -281,9 +292,13 @@ export function EnrollmentTab({
               })}
             </select>
           </label>
+          {selectedSection && <p className={`text-xs md:col-span-2 ${singleEnrollmentWouldExceedCapacity ? 'text-blocked' : 'text-ink-muted'}`}>
+            {selectedSection.name}: {selectedSectionEnrollmentCount} active learner(s){selectedSection.capacity == null ? ' · no capacity limit configured' : ` · ${Math.max(0, selectedSection.capacity - selectedSectionEnrollmentCount)} place(s) remaining`}
+            {singleEnrollmentWouldExceedCapacity ? ' · At capacity. Choose another section or save without placement.' : ''}
+          </p>}
           {formError && <p role="alert" className="text-sm text-blocked md:col-span-2">{formError}</p>}
           {formNotice && <p role="status" className="text-sm text-verified md:col-span-2">{formNotice}</p>}
-          <div className="md:col-span-2"><button type="submit" disabled={!isLive || !canManage || busy} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save student enrollment'}</button></div>
+          <div className="md:col-span-2"><button type="submit" disabled={!isLive || !canManage || busy || singleEnrollmentWouldExceedCapacity} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{busy ? 'Saving…' : 'Save student enrollment'}</button></div>
         </form>
       </section>
 
