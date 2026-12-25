@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import ExcelJS from 'exceljs';
 import { studentSchema, extractFieldErrors } from '../academicSchemas';
 import { createStudentEnrollment } from '../academicService';
-import type { SectionRecord, SchoolYearRecord, StudentRecord } from '../academicTypes';
+import type { SectionEnrollmentRecord, SectionRecord, SchoolYearRecord, StudentRecord } from '../academicTypes';
 
 type ImportRow = {
   rowNumber: number;
@@ -23,6 +23,7 @@ interface EnrollmentTabProps {
   students: StudentRecord[];
   sections: SectionRecord[];
   schoolYears: SchoolYearRecord[];
+  sectionEnrollments: SectionEnrollmentRecord[];
   onRefresh: () => Promise<void>;
 }
 
@@ -57,6 +58,11 @@ export function EnrollmentTab({
   const activeSections = useMemo(() => sections.filter((section) => section.status === 'active'), [sections]);
   const selectedSection = sections.find((section) => section.id === sectionId);
   const selectedImportSection = sections.find((section) => section.id === importSectionId);
+  const selectedSectionEnrollmentCount = selectedImportSection
+    ? sectionEnrollments.filter((enrollment) => enrollment.section_id === selectedImportSection.id
+      && enrollment.school_year_id === selectedImportSection.school_year_id
+      && enrollment.enrollment_status === 'active').length
+    : 0;
 
   const existingNumbers = useMemo(() => new Set(students.map((student) => student.student_number.trim().toLowerCase())), [students]);
 
@@ -181,6 +187,9 @@ export function EnrollmentTab({
 
   const validCount = importRows.filter((row) => row.errors.length === 0).length;
   const invalidCount = importRows.length - validCount;
+  const projectedSectionCount = selectedImportSection ? selectedSectionEnrollmentCount + validCount : 0;
+  const exceedsSectionCapacity = Boolean(selectedImportSection?.capacity != null
+    && projectedSectionCount > selectedImportSection.capacity);
 
   const downloadImportIssues = () => {
     const rows = importRows.filter((row) => row.errors.length > 0);
@@ -299,6 +308,10 @@ export function EnrollmentTab({
         {importNotice && <p role="status" className="mt-3 text-sm text-verified">{importNotice}</p>}
         {importRows.length > 0 && importNotice && <p className="mt-2 text-xs text-ink-secondary">The rows still shown below were not saved. Use the issue report to locate them in Excel, correct the source workbook, and upload it again. You can also clear this preview when finished.</p>}
         {importRows.length > 0 && <>
+          {selectedImportSection && <div className={`mt-3 rounded-lg border p-3 text-xs ${exceedsSectionCapacity ? 'border-blocked/40 bg-blocked/5 text-blocked' : 'border-line bg-surface-muted text-ink-secondary'}`}>
+            <strong>Section capacity check:</strong> {selectedImportSection.name} currently has {selectedSectionEnrollmentCount} active learner(s); this import would bring it to {projectedSectionCount}{selectedImportSection.capacity == null ? ' (no capacity limit configured).' : ` of ${selectedImportSection.capacity} places.`}
+            {exceedsSectionCapacity && <span className="mt-1 block">This batch exceeds the configured capacity. Select another section, increase its capacity, or import without section placement. The database will also enforce capacity when saving.</span>}
+          </div>}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-ink">{importFileName} · {importRows.length} rows · {validCount} valid · {invalidCount} need attention</p>
             {invalidCount > 0 && <button type="button" onClick={downloadImportIssues} disabled={importBusy} className="min-h-[36px] rounded-md border border-line px-3 text-xs">Download issue report</button>}
@@ -312,7 +325,7 @@ export function EnrollmentTab({
           </div>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
             <p className="text-xs text-ink-muted">Invalid and duplicate rows are skipped. Each student record and its optional section placement are saved atomically. Successful rows stay saved if another row fails. To correct remaining rows, download the issue report, fix those rows in the original workbook, then upload the corrected .xlsx; the preview is for reference and does not edit the workbook.</p>
-            <button type="button" onClick={() => void handleImport()} disabled={!isLive || !canManage || importBusy || validCount === 0} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{importBusy ? 'Importing…' : `Import ${validCount} valid row(s)`}</button>
+            <button type="button" onClick={() => void handleImport()} disabled={!isLive || !canManage || importBusy || validCount === 0 || exceedsSectionCapacity} className="min-h-[44px] rounded-md bg-navy px-5 text-sm font-medium text-white disabled:opacity-50">{importBusy ? 'Importing…' : `Import ${validCount} valid row(s)`}</button>
           </div>
         </>}
       </section>
