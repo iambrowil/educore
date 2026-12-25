@@ -1,5 +1,5 @@
 import { supabase } from '../../lib/supabase';
-import type { AcademicSnapshot, StudentRecord } from './academicTypes';
+import type { AcademicSnapshot, ComputedResultSummary, StudentRecord } from './academicTypes';
 
 interface ServiceResult<T = void> {
   ok: boolean;
@@ -70,7 +70,7 @@ export async function fetchAcademicSnapshot(
         .order('title', { ascending: true }),
       client
         .from('teacher_profiles')
-        .select('id, school_id, employee_number, position_title, employment_status')
+        .select('id, school_id, employee_number, position_title, employment_status, membership:school_memberships!teacher_profiles_membership_fk(profile:profiles(display_name,email))')
         .eq('school_id', schoolId)
         .order('employee_number', { ascending: true }),
       client
@@ -133,7 +133,11 @@ export async function fetchAcademicSnapshot(
         curricula: currRes.data ?? [],
         curriculumVersions: cvRes.data ?? [],
         learningAreas: laRes.data ?? [],
-        teachers: tpRes.data ?? [],
+        teachers: (tpRes.data ?? []).map((teacher) => ({
+          ...teacher,
+          display_name: teacher.membership?.[0]?.profile?.[0]?.display_name ?? '',
+          email: teacher.membership?.[0]?.profile?.[0]?.email ?? '',
+        })),
         sections: secRes.data ?? [],
         offerings: offRes.data ?? [],
         students: (stuRes.data ?? []) as StudentRecord[],
@@ -263,6 +267,26 @@ export async function createLearningArea(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
+export async function updateLearningArea(
+  schoolId: string,
+  learningAreaId: string,
+  payload: { code: string; title: string; track: string },
+): Promise<ServiceResult> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client
+    .from('learning_areas')
+    .update(payload)
+    .eq('school_id', schoolId)
+    .eq('id', learningAreaId)
+    .select('id')
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: 'Subject was not found or you do not have permission to update it.' };
+  return { ok: true };
+}
+
 export async function createSection(
   schoolId: string,
   payload: {
@@ -281,6 +305,30 @@ export async function createSection(
     ...payload,
   });
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function updateSection(
+  schoolId: string,
+  sectionId: string,
+  payload: {
+    name: string;
+    adviser_teacher_id: string | null;
+    capacity: number | null;
+  },
+): Promise<ServiceResult> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client
+    .from('sections')
+    .update(payload)
+    .eq('school_id', schoolId)
+    .eq('id', sectionId)
+    .select('id')
+    .maybeSingle();
+  if (error) return { ok: false, error: error.message };
+  if (!data) return { ok: false, error: 'Section was not updated. Check your permission or refresh the section list.' };
+  return { ok: true };
 }
 
 export async function createClassOffering(
@@ -302,7 +350,7 @@ export async function createClassOffering(
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
-export async function createStudent(
+export async function createStudentEnrollment(
   schoolId: string,
   payload: {
     student_number: string;
@@ -312,45 +360,23 @@ export async function createStudent(
     suffix: string;
     deped_lrn: string;
   },
-  canManageLrn: boolean,
-): Promise<ServiceResult> {
+  sectionId: string | null,
+): Promise<ServiceResult<{ id: string }>> {
   const client = getClient();
   if (!client) return { ok: false, error: 'Supabase is not configured.' };
 
-  const { data: student, error: stuErr } = await client
-    .from('student_profiles')
-    .insert({
-      school_id: schoolId,
-      student_number: payload.student_number,
-      first_name: payload.first_name,
-      middle_name: payload.middle_name || null,
-      last_name: payload.last_name,
-      suffix: payload.suffix || null,
-    })
-    .select('id')
-    .single();
-
-  if (stuErr || !student) {
-    return { ok: false, error: stuErr?.message ?? 'Could not create student record.' };
-  }
-
-  // Optional DepEd LRN lives strictly inside student_identifiers (isolated RLS).
-  if (payload.deped_lrn && canManageLrn) {
-    const { error: lrnErr } = await client.from('student_identifiers').insert({
-      school_id: schoolId,
-      student_id: student.id,
-      deped_lrn: payload.deped_lrn,
-      lrn_verification_status: 'unverified',
-    });
-    if (lrnErr) {
-      return {
-        ok: false,
-        error: `Student saved, but LRN could not be stored: ${lrnErr.message}`,
-      };
-    }
-  }
-
-  return { ok: true };
+  const { data, error } = await client.rpc('create_student_enrollment', {
+    p_school_id: schoolId,
+    p_student_number: payload.student_number,
+    p_first_name: payload.first_name,
+    p_middle_name: payload.middle_name || null,
+    p_last_name: payload.last_name,
+    p_suffix: payload.suffix || null,
+    p_deped_lrn: payload.deped_lrn || null,
+    p_section_id: sectionId,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
 }
 
 export async function createSubjectEnrollment(
@@ -369,4 +395,151 @@ export async function createSubjectEnrollment(
     ...payload,
   });
   return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+
+export async function createSectionEnrollment(
+  schoolId: string,
+  studentId: string,
+  sectionId: string,
+): Promise<ServiceResult<{ id: string }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client.rpc('assign_existing_student_to_section', {
+    p_school_id: schoolId,
+    p_student_id: studentId,
+    p_section_id: sectionId,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
+}
+
+
+export async function transferStudentSection(
+  schoolId: string,
+  studentId: string,
+  targetSectionId: string,
+): Promise<ServiceResult<{ id: string }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  const { data, error } = await client.rpc('transfer_student_section', {
+    p_school_id: schoolId,
+    p_student_id: studentId,
+    p_target_section_id: targetSectionId,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
+}
+
+export async function fetchComputedResults(
+  schoolId: string,
+): Promise<ServiceResult<ComputedResultSummary[]>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+
+  try {
+    const results: ComputedResultSummary[] = [];
+    const pageSize = 500;
+    const maxRows = 5000;
+    for (let offset = 0; offset < maxRows; offset += pageSize) {
+      const { data, error } = await client
+        .from('computed_results')
+        .select('id, class_offering_id, student_id, result_status, final_numeric_grade, final_descriptor, updated_at, finalized_at')
+        .eq('school_id', schoolId)
+        .order('updated_at', { ascending: false })
+        .range(offset, offset + pageSize - 1);
+      if (error) {
+        return { ok: false, error: 'Could not load grading results. Confirm results.read_school permission and the grading migrations.' };
+      }
+      const page = (data ?? []) as ComputedResultSummary[];
+      results.push(...page);
+      if (page.length < pageSize) break;
+    }
+    return { ok: true, data: results };
+  } catch {
+    return { ok: false, error: 'Network error while loading grading results.' };
+  }
+}
+
+export async function recordStudentProgression(
+  schoolId: string,
+  payload: {
+    studentId: string;
+    sourceEnrollmentId: string;
+    targetSchoolYearId: string;
+    decision: 'promoted' | 'retained' | 'graduated' | 'transferred_out';
+    targetSectionId: string | null;
+    reason: string;
+  },
+): Promise<ServiceResult<{ id: string }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+  const { data, error } = await client.rpc('record_student_progression', {
+    p_school_id: schoolId,
+    p_student_id: payload.studentId,
+    p_source_enrollment_id: payload.sourceEnrollmentId,
+    p_target_school_year_id: payload.targetSchoolYearId,
+    p_decision: payload.decision,
+    p_target_section_id: payload.targetSectionId,
+    p_reason: payload.reason,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { id: String(data) } };
+}
+
+
+export interface StudentProgressionDecisionSummary {
+  id: string;
+  student_id: string;
+  source_school_year_id: string;
+  source_section_enrollment_id: string;
+  target_school_year_id: string;
+  decision: 'promoted' | 'retained' | 'graduated' | 'transferred_out';
+  target_section_id: string | null;
+  decision_reason: string;
+  decided_at: string;
+}
+
+export async function fetchStudentProgressionDecisions(
+  schoolId: string,
+): Promise<ServiceResult<StudentProgressionDecisionSummary[]>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+  const { data, error } = await client
+    .from('student_progression_decisions')
+    .select('id, student_id, source_school_year_id, source_section_enrollment_id, target_school_year_id, target_section_id, decision, decision_reason, decided_at')
+    .eq('school_id', schoolId)
+    .order('decided_at', { ascending: false });
+  if (error) return { ok: false, error: 'Could not load progression history. Check academics.read permission and migration 0024.' };
+  return { ok: true, data: (data ?? []) as StudentProgressionDecisionSummary[] };
+}
+
+export interface StudentProgressionBatchItem {
+  student_id: string;
+  source_enrollment_id: string;
+  decision: 'promoted' | 'retained' | 'graduated' | 'transferred_out';
+  target_section_id: string | null;
+  reason: string;
+}
+
+export async function recordStudentProgressionBatch(
+  schoolId: string,
+  targetSchoolYearId: string,
+  decisions: StudentProgressionBatchItem[],
+): Promise<ServiceResult<{ ids: string[] }>> {
+  const client = getClient();
+  if (!client) return { ok: false, error: 'Supabase is not configured.' };
+  if (decisions.length < 1 || decisions.length > 500) {
+    return { ok: false, error: 'Select between 1 and 500 learners.' };
+  }
+
+  const { data, error } = await client.rpc('record_student_progression_batch', {
+    p_school_id: schoolId,
+    p_target_school_year_id: targetSchoolYearId,
+    p_decisions: decisions,
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true, data: { ids: (data ?? []).map(String) } };
 }

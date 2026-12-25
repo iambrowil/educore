@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -8,7 +8,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
-import { recomputeFromSnapshot } from '../features/grading/calculationEngine';
+import type { ComputedLearnerResult, ReproducibleGradeSnapshot } from '../features/grading/calculationTypes';
 import {
   downloadReportPdf,
   downloadReportXlsx,
@@ -16,10 +16,75 @@ import {
 } from '../features/reports/reportExportService';
 import { useAuth } from '../features/auth/AuthContext';
 import { useSchool } from '../features/school/SchoolContext';
-import {
-  SNAPSHOTS_STORAGE_KEY,
-  type StoredGradeSnapshot,
-} from './GradebookPage';
+import type { StoredGradeSnapshot } from './GradebookPage';
+import { supabase } from '../lib/supabase';
+
+interface PublishedReportSnapshot {
+  id: string;
+  school_id: string;
+  class_offering_id: string | null;
+  payload_json: Record<string, unknown>;
+  payload_checksum: string;
+  created_at: string;
+}
+
+interface PublishedLearnerResult {
+  student_id: string;
+  student_number: string;
+  student_name: string;
+  final_numeric_grade: number | null;
+  final_descriptor: string | null;
+  raw_weighted_score: number | null;
+  input_snapshot_json: ReproducibleGradeSnapshot;
+  snapshot_checksum: string;
+  engine_version: string;
+}
+
+function toStoredReportRows(
+  rows: PublishedReportSnapshot[],
+  offeringLabels: Record<string, string>,
+): StoredGradeSnapshot[] {
+  const records: StoredGradeSnapshot[] = [];
+  for (const snapshot of rows) {
+    const payload = snapshot.payload_json;
+    const results = Array.isArray(payload.results) ? payload.results as PublishedLearnerResult[] : [];
+    for (const learner of results) {
+      const input = learner.input_snapshot_json;
+      const config = input?.config;
+      if (!learner.student_id || !learner.input_snapshot_json || !config) continue;
+      const result: ComputedLearnerResult = {
+        engine_version: learner.engine_version || input.engine_version,
+        config_id: config.config_id,
+        config_version: config.config_version,
+        status: 'complete',
+        raw_weighted_score: learner.raw_weighted_score ?? null,
+        converted_score: null,
+        final_numeric_grade: learner.final_numeric_grade ?? null,
+        final_descriptor: learner.final_descriptor ?? null,
+        passed: null,
+        validation_errors: [],
+        warnings: [],
+        component_details: [],
+        input_snapshot: input,
+        snapshot_fingerprint: learner.snapshot_checksum || '',
+      };
+      const offeringId = snapshot.class_offering_id ?? String(payload.class_offering_id ?? '');
+      records.push({
+        id: snapshot.id + ':' + learner.student_id,
+        offering_label: offeringLabels[offeringId] || String(payload.offering_label || 'Published class record'),
+        student_number: learner.student_number || '',
+        student_label: learner.student_name || 'Learner',
+        config_title: config.title || 'Published grading configuration',
+        config_version: config.config_version,
+        is_synthetic: false,
+        result_status: 'finalized',
+        saved_at: snapshot.created_at,
+        result,
+      });
+    }
+  }
+  return records;
+}
 
 function neutralizeCsvCell(value: unknown): string {
   const str = String(value ?? '');
@@ -43,18 +108,12 @@ function downloadBlob(content: string, filename: string, mime: string) {
 }
 
 export function RecordsReportsPage() {
-  const { settings, brandDomain, currentUser } = useSchool();
-  const { activeMembership } = useAuth();
+  const { settings, brandDomain } = useSchool();
+  const { activeMembership, profile } = useAuth();
 
-  const [snapshots, setSnapshots] = useState<StoredGradeSnapshot[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as StoredGradeSnapshot[]) : [];
-    } catch {
-      return [];
-    }
-  });
-  const [filterMode, setFilterMode] = useState<'all' | 'official' | 'draft'>('all');
+  const [snapshots, setSnapshots] = useState<StoredGradeSnapshot[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterMode, setFilterMode] = useState<'all' | 'numeric'>('all');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
@@ -65,58 +124,76 @@ export function RecordsReportsPage() {
     [snapshots],
   );
 
-  const visible = snapshots.filter((snap) => {
-    if (subjectFilter !== 'all' && snap.offering_label !== subjectFilter) return false;
-    if (filterMode === 'official') {
-      return snap.result_status === 'finalized' || snap.result_status === 'revised';
-    }
-    if (filterMode === 'draft') {
-      return snap.result_status === 'draft';
-    }
-    return true;
-  });
-
-  const handleRefresh = () => {
-    try {
-      const raw = window.localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
-      setSnapshots(raw ? (JSON.parse(raw) as StoredGradeSnapshot[]) : []);
-      setErrorNotice(null);
-      setVerifyNotice('Reloaded saved grade records.');
-    } catch {
-      setErrorNotice('Could not read saved grade records.');
-    }
-  };
-
-  const handleVerifyReproducibility = () => {
-    setErrorNotice(null);
-    if (visible.length === 0) {
-      setVerifyNotice('No records available to verify yet. Save grades in the Gradebook first.');
+  const loadSnapshots = useCallback(async () => {
+    const schoolId = activeMembership?.school_id;
+    if (!supabase || !schoolId) {
+      setSnapshots([]);
+      setErrorNotice('Sign in with an active school account to view published academic records.');
+      setLoading(false);
       return;
     }
-
-    let matched = 0;
-    for (const snap of visible) {
-      const replay = recomputeFromSnapshot(snap.result.input_snapshot);
-      if (
-        replay.snapshot_fingerprint === snap.result.snapshot_fingerprint &&
-        replay.final_numeric_grade === snap.result.final_numeric_grade
-      ) {
-        matched += 1;
+    setLoading(true);
+    setSnapshots([]);
+    setSubjectFilter('all');
+    setVerifyNotice(null);
+    setErrorNotice(null);
+    const { data, error } = await supabase.from('report_snapshots')
+      .select('id, school_id, class_offering_id, payload_json, payload_checksum, created_at')
+      .eq('school_id', schoolId)
+      .eq('report_type', 'class_record')
+      .eq('is_official', true)
+      .order('created_at', { ascending: false });
+    if (error) {
+      setSnapshots([]);
+      setErrorNotice('Could not load official report snapshots. Check report_snapshots RLS and migrations 0010–0014.');
+      setLoading(false);
+      return;
+    }
+    const snapshotRows = (data ?? []) as unknown as PublishedReportSnapshot[];
+    const offeringIds = [...new Set(snapshotRows.map((row) => row.class_offering_id).filter((id): id is string => Boolean(id)))];
+    const labelMap: Record<string, string> = {};
+    if (offeringIds.length > 0) {
+      const offeringRes = await supabase.from('class_offerings')
+        .select('id, sections(name), learning_areas(title), academic_periods(label)')
+        .eq('school_id', schoolId)
+        .in('id', offeringIds);
+      if (!offeringRes.error) {
+        for (const row of (offeringRes.data ?? []) as unknown as Array<{
+          id: string;
+          sections: { name: string } | { name: string }[] | null;
+          learning_areas: { title: string } | { title: string }[] | null;
+          academic_periods: { label: string } | { label: string }[] | null;
+        }>) {
+          const section = Array.isArray(row.sections) ? row.sections[0] : row.sections;
+          const subject = Array.isArray(row.learning_areas) ? row.learning_areas[0] : row.learning_areas;
+          const period = Array.isArray(row.academic_periods) ? row.academic_periods[0] : row.academic_periods;
+          labelMap[row.id] = [subject?.title, section?.name, period?.label].filter(Boolean).join(' · ') || row.id;
+        }
       }
     }
+    setSnapshots(toStoredReportRows(snapshotRows, labelMap));
+    setLoading(false);
+    setVerifyNotice('Loaded immutable, administrator-published class-record snapshots.');
+  }, [activeMembership?.school_id]);
 
-    setVerifyNotice(
-      matched === visible.length
-        ? `Verified: ${matched}/${visible.length} record(s) reproduced cleanly.`
-        : `Mismatch detected: ${matched}/${visible.length} records matched.`,
-    );
+  useEffect(() => { void loadSnapshots(); }, [loadSnapshots]);
+
+  const visible = snapshots.filter((snap) =>
+    (subjectFilter === 'all' || snap.offering_label === subjectFilter) &&
+    (filterMode === 'all' || snap.result.final_numeric_grade !== null),
+  );
+
+  const handleRefresh = () => { void loadSnapshots(); };
+
+  const handleVerifyReproducibility = () => {
+    setVerifyNotice('These are immutable official snapshots. Their SHA-256 checksums are generated by the database at publication time.');
   };
 
   const handlePdfDownload = (kind: ReportKind) => {
     setErrorNotice(null);
     setVerifyNotice(null);
     if (visible.length === 0) {
-      setErrorNotice('Save grades in the Gradebook first to download a report.');
+      setErrorNotice('No administrator-published records are available for this selection.');
       return;
     }
     try {
@@ -125,7 +202,7 @@ export function RecordsReportsPage() {
         settings,
         brandDomain,
         snapshots: visible,
-        preparedByName: currentUser?.displayName,
+        preparedByName: profile?.display_name ?? undefined,
         subjectFilterLabel: subjectFilter === 'all' ? undefined : subjectFilter,
       });
       setVerifyNotice('PDF report downloaded.');
@@ -138,7 +215,7 @@ export function RecordsReportsPage() {
     setErrorNotice(null);
     setVerifyNotice(null);
     if (visible.length === 0) {
-      setErrorNotice('Save grades in the Gradebook first to download an Excel file.');
+      setErrorNotice('No administrator-published records are available for this selection.');
       return;
     }
     setBusyExport(kind);
@@ -240,8 +317,8 @@ export function RecordsReportsPage() {
     <div className="space-y-8">
       <PageHeader
         kicker={`${brandDomain} · Reports & Exports`}
-        title="Download Reports & Records"
-        description="Generate ready-to-share PDF and Excel files formatted with your school header, logo, and signatories."
+        title="Official Reports & Records"
+        description="View and export administrator-published, immutable class records. Draft and browser-local sandbox grades are excluded."
         action={
           <div className="flex flex-wrap gap-2 print:hidden">
             <button
@@ -249,7 +326,7 @@ export function RecordsReportsPage() {
               onClick={handleVerifyReproducibility}
               className="inline-flex min-h-[44px] items-center gap-2 rounded-md border border-line-strong bg-surface px-3.5 py-2 text-xs font-medium text-ink hover:bg-surface-muted"
             >
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Verify Scores
+              <ShieldCheck className="h-4 w-4" aria-hidden="true" /> Integrity details
             </button>
             <button
               type="button"
@@ -262,6 +339,7 @@ export function RecordsReportsPage() {
         }
       />
 
+      {loading && <p className="text-xs text-ink-muted">Loading published records…</p>}
       {verifyNotice && (
         <p role="status" className="inline-flex items-center gap-2 text-xs font-medium text-verified">
           <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
@@ -311,7 +389,7 @@ export function RecordsReportsPage() {
                 <button
                   type="button"
                   onClick={() => handlePdfDownload(card.kind)}
-                  disabled={visible.length === 0}
+                  disabled={loading || visible.length === 0}
                   className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-md bg-navy px-3 text-xs font-medium text-white transition-colors hover:bg-navy-hover disabled:opacity-45"
                 >
                   <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -340,22 +418,15 @@ export function RecordsReportsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4 print:hidden">
         <div role="tablist" className="flex gap-1">
           {[
-            { id: 'all', label: `All (${snapshots.length})` },
-            {
-              id: 'official',
-              label: `Finalized (${snapshots.filter((s) => s.result_status !== 'draft').length})`,
-            },
-            {
-              id: 'draft',
-              label: `Drafts (${snapshots.filter((s) => s.result_status === 'draft').length})`,
-            },
+            { id: 'all', label: `All published (${snapshots.length})` },
+            { id: 'numeric', label: `Numeric grades (${snapshots.filter((s) => s.result.final_numeric_grade !== null).length})` },
           ].map((item) => (
             <button
               key={item.id}
               type="button"
               role="tab"
               aria-selected={filterMode === item.id}
-              onClick={() => setFilterMode(item.id as 'all' | 'official' | 'draft')}
+              onClick={() => setFilterMode(item.id as 'all' | 'numeric')}
               className={`min-h-[40px] border-b-2 px-3.5 text-sm font-medium transition-colors ${
                 filterMode === item.id
                   ? 'border-navy text-ink'
@@ -398,11 +469,9 @@ export function RecordsReportsPage() {
       <section className="overflow-hidden rounded-lg border border-line bg-surface">
         {visible.length === 0 ? (
           <div className="px-6 py-8 text-sm text-ink-secondary">
-            <p className="font-medium text-ink">No saved grade records yet.</p>
+            <p className="font-medium text-ink">No published grade records yet.</p>
             <p className="mt-1">
-              Open the <strong>Gradebook</strong>, enter scores, and click{' '}
-              <strong>Save Draft</strong> or <strong>Finalize &amp; Lock</strong> to generate
-              downloadable reports here.
+              Official records appear here only after a teacher submits grades and an authorized administrator approves and publishes them.
             </p>
           </div>
         ) : (
@@ -414,7 +483,7 @@ export function RecordsReportsPage() {
                   <th className="px-5 py-3">Subject / Section</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3">Result</th>
-                  <th className="px-5 py-3">Saved</th>
+                  <th className="px-5 py-3">Published</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -444,7 +513,7 @@ export function RecordsReportsPage() {
                           ? 'Draft'
                           : snap.result_status === 'revised'
                             ? 'Revised'
-                            : 'Finalized'}
+                            : 'Published'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5">

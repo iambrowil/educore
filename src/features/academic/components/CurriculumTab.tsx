@@ -9,6 +9,7 @@ import {
   createGradeLevel,
   createLearningArea,
   createSchoolCurriculum,
+  updateLearningArea,
 } from '../academicService';
 import type {
   CurriculumRecord,
@@ -19,6 +20,7 @@ import type {
 } from '../academicTypes';
 
 interface CurriculumTabProps {
+  view: 'catalog' | 'subjects';
   schoolId: string | null;
   canManage: boolean;
   isLive: boolean;
@@ -30,6 +32,7 @@ interface CurriculumTabProps {
 }
 
 export function CurriculumTab({
+  view,
   schoolId,
   canManage,
   isLive,
@@ -58,6 +61,13 @@ export function CurriculumTab({
   const [laTrack, setLaTrack] = useState('');
   const [laErrors, setLaErrors] = useState<Record<string, string>>({});
   const [laNotice, setLaNotice] = useState<string | null>(null);
+  const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
+  const [editSubjectCode, setEditSubjectCode] = useState('');
+  const [editSubjectTitle, setEditSubjectTitle] = useState('');
+  const [editSubjectTrack, setEditSubjectTrack] = useState('');
+  const [editSubjectError, setEditSubjectError] = useState<string | null>(null);
+  const [editSubjectNotice, setEditSubjectNotice] = useState<string | null>(null);
+
 
   const activeVersionId = laVersionId || curriculumVersions[0]?.id || '';
 
@@ -127,6 +137,38 @@ export function CurriculumTab({
     await onRefresh();
   };
 
+  const beginEditSubject = (subject: LearningAreaRecord) => {
+    setEditingSubjectId(subject.id);
+    setEditSubjectCode(subject.code);
+    setEditSubjectTitle(subject.title);
+    setEditSubjectTrack(subject.track ?? '');
+    setEditSubjectError(null);
+    setEditSubjectNotice(null);
+  };
+
+  const handleUpdateSubject = async (event: FormEvent) => {
+    event.preventDefault();
+    setEditSubjectError(null);
+    setEditSubjectNotice(null);
+    if (!schoolId || !isLive || !editingSubjectId) return;
+    if (!editSubjectCode.trim() || !editSubjectTitle.trim()) {
+      setEditSubjectError('Subject code and title are required.');
+      return;
+    }
+    const result = await updateLearningArea(schoolId, editingSubjectId, {
+      code: editSubjectCode.trim(),
+      title: editSubjectTitle.trim(),
+      track: editSubjectTrack.trim(),
+    });
+    if (!result.ok) {
+      setEditSubjectError(result.error ?? 'Could not update this subject.');
+      return;
+    }
+    setEditSubjectNotice('Subject updated.');
+    setEditingSubjectId(null);
+    await onRefresh();
+  };
+
   const handleAddSubject = async (event: FormEvent) => {
     event.preventDefault();
     setLaErrors({});
@@ -166,8 +208,9 @@ export function CurriculumTab({
 
   return (
     <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Grade Level Form */}
+      <div className={view === 'subjects' ? "grid gap-6 lg:grid-cols-1" : "grid gap-6 lg:grid-cols-2"}>
+        {view === 'catalog' && (
+        /* Grade Level Form */
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add Grade Level</h2>
           <form onSubmit={handleAddGrade} noValidate className="mt-4 space-y-3">
@@ -240,7 +283,11 @@ export function CurriculumTab({
           </form>
         </section>
 
-        {/* School Curriculum Form */}
+        
+        )}
+
+        {view === 'catalog' && (
+        /* School Curriculum Form */
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add School Curriculum</h2>
           <p className="mt-1 text-xs text-ink-muted">
@@ -297,7 +344,11 @@ export function CurriculumTab({
           </form>
         </section>
 
-        {/* Learning Area / Subject Form */}
+        
+        )}
+
+        {view === 'subjects' && (
+        /* Learning Area / Subject Form */
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-base font-semibold text-ink">Add Learning Area / Subject</h2>
           <form onSubmit={handleAddSubject} noValidate className="mt-4 space-y-3">
@@ -373,11 +424,14 @@ export function CurriculumTab({
             </button>
           </form>
         </section>
-      </div>
+
+        )}
+
+              </div>
 
       {/* Live Records Summary */}
       <div className="grid gap-6 md:grid-cols-2">
-        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+        {view === 'catalog' && <section className="overflow-hidden rounded-lg border border-line bg-surface">
           <div className="border-b border-line px-5 py-3.5">
             <h3 className="text-sm font-semibold text-ink">Grade Levels ({gradeLevels.length})</h3>
           </div>
@@ -399,11 +453,12 @@ export function CurriculumTab({
               ))}
             </ul>
           )}
-        </section>
+        </section>}
 
-        <section className="overflow-hidden rounded-lg border border-line bg-surface">
+        {view === 'subjects' && <section className="overflow-hidden rounded-lg border border-line bg-surface">
+          {editSubjectNotice && <p role="status" className="border-b border-line px-5 py-3 text-xs text-verified">{editSubjectNotice}</p>}
           <div className="border-b border-line px-5 py-3.5">
-            <h3 className="text-sm font-semibold text-ink">Learning Areas ({learningAreas.length})</h3>
+            <h3 className="text-sm font-semibold text-ink">Subjects ({learningAreas.length})</h3>
           </div>
           {learningAreas.length === 0 ? (
             <p className="px-5 py-5 text-sm text-ink-secondary">
@@ -412,16 +467,35 @@ export function CurriculumTab({
           ) : (
             <ul className="divide-y divide-line text-sm">
               {learningAreas.map((la) => (
-                <li key={la.id} className="flex items-center justify-between px-5 py-3">
-                  <span className="font-medium text-ink">
-                    {la.title} <span className="font-mono text-xs text-ink-muted">({la.code})</span>
-                  </span>
-                  <span className="text-xs text-ink-muted">{la.track || 'General'}</span>
+                <li key={la.id} className="border-b border-line last:border-b-0 px-5 py-3">
+                  {editingSubjectId === la.id ? (
+                    <form onSubmit={handleUpdateSubject} className="grid gap-2 sm:grid-cols-[120px_minmax(0,1fr)_140px_auto]">
+                      <label className="sr-only" htmlFor={`subject-code-${la.id}`}>Subject code</label>
+                      <input id={`subject-code-${la.id}`} required value={editSubjectCode} onChange={(event) => setEditSubjectCode(event.target.value)} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink" />
+                      <label className="sr-only" htmlFor={`subject-title-${la.id}`}>Subject title</label>
+                      <input id={`subject-title-${la.id}`} required value={editSubjectTitle} onChange={(event) => setEditSubjectTitle(event.target.value)} className="min-h-[40px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink" />
+                      <label className="sr-only" htmlFor={`subject-track-${la.id}`}>Track</label>
+                      <input id={`subject-track-${la.id}`} value={editSubjectTrack} onChange={(event) => setEditSubjectTrack(event.target.value)} placeholder="Track" className="min-h-[40px] rounded-md border border-line-strong bg-surface px-2.5 text-xs text-ink" />
+                      <div className="flex gap-2">
+                        <button type="submit" className="min-h-[40px] rounded-md bg-navy px-3 text-xs font-medium text-white">Save</button>
+                        <button type="button" onClick={() => setEditingSubjectId(null)} className="min-h-[40px] rounded-md border border-line-strong px-3 text-xs text-ink">Cancel</button>
+                      </div>
+                      {editSubjectError && <p role="alert" className="text-xs text-blocked sm:col-span-4">{editSubjectError}</p>}
+                    </form>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <span className="font-medium text-ink">
+                        {la.title} <span className="font-mono text-xs text-ink-muted">({la.code})</span>
+                        <span className="ml-2 text-xs font-normal text-ink-muted">{la.track || 'General'}</span>
+                      </span>
+                      <button type="button" disabled={!isLive || !canManage} onClick={() => beginEditSubject(la)} className="min-h-[40px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink hover:bg-surface-muted disabled:opacity-50">Edit subject</button>
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </section>}
       </div>
     </div>
   );

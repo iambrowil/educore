@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { DeveloperConsoleHost } from './components/developer/DeveloperConsoleHost';
 import { AppShell } from './components/layout/AppShell';
@@ -28,6 +28,11 @@ import { RoadmapPage } from './pages/RoadmapPage';
 import { SchoolHubPage } from './pages/SchoolHubPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { TemplateLabPage } from './pages/TemplateLabPage';
+import { TeacherGradebookPage } from './pages/TeacherGradebookPage';
+import { GradeSubmissionReviewPage } from './pages/GradeSubmissionReviewPage';
+import { StudentAcademicRecordsPage, type LinkedStudentProfile } from './pages/StudentAcademicRecordsPage';
+import { supabase } from './lib/supabase';
+import { ProductionStaffWorkspace } from './pages/ProductionStaffWorkspace';
 
 function DeveloperRouteTrigger() {
   const { openDeveloper } = useDeveloper();
@@ -39,6 +44,35 @@ function DeveloperRouteTrigger() {
 
 function ProductionIdentityGate() {
   const { isLoading, isConfigured, user, profile, memberships, dataError, signOut } = useAuth();
+  const [studentProfiles, setStudentProfiles] = useState<LinkedStudentProfile[]>([]);
+  const [studentLookupComplete, setStudentLookupComplete] = useState(false);
+  const [studentLookupError, setStudentLookupError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const loadStudentIdentity = async () => {
+      if (isLoading || !user || memberships.length > 0 || !profile?.is_active || !supabase) {
+        if (!isLoading) setStudentLookupComplete(true);
+        return;
+      }
+      setStudentLookupComplete(false);
+      const { data, error } = await supabase.from('student_profiles')
+        .select('id, school_id, student_number, first_name, middle_name, last_name, suffix')
+        .eq('auth_user_id', user.id)
+        .eq('status', 'active');
+      if (!active) return;
+      if (error) {
+        setStudentLookupError('Could not verify the linked student profile. Confirm student-account migrations and RLS policies.');
+        setStudentProfiles([]);
+      } else {
+        setStudentProfiles((data ?? []) as LinkedStudentProfile[]);
+        setStudentLookupError(null);
+      }
+      setStudentLookupComplete(true);
+    };
+    void loadStudentIdentity();
+    return () => { active = false; };
+  }, [isLoading, user?.id, memberships.length, profile?.is_active]);
 
   if (isLoading) {
     return <main className="mx-auto max-w-2xl p-8 text-sm text-ink-secondary">Verifying your EduCore identity…</main>;
@@ -56,39 +90,35 @@ function ProductionIdentityGate() {
 
   if (!user) return <Navigate to="/login" replace />;
 
-  if (dataError || !profile?.is_active || memberships.length === 0) {
+  if (dataError || !profile?.is_active) {
     return (
       <main className="mx-auto max-w-2xl space-y-4 p-8">
         <h1 className="text-2xl font-semibold text-ink">School access is not available</h1>
-        <p className="text-sm leading-relaxed text-ink-secondary">{dataError ?? 'Your account does not have an active EduCore profile and school membership.'}</p>
+        <p className="text-sm leading-relaxed text-ink-secondary">{dataError ?? 'Your EduCore profile is inactive.'}</p>
         <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
       </main>
     );
   }
 
-  return (
-    <main className="mx-auto max-w-2xl space-y-4 p-8">
-      <h1 className="text-2xl font-semibold text-ink">Production portal activation is pending</h1>
-      <p className="text-sm leading-relaxed text-ink-secondary">Your Supabase identity and school membership were verified. The existing school portal still uses browser-local accounts and records, so EduCore is intentionally withholding access until those screens are migrated to the database-backed identity model. This prevents a browser-edited role or session from granting school access.</p>
-      <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
-    </main>
-  );
+  if (memberships.length === 0) {
+    if (!studentLookupComplete) {
+      return <main className="mx-auto max-w-2xl p-8 text-sm text-ink-secondary">Checking your linked student account…</main>;
+    }
+    if (studentProfiles.length > 0) return <StudentAcademicRecordsPage profiles={studentProfiles} />;
+    return (
+      <main className="mx-auto max-w-2xl space-y-4 p-8">
+        <h1 className="text-2xl font-semibold text-ink">School access is not available</h1>
+        <p className="text-sm leading-relaxed text-ink-secondary">{studentLookupError ?? 'Your account does not have an active school membership or a linked student record.'}</p>
+        <button className="rounded-md border border-line px-4 py-2 text-sm" onClick={() => void signOut()}>Sign out</button>
+      </main>
+    );
+  }
+
+  return <ProductionStaffWorkspace />;
 }
 
 function AppRoutes() {
   const { currentUser, isStudent, isApplicant } = useSchool();
-
-  // The legacy portal's users, roles, and sessions live in localStorage.
-  // It is allowed only in preview/development, never as production identity.
-  if (import.meta.env.PROD) {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="*" element={<ProductionIdentityGate />} />
-      </Routes>
-    );
-  }
 
   // Signed-out visitors choose a dedicated portal address; each portal has its own login page.
   if (!currentUser) {
@@ -163,6 +193,8 @@ function AppRoutes() {
       <Route element={<AppShell />}>
         <Route index element={<OverviewPage />} />
         <Route path="gradebook" element={<GradebookPage />} />
+        <Route path="teacher/gradebook" element={<TeacherGradebookPage />} />
+        <Route path="admin/grade-review" element={<GradeSubmissionReviewPage />} />
         <Route path="modules/gradebook" element={<Navigate to="/gradebook" replace />} />
         <Route path="records" element={<RecordsReportsPage />} />
         <Route path="modules/records" element={<Navigate to="/records" replace />} />
@@ -189,6 +221,23 @@ function AppRoutes() {
 }
 
 export default function App() {
+  if (import.meta.env.PROD) {
+    return (
+      <ThemeProvider>
+        <AuthProvider>
+          <BrowserRouter>
+            <Routes>
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="*" element={<ProductionIdentityGate />} />
+            </Routes>
+          </BrowserRouter>
+        </AuthProvider>
+      </ThemeProvider>
+    );
+  }
+
+  // Browser-local portal functionality is confined to development/preview.
   return (
     <ThemeProvider>
       <SchoolProvider>

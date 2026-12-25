@@ -1,7 +1,12 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { createClient } from '@supabase/supabase-js';
+import { provisionTeacherAccount, teacherInviteSchema } from './server/memberProvisioning.ts';
+import { provisionStudentAccount, studentInviteSchema } from './server/studentProvisioning.ts';
+import { calculateAndSubmitGradeBatch, GradeSubmissionError } from './server/gradeSubmission.ts';
 import multer from 'multer';
+import { z } from 'zod';
 import {
   assertDeveloperPasscodeConfigured,
   claimInitialDeveloperPasscode,
@@ -91,6 +96,7 @@ async function startServer() {
 
   const generalApiLimiter = createRateLimiter({ windowMs: 60_000, max: 90 });
   const developerAuthLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
+  const memberProvisioningLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 8 });
 
   // Stopgap abuse guards for the two expensive endpoints (see server/apiGuards.ts).
   const heavyRateLimit = createRateLimiter({ windowMs: 60_000, max: 20 });
@@ -123,6 +129,135 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'educore-api' });
   });
+
+  // Trusted teacher invitation and school-membership provisioning.
+  // This route always verifies a real JWT + memberships.manage permission, even in preview.
+  app.post(
+    '/api/admin/teachers/invite',
+    memberProvisioningLimiter,
+    requireSchoolPermission('memberships.manage', true),
+    express.json({ limit: '16kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = teacherInviteSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Check the teacher name, email, employee number, and position title.' });
+          return;
+        }
+
+        const schoolId = String(req.headers['x-educore-school-id'] ?? '');
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !serviceRoleKey) {
+          res.status(503).json({ error: 'Teacher invitations are not configured. Add the server-only SUPABASE_SERVICE_ROLE_KEY.' });
+          return;
+        }
+
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const result = await provisionTeacherAccount(admin, schoolId, parsed.data);
+        if (!result.ok) {
+          res.status(result.status ?? 500).json({ error: result.error ?? 'Could not provision teacher.' });
+          return;
+        }
+        res.status(201).json({ ok: true, teacherId: result.teacherId, invitationSent: true });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Invite an existing learner record without granting staff membership or permissions.
+  app.post(
+    '/api/admin/students/invite',
+    memberProvisioningLimiter,
+    requireSchoolPermission('academics.manage', true),
+    express.json({ limit: '8kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = studentInviteSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Provide a valid learner record ID and email address.' });
+          return;
+        }
+
+        const schoolId = String(req.headers['x-educore-school-id'] ?? '');
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !serviceRoleKey) {
+          res.status(503).json({ error: 'Student invitations are not configured. Add the server-only SUPABASE_SERVICE_ROLE_KEY.' });
+          return;
+        }
+
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const result = await provisionStudentAccount(admin, schoolId, parsed.data);
+        if (!result.ok) {
+          res.status(result.status ?? 500).json({ error: result.error ?? 'Could not provision learner account.' });
+          return;
+        }
+        res.status(201).json({ ok: true, studentId: result.studentId, invitationSent: true });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  // Trusted grade calculation: source rows are read through the teacher's RLS-scoped client,
+  // while the deterministic engine and computed-result writes run on the server.
+  app.post(
+    '/api/teacher/gradebook/submit',
+    heavyRateLimit,
+    requireSchoolPermission('assessments.manage_assigned', true),
+    express.json({ limit: '32kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = z.object({ classOfferingId: z.string().uuid() }).safeParse(req.body);
+        const schoolId = String(req.headers['x-educore-school-id'] ?? '');
+        const authorization = req.headers.authorization;
+        const tokenMatch = typeof authorization === 'string' ? authorization.match(/^Bearer\s+(.+)$/i) : null;
+        if (!parsed.success || !/^[0-9a-f-]{36}$/i.test(schoolId) || !tokenMatch) {
+          res.status(400).json({ error: 'Provide a valid active school and class offering.' });
+          return;
+        }
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const publicKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
+          || process.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !publicKey || !serviceRoleKey) {
+          res.status(503).json({ error: 'Trusted grade submission is not configured. Verify the server Supabase keys.' });
+          return;
+        }
+        const userClient = createClient(supabaseUrl, publicKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          global: { headers: { Authorization: 'Bearer ' + tokenMatch[1] } },
+        });
+        const { data: authData, error: authError } = await userClient.auth.getUser(tokenMatch[1]);
+        if (authError || !authData.user) {
+          res.status(401).json({ error: 'Your Supabase session is invalid or expired.' });
+          return;
+        }
+        const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const result = await calculateAndSubmitGradeBatch(
+          userClient,
+          adminClient,
+          schoolId,
+          parsed.data.classOfferingId,
+        );
+        res.status(201).json({ ok: true, ...result });
+      } catch (err) {
+        if (err instanceof GradeSubmissionError) {
+          res.status(err.statusCode).json({ error: err.message });
+          return;
+        }
+        next(err);
+      }
+    },
+  );
 
   // Hidden Original Owner / Developer passcode verification routes.
   app.get('/api/developer/status', (req: Request, res: Response) => {

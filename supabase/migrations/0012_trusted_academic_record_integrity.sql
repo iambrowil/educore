@@ -206,7 +206,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $fn$
 begin
   if auth.uid() is null or new.generated_by is distinct from auth.uid() then
     raise exception 'Report snapshot actor must match the authenticated user.'
@@ -249,7 +249,7 @@ begin
   new.created_at := now();
   return new;
 end;
-$;
+$fn$;
 
 drop trigger if exists trg_report_snapshots_prepare on public.report_snapshots;
 create trigger trg_report_snapshots_prepare
@@ -261,22 +261,13 @@ create policy report_snapshots_insert_authorized
   to authenticated
   with check (
     generated_by = auth.uid()
+    and is_official = false
     and (
-      is_official = false
-      and (
-        private.has_permission(school_id, 'results.read_school')
-        or (
-          class_offering_id is not null
-          and private.is_assigned_teacher(school_id, class_offering_id)
-        )
+      private.has_permission(school_id, 'results.read_school')
+      or (
+        class_offering_id is not null
+        and private.is_assigned_teacher(school_id, class_offering_id)
       )
-    )
-    or
-    (
-      is_official = true
-      and private.has_permission(school_id, 'results.finalize')
-      and class_offering_id is not null
-      and private.is_assigned_teacher(school_id, class_offering_id)
     )
   );
 

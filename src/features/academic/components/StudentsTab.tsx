@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   extractFieldErrors,
   studentSchema,
   subjectEnrollmentSchema,
 } from '../academicSchemas';
-import { createStudent, createSubjectEnrollment } from '../academicService';
+import { createSectionEnrollment, createStudentEnrollment, createSubjectEnrollment, transferStudentSection } from '../academicService';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -13,10 +13,12 @@ import type {
   SectionRecord,
   StudentRecord,
   SubjectEnrollmentRecord,
+  SectionEnrollmentRecord,
 } from '../academicTypes';
 
 interface StudentsTabProps {
   schoolId: string | null;
+  accessToken: string | null;
   canManage: boolean;
   canReadLrn: boolean;
   canManageLrn: boolean;
@@ -27,11 +29,13 @@ interface StudentsTabProps {
   academicPeriods: AcademicPeriodRecord[];
   learningAreas: LearningAreaRecord[];
   subjectEnrollments: SubjectEnrollmentRecord[];
+  sectionEnrollments: SectionEnrollmentRecord[];
   onRefresh: () => Promise<void>;
 }
 
 export function StudentsTab({
   schoolId,
+  accessToken,
   canManage,
   canReadLrn,
   canManageLrn,
@@ -42,8 +46,12 @@ export function StudentsTab({
   academicPeriods,
   learningAreas,
   subjectEnrollments,
+  sectionEnrollments,
   onRefresh,
 }: StudentsTabProps) {
+  const [studentSearch, setStudentSearch] = useState('');
+  const [studentPage, setStudentPage] = useState(1);
+  const [studentStatus, setStudentStatus] = useState('all');
   const [studentNumber, setStudentNumber] = useState('');
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -52,6 +60,16 @@ export function StudentsTab({
   const [depedLrn, setDepedLrn] = useState('');
   const [stuErrors, setStuErrors] = useState<Record<string, string>>({});
   const [stuNotice, setStuNotice] = useState<string | null>(null);
+  const [inviteStudentId, setInviteStudentId] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
+
+  const [sectionStudentId, setSectionStudentId] = useState('');
+  const [sectionId, setSectionId] = useState('');
+  const [sectionErrors, setSectionErrors] = useState<Record<string, string>>({});
+  const [sectionNotice, setSectionNotice] = useState<string | null>(null);
 
   const [enrStudentId, setEnrStudentId] = useState('');
   const [enrOfferingId, setEnrOfferingId] = useState('');
@@ -60,6 +78,20 @@ export function StudentsTab({
   const [enrNotice, setEnrNotice] = useState<string | null>(null);
 
   const activeStuId = enrStudentId || students[0]?.id || '';
+  const activeSectionStudentId = sectionStudentId || students[0]?.id || '';
+  const activeSectionId = sectionId || sections.find((section) => section.status === 'active')?.id || '';
+  const filteredStudents = useMemo(() => students.filter((student) => {
+    const query = studentSearch.trim().toLowerCase();
+    const fullName = `${student.last_name}, ${student.first_name} ${student.middle_name ?? ''} ${student.suffix ?? ''}`.toLowerCase();
+    const matchesQuery = !query || fullName.includes(query) || student.student_number.toLowerCase().includes(query);
+    return matchesQuery && (studentStatus === 'all' || student.status === studentStatus);
+  }), [students, studentSearch, studentStatus]);
+  const studentPageSize = 25;
+  const studentPageCount = Math.max(1, Math.ceil(filteredStudents.length / studentPageSize));
+  const safeStudentPage = Math.min(studentPage, studentPageCount);
+  const visibleStudents = filteredStudents.slice((safeStudentPage - 1) * studentPageSize, safeStudentPage * studentPageSize);
+
+
   const activeOffId = enrOfferingId || offerings[0]?.id || '';
 
   const handleCreateStudent = async (event: FormEvent) => {
@@ -87,7 +119,7 @@ export function StudentsTab({
       return;
     }
 
-    const res = await createStudent(schoolId, parsed.data, canManageLrn);
+    const res = await createStudentEnrollment(schoolId, parsed.data, null);
     if (!res.ok) {
       setStuErrors({ form: res.error ?? 'Could not save student.' });
       return;
@@ -99,10 +131,93 @@ export function StudentsTab({
     setLastName('');
     setSuffix('');
     setDepedLrn('');
-    setStuNotice('Student record saved.');
+    setStuNotice('Student record saved securely. Add the learner to a homeroom section from the enrollment workspace when ready.');
     await onRefresh();
   };
 
+  const handleInviteStudent = async (event: FormEvent) => {
+    event.preventDefault();
+    setInviteError(null);
+    setInviteNotice(null);
+    if (!schoolId || !accessToken || !canManage || !inviteStudentId || !inviteEmail.trim()) {
+      setInviteError('Choose a learner, enter an email address, and confirm you have permission.');
+      return;
+    }
+    setInviteBusy(true);
+    try {
+      const response = await fetch('/api/admin/students/invite', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+          'X-EduCore-School-Id': schoolId,
+        },
+        body: JSON.stringify({ studentId: inviteStudentId, email: inviteEmail }),
+      });
+      const payload = await response.json() as { error?: string; invitationSent?: boolean };
+      if (!response.ok) {
+        setInviteError(payload.error ?? 'Student invitation failed.');
+        return;
+      }
+      setInviteEmail('');
+      setInviteNotice(payload.invitationSent ? 'Student account linked and invitation email sent.' : 'Student account linked.');
+      await onRefresh();
+    } catch {
+      setInviteError('Could not reach the invitation service. Check your connection and try again.');
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const handleAssignSection = async (event: FormEvent) => {
+    event.preventDefault();
+    setSectionErrors({});
+    setSectionNotice(null);
+    const selectedSection = sections.find((section) => section.id === activeSectionId);
+    if (!schoolId || !isLive) {
+      setSectionNotice('Connect Supabase to assign a student to a section.');
+      return;
+    }
+    if (!activeSectionStudentId || !selectedSection) {
+      setSectionErrors({ form: 'Choose both a student and a section.' });
+      return;
+    }
+    const alreadyAssigned = sectionEnrollments.some((enrollment) =>
+      enrollment.student_id === activeSectionStudentId
+      && enrollment.school_year_id === selectedSection.school_year_id
+      && enrollment.enrollment_status === 'active',
+    );
+    if (alreadyAssigned) {
+      setSectionErrors({ form: 'This student already has an active section in this school year. A section-transfer workflow is required to move them safely.' });
+      return;
+    }
+    const result = await createSectionEnrollment(
+      schoolId,
+      activeSectionStudentId,
+      selectedSection.id,
+    );
+    if (!result.ok) {
+      setSectionErrors({ form: result.error ?? 'Could not assign the student to this section.' });
+      return;
+    }
+    setSectionNotice('Student assigned to section.');
+    await onRefresh();
+  };
+
+  const handleTransferSection = async () => {
+    setSectionErrors({});
+    setSectionNotice(null);
+    const selectedSection = sections.find((section) => section.id === activeSectionId);
+    if (!schoolId || !isLive) { setSectionErrors({ form: 'Connect Supabase to transfer a student between sections.' }); return; }
+    if (!activeSectionStudentId || !selectedSection) { setSectionErrors({ form: 'Choose both a student and a destination section.' }); return; }
+    const currentEnrollment = sectionEnrollments.find((enrollment) => enrollment.student_id === activeSectionStudentId && enrollment.school_year_id === selectedSection.school_year_id && enrollment.enrollment_status === 'active');
+    if (!currentEnrollment) { setSectionErrors({ form: 'This student has no active section in the destination school year. Use Assign Homeroom Section instead.' }); return; }
+    if (currentEnrollment.section_id === selectedSection.id) { setSectionErrors({ form: 'Student is already in the selected section.' }); return; }
+    const result = await transferStudentSection(schoolId, activeSectionStudentId, selectedSection.id);
+    if (!result.ok) { setSectionErrors({ form: result.error ?? 'Could not transfer the student.' }); return; }
+    setSectionNotice('Student transferred. Previous section enrollment was preserved in the academic history.');
+    await onRefresh();
+  };
   const handleEnrollSubject = async (event: FormEvent) => {
     event.preventDefault();
     setEnrErrors({});
@@ -142,7 +257,34 @@ export function StudentsTab({
 
   return (
     <div className="space-y-8">
-      <div className="grid gap-6 lg:grid-cols-2">
+      {isLive && canManage && (
+        <section className="rounded-lg border border-line bg-surface p-5">
+          <h2 className="text-sm font-semibold text-ink">Invite a student to the portal</h2>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+            Select an existing active learner record and send an invitation. EduCore links the account to that record; students do not receive staff membership or access to other learners.
+          </p>
+          <form onSubmit={handleInviteStudent} className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
+            <label className="block text-xs font-medium text-ink">Learner record
+              <select value={inviteStudentId || students.find((student) => student.status === 'active')?.id || ''} onChange={(event) => setInviteStudentId(event.target.value)} disabled={inviteBusy || students.filter((student) => student.status === 'active').length === 0} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal text-ink">
+                {students.filter((student) => student.status === 'active').map((student) => (
+                  <option key={student.id} value={student.id}>{student.last_name}, {student.first_name} ({student.student_number})</option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-ink">Student email
+              <input type="email" required maxLength={254} value={inviteEmail} onChange={(event) => setInviteEmail(event.target.value)} disabled={inviteBusy} placeholder="student@example.com" className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm font-normal text-ink" />
+            </label>
+            <div className="flex items-end">
+              <button type="submit" disabled={inviteBusy || !accessToken || students.filter((student) => student.status === 'active').length === 0} className="min-h-[44px] w-full rounded-md bg-navy px-4 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">{inviteBusy ? 'Sending…' : 'Send invitation'}</button>
+            </div>
+            {inviteError && <p role="alert" className="text-xs text-blocked sm:col-span-3">{inviteError}</p>}
+            {inviteNotice && <p role="status" className="text-xs text-verified sm:col-span-3">{inviteNotice}</p>}
+            {students.filter((student) => student.status === 'active').length === 0 && <p className="text-xs text-ink-muted sm:col-span-3">Create an active student record before sending an invitation.</p>}
+          </form>
+        </section>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-3">
         {/* Student Form */}
         <section className="rounded-lg border border-line bg-surface p-6">
           <h2 className="text-base font-semibold text-ink">Add Student Record</h2>
@@ -340,6 +482,30 @@ export function StudentsTab({
             </button>
           </form>
         </section>
+        <section className="rounded-lg border border-line bg-surface p-6">
+          <h2 className="text-base font-semibold text-ink">Assign Homeroom Section</h2>
+          <p className="mt-1 text-xs text-ink-muted">Place each learner in one active homeroom section per school year. Subject-level enrollment remains separate for SHS and irregular learners.</p>
+          <form onSubmit={handleAssignSection} noValidate className="mt-4 space-y-3.5">
+            <div>
+              <label htmlFor="section-student" className="block text-xs font-medium text-ink">Student</label>
+              <select id="section-student" value={activeSectionStudentId} onChange={(event) => setSectionStudentId(event.target.value)} disabled={!isLive || !canManage || students.length === 0} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted">
+                {students.length === 0 ? <option value="">No students yet</option> : students.map((student) => <option key={student.id} value={student.id}>{student.last_name}, {student.first_name} ({student.student_number})</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="section-target" className="block text-xs font-medium text-ink">Homeroom section</label>
+              <select id="section-target" value={activeSectionId} onChange={(event) => setSectionId(event.target.value)} disabled={!isLive || !canManage || sections.filter((section) => section.status === 'active').length === 0} className="mt-1 min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none disabled:bg-surface-muted">
+                {sections.filter((section) => section.status === 'active').length === 0 ? <option value="">No active sections yet</option> : sections.filter((section) => section.status === 'active').map((section) => <option key={section.id} value={section.id}>{section.name}</option>)}
+              </select>
+            </div>
+            {sectionErrors.form && <p role="alert" className="text-xs text-blocked">{sectionErrors.form}</p>}
+            {sectionNotice && <p role="status" className="text-xs text-verified">{sectionNotice}</p>}
+            <div className="flex flex-wrap gap-2">
+  <button type="submit" disabled={!isLive || !canManage || students.length === 0 || sections.length === 0} className="min-h-[44px] flex-1 rounded-md bg-navy px-4 py-2 text-sm font-medium text-white hover:bg-navy-hover disabled:opacity-60">Assign to section</button>
+  <button type="button" onClick={handleTransferSection} disabled={!isLive || !canManage || students.length === 0 || sections.length === 0} className="min-h-[44px] flex-1 rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted disabled:opacity-60">Transfer student</button>
+</div>
+          </form>
+        </section>
       </div>
 
       {/* Student Roster */}
@@ -347,9 +513,26 @@ export function StudentsTab({
         <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line px-5 py-4">
           <h2 className="text-sm font-semibold text-ink">Student Roster ({students.length})</h2>
           <span className="text-xs text-ink-muted tabular-nums">
-            {subjectEnrollments.length} subject enrollment(s) ·{' '}
-            {canReadLrn ? 'LRN visible (authorized role)' : 'LRN hidden by RLS'}
+            {subjectEnrollments.length} subject enrollment(s) · {canReadLrn ? 'LRN access authorized' : 'LRN protected'}
           </span>
+        </div>
+
+        <div className="grid gap-3 border-b border-line p-4 sm:grid-cols-[minmax(0,1fr)_180px]">
+          <label className="block">
+            <span className="sr-only">Search students</span>
+            <input value={studentSearch} onChange={(e) => { setStudentSearch(e.target.value); setStudentPage(1); }} placeholder="Search by name or student number…" className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none" />
+          </label>
+          <label className="block">
+            <span className="sr-only">Filter by student status</span>
+            <select value={studentStatus} onChange={(e) => { setStudentStatus(e.target.value); setStudentPage(1); }} className="min-h-[44px] w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink focus:border-navy focus:outline-none">
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="transferred_out">Transferred out</option>
+              <option value="graduated">Graduated</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
         </div>
 
         {students.length === 0 ? (
@@ -358,6 +541,8 @@ export function StudentsTab({
               ? 'No student records added yet.'
               : 'Zero fake student records displayed. Connect Supabase to load authorized learner records.'}
           </p>
+        ) : filteredStudents.length === 0 ? (
+          <p className="px-5 py-6 text-sm text-ink-secondary">No students match these filters. Try another name, number, or status.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[600px] border-collapse text-left text-sm">
@@ -365,12 +550,13 @@ export function StudentsTab({
                 <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
                   <th className="px-5 py-3">Student No.</th>
                   <th className="px-5 py-3">Full Name</th>
+                  <th className="px-5 py-3">Homeroom Section</th>
                   {canReadLrn && <th className="px-5 py-3">DepEd LRN</th>}
                   <th className="px-5 py-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {students.map((stu) => (
+                {visibleStudents.map((stu) => (
                   <tr key={stu.id}>
                     <td className="px-5 py-3 font-mono text-xs text-ink tabular-nums">
                       {stu.student_number}
@@ -380,6 +566,7 @@ export function StudentsTab({
                       {stu.middle_name ? ` ${stu.middle_name}` : ''}
                       {stu.suffix ? ` ${stu.suffix}` : ''}
                     </td>
+                    <td className="px-5 py-3 text-xs text-ink-secondary">{sections.find((section) => section.id === sectionEnrollments.filter((enrollment) => enrollment.student_id === stu.id && enrollment.enrollment_status === 'active').sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0]?.section_id)?.name ?? 'Not assigned'}</td>
                     {canReadLrn && (
                       <td className="px-5 py-3 font-mono text-xs text-ink-secondary tabular-nums">
                         {stu.deped_lrn || 'Not recorded'}
@@ -392,6 +579,16 @@ export function StudentsTab({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {filteredStudents.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+            <p className="text-xs text-ink-muted">Showing {(safeStudentPage - 1) * studentPageSize + 1}–{Math.min(safeStudentPage * studentPageSize, filteredStudents.length)} of {filteredStudents.length} matching students</p>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setStudentPage((page) => Math.max(1, page - 1))} disabled={safeStudentPage <= 1} className="min-h-[36px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-40">Previous</button>
+              <span className="text-xs tabular-nums text-ink-muted">Page {safeStudentPage} of {studentPageCount}</span>
+              <button type="button" onClick={() => setStudentPage((page) => Math.min(studentPageCount, page + 1))} disabled={safeStudentPage >= studentPageCount} className="min-h-[36px] rounded-md border border-line-strong px-3 text-xs font-medium text-ink disabled:opacity-40">Next</button>
+            </div>
           </div>
         )}
       </section>
