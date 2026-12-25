@@ -23,11 +23,7 @@ const decisionLabel: Record<Decision, string> = {
   transferred_out: 'Transferred out',
 };
 
-function csvCell(value: unknown): string {
-  const text = String(value ?? '');
-  const safe = /^[=+\-@\t\r]/.test(text) ? "'" + text : text;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
+import { buildProgressionCsv } from '../progressionCsv';
 
 export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, sections, gradeLevels, students, sectionEnrollments, onRefresh }: ProgressionTabProps) {
   const [sourceYearId, setSourceYearId] = useState('');
@@ -230,8 +226,8 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       targetYear.label, grade?.label ?? '', section.name, student?.student_number ?? '',
       student ? [student.last_name, student.first_name, student.middle_name, student.suffix].filter(Boolean).join(', ') : 'Unavailable student record',
       enrollment.student_id, enrollment.enrollment_status, recordStatus,
-    ].map(csvCell).join(',')));
-    const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    ])));
+    const blob = new Blob([buildProgressionCsv(headers, rows)], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -316,8 +312,8 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
       check.label,
       check.status,
       check.detail,
-    ].map(csvCell).join(','));
-    const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    ]);
+    const blob = new Blob([buildProgressionCsv(headers, rows)], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -385,7 +381,7 @@ export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, secti
         new Date(item.decided_at).toISOString(),
       ].map(csvCell).join(',');
     });
-    const blob = new Blob([[headers.map(csvCell).join(','), ...rows].join('\\r\\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([buildProgressionCsv(headers, rows)], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
