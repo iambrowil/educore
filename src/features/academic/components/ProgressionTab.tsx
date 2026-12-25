@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { fetchStudentProgressionDecisions, recordStudentProgression, recordStudentProgressionBatch, type StudentProgressionBatchItem, type StudentProgressionDecisionSummary } from '../academicService';
 import type { SchoolYearRecord, SectionRecord, SectionEnrollmentRecord, StudentRecord, GradeLevelRecord } from '../academicTypes';
+import { buildProgressionCsv } from '../progressionCsv';
 
 interface ProgressionTabProps {
   schoolId: string | null;
@@ -22,8 +23,6 @@ const decisionLabel: Record<Decision, string> = {
   graduated: 'Graduated',
   transferred_out: 'Transferred out',
 };
-
-import { buildProgressionCsv } from '../progressionCsv';
 
 export function ProgressionTab({ schoolId, canManage, isLive, schoolYears, sections, gradeLevels, students, sectionEnrollments, onRefresh }: ProgressionTabProps) {
   const [sourceYearId, setSourceYearId] = useState('');
