@@ -1,0 +1,74 @@
+name: EduCore AI Context Check
+
+on:
+  push:
+    branches:
+      - "chore/**"
+      - "claude/**"
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - "feature/school-operations-workspace"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-context:
+    name: Validate shared agent context
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify required collaboration records
+        shell: bash
+        run: |
+          set -euo pipefail
+          required=(
+            AGENTS.md
+            CLAUDE.md
+            .ai/README.md
+            .ai/PROJECT_CONTEXT.md
+            .ai/CURRENT_STATE.md
+            .ai/ARCHITECTURE.md
+            .ai/ENGINEERING_RULES.md
+            .ai/DECISIONS.md
+            .ai/TASK_BOARD.md
+            .ai/FINDINGS.md
+            .ai/HANDOFFS/README.md
+            .ai/HANDOFFS/chatgpt-to-claude.md
+            .ai/HANDOFFS/claude-to-chatgpt.md
+          )
+          for file in "${required[@]}"; do
+            test -s "$file" || { echo "::error::Missing or empty collaboration record: $file"; exit 1; }
+          done
+          echo "All required shared agent context files exist and are non-empty."
+
+      - name: Publish agent context summary
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## EduCore AI context"
+            echo
+            echo "- Event: `$EVENT_NAME`"
+            echo "- Ref: `$REF_NAME`"
+            echo "- Commit: `$SHA`"
+            if [ -n "${PR_NUMBER:-}" ]; then echo "- Pull request: #$PR_NUMBER"; fi
+            echo
+            echo "### Agent read order"
+            echo "1. `AGENTS.md`"
+            echo "2. `.ai/PROJECT_CONTEXT.md`"
+            echo "3. `.ai/CURRENT_STATE.md`"
+            echo "4. `.ai/ENGINEERING_RULES.md`"
+            echo "5. `.ai/ARCHITECTURE.md`"
+            echo "6. `.ai/TASK_BOARD.md` and relevant decisions/findings/handoffs"
+          } >> "$GITHUB_STEP_SUMMARY"
