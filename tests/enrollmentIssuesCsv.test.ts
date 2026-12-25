@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { buildEnrollmentIssuesCsv } from '../src/features/academic/enrollmentIssuesCsv';
+import { buildEnrollmentIssuesCsv, type EnrollmentIssueCsvRow } from '../src/features/academic/enrollmentIssuesCsv';
 
-const issue = (overrides: Record<string, unknown> = {}) => ({
+const issue = (overrides: Partial<EnrollmentIssueCsvRow> = {}): EnrollmentIssueCsvRow => ({
   rowNumber: 2,
   student_number: '2026-0002',
   first_name: 'Alex',
