@@ -182,18 +182,41 @@ export function EnrollmentTab({
   const validCount = importRows.filter((row) => row.errors.length === 0).length;
   const invalidCount = importRows.length - validCount;
 
+  const downloadImportIssues = () => {
+    const rows = importRows.filter((row) => row.errors.length > 0);
+    if (!rows.length) return;
+    const cell = (value: unknown) => {
+      const text = String(value ?? '');
+      const safe = /^[=+\\-@\\t\\r]/.test(text) ? `'${text}` : text;
+      return `"${safe.replace(/"/g, '""')}"`;
+    };
+    const csv = [
+      ['Excel row', 'Student number', 'First name', 'Middle name', 'Last name', 'Suffix', 'Validation issue'],
+      ...rows.map((row) => [row.rowNumber, row.student_number, row.first_name, row.middle_name, row.last_name, row.suffix, row.errors.join(' ')]),
+    ].map((row) => row.map(cell).join(',')).join('\\r\\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = `educore-enrollment-issues-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   const handleImport = async () => {
     if (!isLive || !schoolId || !canManage || !importRows.length) return;
     setImportBusy(true); setImportError(''); setImportNotice('');
     let saved = 0;
-    let failed = 0;
+    const remainingRows: ImportRow[] = [];
     const issues: string[] = [];
     try {
       for (const row of importRows) {
-        if (row.errors.length) { failed += 1; continue; }
+        if (row.errors.length) {
+          remainingRows.push(row);
+          continue;
+        }
         const error = await saveOne(row, importSectionId);
         if (error) {
-          failed += 1;
+          remainingRows.push({ ...row, errors: [error] });
           if (issues.length < 8) issues.push(`Row ${row.rowNumber}: ${error}`);
         } else {
           saved += 1;
@@ -201,10 +224,10 @@ export function EnrollmentTab({
         }
       }
       await onRefresh();
-      setImportNotice(`Import finished: ${saved} student record(s) saved; ${failed} row(s) skipped or failed.${importSectionId && selectedImportSection ? ` Placement target: ${selectedImportSection.name}.` : ''}`);
-      if (issues.length) setImportError(issues.join(' '));
-      setImportRows([]);
-      setImportFileName('');
+      setImportRows(remainingRows);
+      setImportNotice(`Import finished: ${saved} student record(s) saved; ${remainingRows.length} row(s) remain for correction or review.${importSectionId && selectedImportSection ? ` Placement target: ${selectedImportSection.name}.` : ''}`);
+      setImportError(issues.join(' '));
+      if (remainingRows.length === 0) setImportFileName('');
     } finally {
       setImportBusy(false);
     }
@@ -277,6 +300,7 @@ export function EnrollmentTab({
         {importRows.length > 0 && <>
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm font-medium text-ink">{importFileName} · {importRows.length} rows · {validCount} valid · {invalidCount} need attention</p>
+            {invalidCount > 0 && <button type="button" onClick={downloadImportIssues} disabled={importBusy} className="min-h-[36px] rounded-md border border-line px-3 text-xs">Download issue report</button>}
             <button type="button" onClick={() => { setImportRows([]); setImportFileName(''); }} disabled={importBusy} className="min-h-[36px] rounded-md border border-line px-3 text-xs">Clear preview</button>
           </div>
           <div className="mt-3 max-h-80 overflow-auto rounded-lg border border-line">
