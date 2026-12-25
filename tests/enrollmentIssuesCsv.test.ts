@@ -26,11 +26,11 @@ describe('buildEnrollmentIssuesCsv', () => {
     expect(csv).toContain('"Contains ""quoted"" text"');
   });
 
-  it.each(['=HYPERLINK("https://bad.example","click")', '+SUM(1,2)', '-1+2', '@SUM(A1:A2)', '  =1+1', '\\t=1+1', '\\r@SUM(A1:A2)'])(
+  it.each(['=HYPERLINK("https://bad.example","click")', '+SUM(1,2)', '-1+2', '@SUM(A1:A2)', '  =1+1', '\t=1+1', '\r@SUM(A1:A2)'])(
     'neutralizes spreadsheet formula prefix %s',
     (value) => {
       const csv = buildEnrollmentIssuesCsv([issue({ first_name: value })]);
-      expect(csv).toContain(`"'\${value.replace(/"/g, '""')}"`);
+      expect(csv).toContain(`"'${value.replace(/"/g, '""')}"`);
     },
   );
 
