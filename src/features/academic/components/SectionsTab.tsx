@@ -4,7 +4,7 @@ import {
   extractFieldErrors,
   sectionSchema,
 } from '../academicSchemas';
-import { createClassOffering, createSection } from '../academicService';
+import { createClassOffering, createSection, updateSection } from '../academicService';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -62,6 +62,13 @@ export function SectionsTab({
   const [sectionSearch, setSectionSearch] = useState('');
   const [sectionYearFilter, setSectionYearFilter] = useState('all');
   const [capacityFilter, setCapacityFilter] = useState('all');
+  const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editCapacity, setEditCapacity] = useState('');
+  const [editAdviserId, setEditAdviserId] = useState('');
+  const [editSectionError, setEditSectionError] = useState('');
+  const [editSectionNotice, setEditSectionNotice] = useState('');
+  const [savingSection, setSavingSection] = useState(false);
 
   const activeSyId = syId || schoolYears[0]?.id || '';
   const activeGlId = glId || gradeLevels[0]?.id || '';
@@ -108,6 +115,58 @@ export function SectionsTab({
     setCapacity('');
     setSecNotice('Section saved.');
     await onRefresh();
+  };
+
+  const beginSectionEdit = (section: SectionRecord) => {
+    setEditingSectionId(section.id);
+    setEditName(section.name);
+    setEditCapacity(section.capacity == null ? '' : String(section.capacity));
+    setEditAdviserId(section.adviser_teacher_id ?? '');
+    setEditSectionError('');
+    setEditSectionNotice('');
+  };
+
+  const handleSectionUpdate = async (event: FormEvent, section: SectionRecord, enrollmentCount: number) => {
+    event.preventDefault();
+    setEditSectionError('');
+    setEditSectionNotice('');
+    const parsed = sectionSchema.safeParse({
+      school_year_id: section.school_year_id,
+      grade_level_id: section.grade_level_id,
+      name: editName,
+      adviser_teacher_id: editAdviserId,
+      capacity: editCapacity,
+    });
+    if (!parsed.success) {
+      setEditSectionError(Object.values(extractFieldErrors(parsed.error)).join(' '));
+      return;
+    }
+    const nextCapacity = typeof parsed.data.capacity === 'number' ? parsed.data.capacity : null;
+    if (nextCapacity != null && nextCapacity < enrollmentCount) {
+      setEditSectionError(`Capacity cannot be lower than the ${enrollmentCount} currently enrolled learner(s).`);
+      return;
+    }
+    if (!isLive || !schoolId || !canManage) {
+      setEditSectionError('An authorized connected school account is required to update sections.');
+      return;
+    }
+    setSavingSection(true);
+    try {
+      const result = await updateSection(schoolId, section.id, {
+        name: parsed.data.name,
+        adviser_teacher_id: parsed.data.adviser_teacher_id || null,
+        capacity: nextCapacity,
+      });
+      if (!result.ok) {
+        setEditSectionError(result.error ?? 'Could not update section.');
+        return;
+      }
+      setEditingSectionId(null);
+      setEditSectionNotice('Section details updated.');
+      await onRefresh();
+    } finally {
+      setSavingSection(false);
+    }
   };
 
   const handleAddOffering = async (event: FormEvent) => {
@@ -452,10 +511,11 @@ export function SectionsTab({
                   <th className="px-5 py-3">Class adviser</th>
                   <th className="px-5 py-3">Enrollment</th>
                   <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {filteredSections.length === 0 && <tr><td colSpan={6} className="px-5 py-8 text-center text-sm text-ink-muted">No sections match these filters.</td></tr>}
+                {filteredSections.length === 0 && <tr><td colSpan={7} className="px-5 py-8 text-center text-sm text-ink-muted">No sections match these filters.</td></tr>}
                 {filteredSections.map((section) => {
                   const enrollmentCount = sectionEnrollments.filter((enrollment) =>
                     enrollment.section_id === section.id
@@ -475,7 +535,37 @@ export function SectionsTab({
                         {section.capacity != null && enrollmentCount < section.capacity && <span className="mt-1 block text-xs text-ink-muted">{section.capacity - enrollmentCount} place(s) remaining</span>}
                       </td>
                       <td className="px-5 py-3 text-xs capitalize text-ink-muted">{section.status}</td>
+                      <td className="px-5 py-3">
+                        {canManage && isLive && section.status === 'active' && (
+                          <button type="button" onClick={() => editingSectionId === section.id ? setEditingSectionId(null) : beginSectionEdit(section)} className="min-h-[36px] rounded-md border border-line px-3 text-xs font-medium text-ink hover:bg-surface-muted">
+                            {editingSectionId === section.id ? 'Cancel' : 'Edit'}
+                          </button>
+                        )}
+                      </td>
                     </tr>
+                    {editingSectionId === section.id && (
+                      <tr className="bg-surface-muted/40">
+                        <td colSpan={7} className="px-5 py-4">
+                          <form onSubmit={(event) => void handleSectionUpdate(event, section, enrollmentCount)} className="grid gap-3 md:grid-cols-[1.2fr_0.8fr_1.2fr_auto] md:items-end">
+                            <label className="text-xs font-medium text-ink-secondary">Section name
+                              <input required maxLength={80} value={editName} onChange={(event) => setEditName(event.target.value)} disabled={savingSection} className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink" />
+                            </label>
+                            <label className="text-xs font-medium text-ink-secondary">Capacity
+                              <input type="number" min={enrollmentCount || 1} max={200} value={editCapacity} onChange={(event) => setEditCapacity(event.target.value)} placeholder="No limit" disabled={savingSection} className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink" />
+                            </label>
+                            <label className="text-xs font-medium text-ink-secondary">Class adviser
+                              <select value={editAdviserId} onChange={(event) => setEditAdviserId(event.target.value)} disabled={savingSection} className="mt-1 min-h-[40px] w-full rounded-md border border-line-strong bg-surface px-3 text-sm text-ink">
+                                <option value="">Unassigned</option>
+                                {teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.display_name || teacher.employee_number || 'Teacher'}</option>)}
+                              </select>
+                            </label>
+                            <button type="submit" disabled={savingSection || !canManage} className="min-h-[40px] rounded-md bg-navy px-4 text-xs font-medium text-white disabled:opacity-50">{savingSection ? 'Saving…' : 'Save changes'}</button>
+                            {(editSectionError || editSectionNotice) && <p role={editSectionError ? 'alert' : 'status'} className={`text-xs md:col-span-4 ${editSectionError ? 'text-blocked' : 'text-verified'}`}>{editSectionError || editSectionNotice}</p>}
+                          </form>
+                          <p className="mt-2 text-[11px] text-ink-muted">School year and grade level are fixed here to preserve enrollment and academic history. To change a learner’s section, use the section transfer workflow.</p>
+                        </td>
+                      </tr>
+                    )}
                   );
                 })}
               </tbody>
