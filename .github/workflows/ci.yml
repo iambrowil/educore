@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, "feature/school-operations-workspace"]
   push:
-    branches: [main, "fix/**", "test/**", "feature/**"]
+    branches: ["**"]
 
 permissions:
   contents: read
