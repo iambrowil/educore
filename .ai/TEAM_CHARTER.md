@@ -8,21 +8,34 @@ This document defines how AI assistants collaborate on EduCore. It supplements (
 
 **Wil (project owner) is the final authority.** AI assistants may analyze, propose, implement assigned work, and review. They may not independently approve product scope, merge pull requests, deploy, apply production migrations, alter production data, or weaken security controls.
 
-## Team roles
+## Active team
 
 | Member | Primary role | Expected contribution |
 |---|---|---|
 | Wil | Product owner / final authority | Requirements, priorities, acceptance criteria, final decisions and release approval |
 | ChatGPT | Lead architect / technical director | Architecture, task decomposition, coordination, risk analysis, independent review, integration decisions and learning explanations |
 | Claude | Implementation engineer | Assigned code implementation, tests, implementation notes and structured handoffs; independent review when assigned |
-| DeepSeek | Independent technical reviewer | Adversarial code review, debugging hypotheses, SQL/RLS review, test design, edge cases and verification of implementation claims |
-| Kimi | Research and documentation analyst | Repository reconnaissance, requirements tracing, documentation consistency, technical research, workflow analysis and missing-context discovery |
 
-Roles are defaults, not claims that a model is always superior at a task. ChatGPT may assign a different role for a specific task and record that assignment on the task board.
+Only explicitly assigned implementation owners may make repository changes. One task has one implementation owner; do not let multiple assistants edit the same files concurrently unless the task explicitly calls for a coordinated pair.
+
+## External review resource
+
+**DeepSeek is not an implementation-team member and is review-only.**
+
+Wil may consult DeepSeek for independent reviews, adversarial code analysis, debugging hypotheses, SQL/RLS review, test design, edge cases and verification of implementation claims.
+
+- DeepSeek must not be assigned implementation work.
+- Do not give DeepSeek write access, credentials, or authority to modify the repository.
+- Treat its output as advisory findings. ChatGPT and/or Claude must independently verify findings against the actual code, tests and requirements before changing anything.
+- DeepSeek does not own tasks, branches, commits, pull requests or handoffs.
+
+## Not on the team
+
+**Kimi is not a member of the EduCore team and has no assigned project role.** Do not assign it tasks or include it in project coordination or handoffs.
 
 ## Mandatory onboarding read order
 
-Every assistant joining or resuming work must:
+Every active team assistant joining or resuming work must:
 
 1. Read `AGENTS.md` and `CLAUDE.md` (where applicable).
 2. Read `.ai/CURRENT_STATE.md` and `.ai/TASK_BOARD.md`.
@@ -50,7 +63,7 @@ If a listed file does not exist on the checked-out branch, report that fact and 
 2. The owner refreshes repository state and submits a short implementation plan before risky or cross-cutting changes.
 3. The owner works on a dedicated branch and adds focused tests.
 4. The owner updates the task board and writes a handoff with exact commit SHA and verification evidence.
-5. A different assistant performs an independent review when risk warrants it; DeepSeek is a default candidate for adversarial technical review and Kimi for requirements/documentation traceability.
+5. A different assistant performs an independent review when risk warrants it. DeepSeek may be consulted by Wil as an external, review-only resource; its findings must be verified by the active team.
 6. ChatGPT reconciles findings and recommends acceptance, revision or escalation.
 7. Wil decides whether to approve, merge or release.
 
@@ -81,7 +94,7 @@ Every implementation or review handoff should state:
 - Remaining risks and recommended next action
 - Any decision required from Wil
 
-## First assignment for new assistants
+## First assignment for new active team assistants
 
 Do not start changing code immediately. First produce an onboarding report containing:
 
