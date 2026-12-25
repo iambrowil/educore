@@ -324,7 +324,7 @@ export function EnrollmentTab({
         {importRows.length > 0 && importNotice && <p className="mt-2 text-xs text-ink-secondary">The rows still shown below were not saved. Use the issue report to locate them in Excel, correct the source workbook, and upload it again. You can also clear this preview when finished.</p>}
         {importRows.length > 0 && <>
           {selectedImportSection && <div className={`mt-3 rounded-lg border p-3 text-xs ${exceedsSectionCapacity ? 'border-blocked/40 bg-blocked/5 text-blocked' : 'border-line bg-surface-muted text-ink-secondary'}`}>
-            <strong>Section capacity check:</strong> {selectedImportSection.name} currently has {selectedSectionEnrollmentCount} active learner(s); this import would bring it to {projectedSectionCount}{selectedImportSection.capacity == null ? ' (no capacity limit configured).' : ` of ${selectedImportSection.capacity} places.`}
+            <strong>Section capacity check:</strong> {selectedImportSection.name} currently has {selectedImportSectionEnrollmentCount} active learner(s); this import would bring it to {projectedSectionCount}{selectedImportSection.capacity == null ? ' (no capacity limit configured).' : ` of ${selectedImportSection.capacity} places.`}
             {exceedsSectionCapacity && <span className="mt-1 block">This batch exceeds the configured capacity. Select another section, increase its capacity, or import without section placement. The database will also enforce capacity when saving.</span>}
           </div>}
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
