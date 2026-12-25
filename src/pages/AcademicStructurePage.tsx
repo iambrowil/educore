@@ -328,6 +328,7 @@ export function AcademicStructurePage() {
             students={snapshot.students}
             sections={snapshot.sections}
             schoolYears={snapshot.schoolYears}
+            sectionEnrollments={snapshot.sectionEnrollments}
             onRefresh={loadSnapshot}
           />
         )}
