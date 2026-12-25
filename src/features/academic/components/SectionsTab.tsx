@@ -221,7 +221,7 @@ export function SectionsTab({
   const exportSectionsCsv = () => {
     const csvCell = (value: string | number | null | undefined) => {
       const raw = String(value ?? '');
-      const safe = /^[=+@]/.test(raw) || raw.startsWith('-') || raw.startsWith('\\t') || raw.startsWith('\\r') ? "'" + raw : raw;
+      const safe = /^[=+@]/.test(raw) || raw.startsWith('-') || raw.startsWith('\t') || raw.startsWith('\r') ? "'" + raw : raw;
       return '"' + safe.replace(/"/g, '""') + '"';
     };
     const rows = [
@@ -231,8 +231,8 @@ export function SectionsTab({
         return [section.name, findGradeLabel(section.grade_level_id), findSchoolYearLabel(section.school_year_id), findTeacherName(section.adviser_teacher_id), count, section.capacity ?? 'No limit', section.capacity == null ? 'No limit' : section.capacity - count, section.status];
       }),
     ];
-    const csv = rows.map((row) => row.map((value) => csvCell(value)).join(',')).join('\\r\\n');
-    const url = URL.createObjectURL(new Blob(['\\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+    const csv = rows.map((row) => row.map((value) => csvCell(value)).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'educore-section-masterlist.csv';
