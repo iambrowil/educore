@@ -39,5 +39,5 @@ export function buildEnrollmentIssuesCsv(rows: EnrollmentIssueCsvRow[]): string 
       row.errors.join(' '),
     ]),
   ];
-  return '\\uFEFF' + records.map((record) => record.map(csvCell).join(',')).join('\\r\\n');
+  return '\uFEFF' + records.map((record) => record.map(csvCell).join(',')).join('\r\n');
 }
