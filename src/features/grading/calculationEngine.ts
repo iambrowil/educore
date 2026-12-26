@@ -10,7 +10,12 @@ import type {
   RoundingMode,
 } from './calculationTypes';
 
-export const ENGINE_VERSION = '1.0.0-deterministic';
+export const ENGINE_VERSION = '1.1.0-deterministic';
+
+// Band boundaries are compared as whole millionths so binary floating point cannot
+// turn an exact 0.01 step (for example 66.39 -> 66.4) into a false gap.
+const toBandUnits = (value: number): number => Math.round(value * 1_000_000);
+const MAX_ADJACENT_STEP_UNITS = toBandUnits(0.01);
 
 const EMPTY_COMPETENCY_COUNTS = (): Record<CompetencyRating, number> => ({
   beginning: 0,
@@ -190,7 +195,7 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
   }
   bands.sort((a, b) => a.min_raw - b.min_raw);
   for (let index = 1; index < bands.length; index += 1) {
-    if (bands[index].min_raw <= bands[index - 1].max_raw) {
+    if (toBandUnits(bands[index].min_raw) <= toBandUnits(bands[index - 1].max_raw)) {
       errors.push('Conversion scale bands must not overlap.');
       break;
     }
@@ -200,7 +205,7 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
       errors.push('A configured conversion scale must cover the full raw-score range from 0 to 100.');
     }
     for (let index = 1; index < bands.length; index += 1) {
-      if (bands[index].min_raw - bands[index - 1].max_raw > 0.01) {
+      if (toBandUnits(bands[index].min_raw) - toBandUnits(bands[index - 1].max_raw) > MAX_ADJACENT_STEP_UNITS) {
         errors.push('A configured conversion scale must not contain gaps.');
         break;
       }
@@ -458,16 +463,19 @@ export function calculateLearnerResult(
 
     const converted = applyConversionScale(rawWeightedScore, config.conversion_scale);
     if (converted === null) {
-      warnings.push(
-        `Raw weighted score (${rawWeightedScore.toFixed(2)}) did not match any configured conversion band.`,
-      );
-      convertedScore = rawWeightedScore;
+      // Never substitute the raw score. An incomplete result is not final, so it stays
+      // incomplete; a complete evidence set that cannot be converted is invalid.
+      if (!hasIncomplete) {
+        validationErrors.push(
+          `Raw weighted score (${rawWeightedScore}) did not match any configured conversion band.`,
+        );
+      }
     } else {
       convertedScore = converted.value;
       finalDescriptor = converted.descriptor;
     }
 
-    if (!hasIncomplete) {
+    if (!hasIncomplete && convertedScore !== null) {
       finalNumericGrade = applyRounding(
         convertedScore,
         config.rounding_mode,
@@ -490,13 +498,13 @@ export function calculateLearnerResult(
     engine_version: ENGINE_VERSION,
     config_id: config.config_id,
     config_version: config.config_version,
-    status: hasIncomplete ? 'incomplete' : 'complete',
+    status: validationErrors.length > 0 ? 'invalid' : hasIncomplete ? 'incomplete' : 'complete',
     raw_weighted_score: rawWeightedScore,
     converted_score: convertedScore,
     final_numeric_grade: finalNumericGrade,
     final_descriptor: finalDescriptor,
     passed,
-    validation_errors: [],
+    validation_errors: validationErrors,
     warnings,
     component_details: componentDetails,
     input_snapshot: snapshot,
