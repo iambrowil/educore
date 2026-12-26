@@ -372,3 +372,8 @@ jobs:
             echo "Migration 0029 is already present; skipping reapplication."
           fi
           run_sql supabase/tests/0023_atomic_bulk_student_progression_test.sql
+          # 0030 and 0031 are safe to rerun, so no checkpoint is needed.
+          run_sql supabase/migrations/0030_grading_engine_version_enforcement.sql
+          run_sql supabase/tests/0024_grading_engine_version_enforcement_test.sql
+          run_sql supabase/migrations/0031_grading_engine_approval_publication_checks.sql
+          run_sql supabase/tests/0025_grading_engine_approval_publication_test.sql
