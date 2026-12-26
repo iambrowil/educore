@@ -3,6 +3,10 @@
 
 begin;
 
+-- Approval exists only inside this rolled-back test transaction.
+update private.grading_engine_versions set status = 'approved', approved_at = now(), revoked_at = null
+where engine_version = '1.2.0-deterministic';
+
 -- Synthetic school, teacher, class and two learners.
 insert into auth.users (id, email) values
   ('e0000000-0000-4000-8000-000000000001', 'engine-teacher@example.invalid');
@@ -58,9 +62,9 @@ insert into public.assessment_scores (school_id, assessment_item_id, student_id,
 insert into public.computed_results (id, school_id, class_offering_id, student_id, config_version_id, engine_version, result_status, final_numeric_grade, input_snapshot_json, snapshot_checksum)
   select ('e9000000-0000-4000-8000-00000000000' || right(sp.student_number, 1))::uuid,
          sp.school_id, 'e5000000-0000-4000-8000-000000000001', sp.id, 'e7100000-0000-4000-8000-000000000001',
-         '1.1.0-deterministic', 'draft', 80,
+         '1.2.0-deterministic', 'draft', 80,
          jsonb_build_object(
-           'engine_version', '1.1.0-deterministic',
+           'engine_version', '1.2.0-deterministic',
            'config', '{"synthetic": true, "config_version": 1}'::jsonb,
            'items', jsonb_build_array(jsonb_build_object('item_id', 'e8000000-0000-4000-8000-000000000001', 'component_key', 'w', 'title', 'Synthetic Work', 'assessment_mode', 'numerical', 'max_score', 100)),
            'scores', jsonb_build_array(jsonb_build_object('item_id', 'e8000000-0000-4000-8000-000000000001', 'status', 'recorded', 'numeric_score', sc.numeric_score, 'descriptive_value', null, 'rubric_level_key', null, 'competency_rating', null))
@@ -115,7 +119,7 @@ create function pg_temp.set_status(p_status text) returns void language sql as $
   set status = p_status,
       approved_at = now(),
       revoked_at = case when p_status = 'revoked' then now() end
-  where engine_version = '1.1.0-deterministic';
+  where engine_version = '1.2.0-deterministic';
 $f$;
 
 do $$
@@ -162,12 +166,12 @@ begin
   perform pg_temp.expect('revision with legacy version rejected',
     pg_temp.run_as(2, format(v_revise, '1.0.0-deterministic', '1.0.0-deterministic')), 'is not approved');
   perform pg_temp.expect('revision with mismatched snapshot rejected',
-    pg_temp.run_as(2, format(v_revise, '1.0.0-deterministic', '1.1.0-deterministic')), 'does not match');
+    pg_temp.run_as(2, format(v_revise, '1.0.0-deterministic', '1.2.0-deterministic')), 'does not match');
   if exists (select 1 from public.result_revisions where school_id = v_school) then
     raise exception 'FAIL: rejected revision left a revision record.';
   end if;
   perform pg_temp.expect('revision with approved version',
-    pg_temp.run_as(2, format(v_revise, '1.1.0-deterministic', '1.1.0-deterministic')), 'ok');
+    pg_temp.run_as(2, format(v_revise, '1.2.0-deterministic', '1.2.0-deterministic')), 'ok');
 end;
 $$;
 
