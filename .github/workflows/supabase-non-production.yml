@@ -165,19 +165,52 @@ jobs:
                    and coalesce(with_check, '') ilike '%is_official%false%'
                )
                 then 'resume_after_0021'
-              when to_regclass('private.grading_engine_versions') is not null
+              when to_regprocedure('public.record_student_progression_batch(uuid, uuid, jsonb)') is not null
+               and to_regclass('private.grading_engine_versions') is not null
+               and (select relrowsecurity from pg_class where oid = to_regclass('private.grading_engine_versions'))
+               and exists (select 1 from pg_trigger where tgrelid = to_regclass('private.grading_engine_versions') and tgname = 'trg_grading_engine_versions_no_delete' and tgenabled <> 'D')
+               and not has_table_privilege('anon', to_regclass('private.grading_engine_versions'), 'SELECT, INSERT, UPDATE, DELETE')
+               and not has_table_privilege('authenticated', to_regclass('private.grading_engine_versions'), 'SELECT, INSERT, UPDATE, DELETE')
+               and not has_table_privilege('service_role', to_regclass('private.grading_engine_versions'), 'SELECT, INSERT, UPDATE, DELETE')
+               and (xpath('/row/c/text()', query_to_xml('select count(*) as c from private.grading_engine_versions where engine_version in (''1.0.0'', ''1.0.0-deterministic'', ''1.1.0-deterministic'', ''1.2.0-deterministic'') and status = ''not_approved''', false, true, '')))[1]::text = '4'
+               and (xpath('/row/c/text()', query_to_xml('select count(*) as c from private.grading_engine_versions', false, true, '')))[1]::text = '4'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'submit_grade_batch') like '%private.grading_engine_versions%'
                and to_regprocedure('private.assert_engine_version_approved(text)') is not null
-               and not has_function_privilege('authenticated', 'private.assert_engine_version_approved(text)', 'EXECUTE')
-               and not has_table_privilege('authenticated', 'private.grading_engine_versions', 'UPDATE')
-               and pg_get_functiondef(to_regprocedure('public.submit_grade_batch(uuid, uuid, jsonb)')) like '%grading_engine_versions%'
-               and pg_get_functiondef(to_regprocedure('public.review_grade_submission(uuid, text, text)')) like '%assert_engine_version_approved%'
-               and pg_get_functiondef(to_regprocedure('public.publish_grade_submission(uuid)')) like '%assert_engine_version_approved%'
-               and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-                 where n.nspname = 'public' and p.proname = 'revise_computed_result' and p.prosrc like '%assert_engine_version_approved%')
+               and to_regprocedure('private.assert_result_engine_identity(text, jsonb)') is not null
+               and not has_function_privilege('anon', to_regprocedure('private.assert_engine_version_approved(text)'), 'EXECUTE')
+               and not has_function_privilege('authenticated', to_regprocedure('private.assert_engine_version_approved(text)'), 'EXECUTE')
+               and not has_function_privilege('service_role', to_regprocedure('private.assert_engine_version_approved(text)'), 'EXECUTE')
+               and not has_function_privilege('anon', to_regprocedure('private.assert_result_engine_identity(text, jsonb)'), 'EXECUTE')
+               and not has_function_privilege('authenticated', to_regprocedure('private.assert_result_engine_identity(text, jsonb)'), 'EXECUTE')
+               and not has_function_privilege('service_role', to_regprocedure('private.assert_result_engine_identity(text, jsonb)'), 'EXECUTE')
+               and pg_get_functiondef(to_regprocedure('private.assert_result_engine_identity(text, jsonb)')) like '%is distinct from p_engine_version%assert_engine_version_approved%'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'review_grade_submission') like '%assert_result_engine_identity%'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'publish_grade_submission') like '%assert_result_engine_identity%'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'revise_computed_result') like '%assert_engine_version_approved%does not match%'
                 then 'resume_after_0031'
-              when to_regclass('private.grading_engine_versions') is not null
-               and pg_get_functiondef(to_regprocedure('public.submit_grade_batch(uuid, uuid, jsonb)')) like '%grading_engine_versions%'
+              when to_regprocedure('public.record_student_progression_batch(uuid, uuid, jsonb)') is not null
+               and to_regclass('private.grading_engine_versions') is not null
+               and (select relrowsecurity from pg_class where oid = to_regclass('private.grading_engine_versions'))
+               and exists (select 1 from pg_trigger where tgrelid = to_regclass('private.grading_engine_versions') and tgname = 'trg_grading_engine_versions_no_delete' and tgenabled <> 'D')
+               and not has_table_privilege('anon', to_regclass('private.grading_engine_versions'), 'SELECT, INSERT, UPDATE, DELETE')
+               and not has_table_privilege('authenticated', to_regclass('private.grading_engine_versions'), 'SELECT, INSERT, UPDATE, DELETE')
+               and not has_table_privilege('service_role', to_regclass('private.grading_engine_versions'), 'SELECT, INSERT, UPDATE, DELETE')
+               and (xpath('/row/c/text()', query_to_xml('select count(*) as c from private.grading_engine_versions where engine_version in (''1.0.0'', ''1.0.0-deterministic'', ''1.1.0-deterministic'', ''1.2.0-deterministic'') and status = ''not_approved''', false, true, '')))[1]::text = '4'
+               and (xpath('/row/c/text()', query_to_xml('select count(*) as c from private.grading_engine_versions', false, true, '')))[1]::text = '4'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'submit_grade_batch') like '%private.grading_engine_versions%'
+               and to_regprocedure('private.assert_engine_version_approved(text)') is null
+               and to_regprocedure('private.assert_result_engine_identity(text, jsonb)') is null
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'review_grade_submission') not like '%assert_%engine%'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'publish_grade_submission') not like '%assert_%engine%'
+               and (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = 'revise_computed_result') not like '%assert_%engine%'
                 then 'resume_after_0030'
+              -- Any other trace of 0030/0031 is a partial or altered state: stop.
+              when to_regclass('private.grading_engine_versions') is not null
+               or to_regprocedure('private.assert_engine_version_approved(text)') is not null
+               or to_regprocedure('private.assert_result_engine_identity(text, jsonb)') is not null
+               or exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                 where n.nspname = 'public' and p.prosrc ~ 'grading_engine_versions|assert_(result_)?engine')
+                then 'unrecognized_engine_enforcement'
               when to_regprocedure('public.record_student_progression_batch(uuid, uuid, jsonb)') is not null
                 then 'resume_after_0029'
               when to_regprocedure('public.transfer_student_section(uuid, uuid, uuid)') is not null
