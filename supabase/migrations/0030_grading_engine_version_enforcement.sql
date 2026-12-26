@@ -38,9 +38,11 @@ create trigger trg_grading_engine_versions_no_delete
   before delete on private.grading_engine_versions
   for each row execute function private.prevent_mutation();
 
--- "on conflict do nothing" so a rerun can never re-approve a version revoked later.
+-- No version is approved here. Approval for official grading is a separate, later migration
+-- made after parity review. "on conflict do nothing" means a rerun never changes a status.
 insert into private.grading_engine_versions (engine_version, status, approved_at, release_reference) values
-  ('1.1.0-deterministic', 'approved', timezone('utc', now()), 'GRADING-INTEGRITY-001, PR #18'),
+  ('1.2.0-deterministic', 'not_approved', null, 'DepEd two-decimal profile, awaiting review'),
+  ('1.1.0-deterministic', 'not_approved', null, 'Conversion integrity fix, superseded before approval'),
   ('1.0.0-deterministic', 'not_approved', null, 'Legacy engine string stored on results before 1.1.0'),
   ('1.0.0', 'not_approved', null, 'Legacy short form listed in GRADING-INTEGRITY-002')
 on conflict (engine_version) do nothing;

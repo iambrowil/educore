@@ -66,6 +66,7 @@ function makeConfig(weights: { ww: number; pt: number; qa: number }): GradingCon
     rounding_mode: 'half_up',
     rounding_decimals: 0,
     passing_threshold: 75,
+    calculation_profile: 'deped_two_decimal',
     conversion_scale: bands,
     components: [
       { key: 'ww', label: 'Written Works', assessment_mode: 'numerical', weight_percent: weights.ww * 100 },
@@ -136,21 +137,10 @@ describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
 });
 
 /*
- * KNOWN FAILURES (documented with it.fails: these tests PASS while the bug exists and will start
- * FAILING once the engine is fixed, which is the signal to delete the `.fails`).
- *
- * Engine 1.0.0 measurement, over 200,000 random learners: 761 wrong final grades (0.38%), 718 from
- * the band-gap bug. Not re-measured at that scale for 1.1.0.
- *
- * Root causes:
- *  1. Conversion uses [min_raw, max_raw] ranges. DepEd's table has gaps between bands
- *     (3.99 -> 4, 59.99 -> 60, 75.99 -> 76). Since engine 1.1.0 a raw score inside a gap is
- *     rejected as invalid (engine 1.0.0 used the raw score as the grade). DepEd looks up only
- *     the lower bound, so parity is still not achieved.
- *  2. The engine rounds at 4 decimals; DepEd rounds PS, WS and Initial Grade to 2 decimals. Near a band
- *     edge the two disagree about which band a learner is in.
+ * Parity relies on calculation_profile 'deped_two_decimal' (engine 1.2.0). Without the profile,
+ * scores between bands are rejected rather than converted.
  */
-describe('known gaps between EduCore and DepEd (documented, currently failing)', () => {
+describe('boundary and randomized parity with DepEd', () => {
   const single = (raw: number) => {
     const config: GradingConfigDefinition = {
       ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
@@ -159,21 +149,21 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     return calculateLearnerResult(config, [item('i', 'ww', 100000)], [score('i', Math.round(raw * 1000))]);
   };
 
-  it.fails('raw 75.995 sits between the 74.4-75.99 and 76 bands: DepEd gives 85, engine rejects it', () => {
+  it('raw 75.995 sits between the 74.4-75.99 and 76 bands: DepEd gives 85, engine matches', () => {
     expect(single(75.995).final_numeric_grade).toBe(85);
   });
 
-  it.fails('raw 59.998 rounds to 60.00 in DepEd (grade 75, PASSED); engine rejects it', () => {
+  it('raw 59.998 rounds to 60.00 in DepEd (grade 75, PASSED); engine matches', () => {
     const result = single(59.998);
     expect(result.final_numeric_grade).toBe(75);
     expect(result.passed).toBe(true);
   });
 
-  it('the band lookup returns null inside a gap (which now makes the result invalid)', () => {
+  it('the band lookup returns null inside a gap (such a raw value cannot occur after 2-decimal rounding)', () => {
     expect(applyConversionScale(75.995, bands)).toBeNull();
   });
 
-  it.fails('matches DepEd formulas for 20,000 random learners with arbitrary HPS (currently ~0.4% differ)', () => {
+  it('matches DepEd formulas for 20,000 random learners with arbitrary HPS (none differ)', () => {
     let seed = 12345;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const config = makeConfig({ ww: 0.2, pt: 0.6, qa: 0.2 });
@@ -197,5 +187,14 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     }
 
     expect(mismatches).toBe(0);
+  });
+
+  it('without the profile the same gap score is still rejected', () => {
+    const { calculation_profile: _omit, ...strict } = makeConfig({ ww: 1, pt: 0, qa: 0 });
+    const result = calculateLearnerResult(
+      { ...strict, components: [{ key: 'ww', label: 'ww', assessment_mode: 'numerical', weight_percent: 100 }] },
+      [item('i', 'ww', 100000)], [score('i', 75995)],
+    );
+    expect(result.status).toBe('invalid');
   });
 });

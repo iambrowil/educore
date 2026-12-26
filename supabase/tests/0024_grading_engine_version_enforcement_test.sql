@@ -4,6 +4,10 @@
 
 begin;
 
+-- Approval exists only inside this rolled-back test transaction.
+update private.grading_engine_versions set status = 'approved', approved_at = now(), revoked_at = null
+where engine_version = '1.2.0-deterministic';
+
 -- Synthetic school, teacher, class and two learners.
 insert into auth.users (id, email) values
   ('e0000000-0000-4000-8000-000000000001', 'engine-teacher@example.invalid');
@@ -59,9 +63,9 @@ insert into public.assessment_scores (school_id, assessment_item_id, student_id,
 insert into public.computed_results (id, school_id, class_offering_id, student_id, config_version_id, engine_version, result_status, final_numeric_grade, input_snapshot_json, snapshot_checksum)
   select ('e9000000-0000-4000-8000-00000000000' || right(sp.student_number, 1))::uuid,
          sp.school_id, 'e5000000-0000-4000-8000-000000000001', sp.id, 'e7100000-0000-4000-8000-000000000001',
-         '1.1.0-deterministic', 'draft', 80,
+         '1.2.0-deterministic', 'draft', 80,
          jsonb_build_object(
-           'engine_version', '1.1.0-deterministic',
+           'engine_version', '1.2.0-deterministic',
            'config', '{"synthetic": true, "config_version": 1}'::jsonb,
            'items', jsonb_build_array(jsonb_build_object('item_id', 'e8000000-0000-4000-8000-000000000001', 'component_key', 'w', 'title', 'Synthetic Work', 'assessment_mode', 'numerical', 'max_score', 100)),
            'scores', jsonb_build_array(jsonb_build_object('item_id', 'e8000000-0000-4000-8000-000000000001', 'status', 'recorded', 'numeric_score', sc.numeric_score, 'descriptive_value', null, 'rubric_level_key', null, 'competency_rating', null))
@@ -114,24 +118,24 @@ do $$
 declare v_version text;
 begin
   -- B. Legacy and unregistered versions, with matching snapshots.
-  foreach v_version in array array['1.0.0', '1.0.0-deterministic', '9.9.9-unregistered'] loop
+  foreach v_version in array array['1.0.0', '1.0.0-deterministic', '1.1.0-deterministic', '9.9.9-unregistered'] loop
     perform pg_temp.set_versions(1, v_version, v_version);
     perform pg_temp.set_versions(2, v_version, v_version);
     perform pg_temp.assert_rejected('B ' || v_version, 'is not approved for submission');
   end loop;
 
   -- C. Snapshot mismatch in both directions.
-  perform pg_temp.set_versions(1, '1.1.0-deterministic', '1.0.0-deterministic');
-  perform pg_temp.set_versions(2, '1.1.0-deterministic', '1.1.0-deterministic');
+  perform pg_temp.set_versions(1, '1.2.0-deterministic', '1.0.0-deterministic');
+  perform pg_temp.set_versions(2, '1.2.0-deterministic', '1.2.0-deterministic');
   perform pg_temp.assert_rejected('C approved result, legacy snapshot', 'changed after calculation');
-  perform pg_temp.set_versions(1, '1.0.0-deterministic', '1.1.0-deterministic');
+  perform pg_temp.set_versions(1, '1.0.0-deterministic', '1.2.0-deterministic');
   perform pg_temp.assert_rejected('C legacy result, approved snapshot', 'is not approved for submission');
 
   -- D. Mixed batch: the approved first result must not be submitted on its own.
-  perform pg_temp.set_versions(1, '1.1.0-deterministic', '1.1.0-deterministic');
+  perform pg_temp.set_versions(1, '1.2.0-deterministic', '1.2.0-deterministic');
   perform pg_temp.set_versions(2, '1.0.0-deterministic', '1.0.0-deterministic');
   perform pg_temp.assert_rejected('D mixed batch', 'is not approved for submission');
-  perform pg_temp.set_versions(2, '1.1.0-deterministic', '1.1.0-deterministic');
+  perform pg_temp.set_versions(2, '1.2.0-deterministic', '1.2.0-deterministic');
 end;
 $$;
 
@@ -188,7 +192,7 @@ begin
   update public.grade_submission_batches set status = 'returned'
   where school_id = 'e1000000-0000-4000-8000-000000000001';
   update private.grading_engine_versions set status = 'revoked', revoked_at = now()
-  where engine_version = '1.1.0-deterministic';
+  where engine_version = '1.2.0-deterministic';
   v_result := pg_temp.submit();
   if position('is not approved for submission' in v_result) = 0 then
     raise exception 'FAIL F: revoked version was not rejected: %', v_result;

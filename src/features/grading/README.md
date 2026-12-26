@@ -24,6 +24,7 @@ The service-role key is server-only. Browser clients cannot write computed resul
 - Conversion/transmutation and rounding use only the rules stored in the approved configuration. No default DepEd grading table is silently applied.
 - Conversion bands are inclusive. Adjacent bands may be up to 0.01 apart, but a score that falls between them (or matches no band) makes the result `invalid`. The raw score is never used as a substitute, and lookups do not round first.
 - Engine `1.1.0-deterministic` introduced the two rules above. Results stamped `1.0.0-deterministic` may have used the raw score for an unmatched value. The 1.0.0 code is not kept in this engine, so replaying such a snapshot can give a different outcome.
+- `calculation_profile: "deped_two_decimal"` follows the DepEd class record: percentage score, weighted score and Initial Grade are each rounded to 2 decimals before the band lookup. It is opt-in per configuration (engine `1.2.0-deterministic`). Without it, a score between bands is still `invalid`.
 - Every result carries the engine version and a reproducible input snapshot/fingerprint.
 
 ## Integrity boundaries

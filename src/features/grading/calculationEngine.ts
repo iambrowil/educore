@@ -10,7 +10,7 @@ import type {
   RoundingMode,
 } from './calculationTypes';
 
-export const ENGINE_VERSION = '1.1.0-deterministic';
+export const ENGINE_VERSION = '1.2.0-deterministic';
 
 // Band boundaries are compared as whole millionths so binary floating point cannot
 // turn an exact 0.01 step (for example 66.39 -> 66.4) into a false gap.
@@ -61,6 +61,10 @@ export function applyRounding(value: number, mode: RoundingMode, decimals = 0): 
 
   return rounded / factor;
 }
+
+/** Excel ROUND(x, 2): half away from zero on the 15-significant-digit value. */
+const excelRound2 = (value: number): number =>
+  (Math.sign(value) * Math.round(Number((Math.abs(value) * 100).toPrecision(15)))) / 100;
 
 /**
  * Applies a school-configured conversion / transmutation scale table.
@@ -134,6 +138,10 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
   if (config.passing_threshold !== null
     && (!Number.isFinite(config.passing_threshold) || config.passing_threshold < 0 || config.passing_threshold > 100)) {
     errors.push('Passing threshold must be between 0 and 100, or null.');
+  }
+
+  if (config.calculation_profile !== undefined && config.calculation_profile !== 'deped_two_decimal') {
+    errors.push('Configuration has an unsupported calculation profile.');
   }
 
   const keys = new Set<string>();
@@ -260,6 +268,8 @@ export function calculateLearnerResult(
   let hasIncomplete = false;
   let weightedSum = 0;
   let activeWeightSum = 0;
+  const depedRounding = config.calculation_profile === 'deped_two_decimal';
+  const step = (value: number): number => (depedRounding ? excelRound2(value) : Number(value.toFixed(4)));
   const aggregateCompetencies = EMPTY_COMPETENCY_COUNTS();
   const allDescriptiveNotes: string[] = [];
 
@@ -384,8 +394,8 @@ export function calculateLearnerResult(
 
     if (component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric') {
       if (maxTotal > 0) {
-        percentage = Number(((rawTotal / maxTotal) * 100).toFixed(4));
-        weightedContribution = Number(((percentage * component.weight_percent) / 100).toFixed(4));
+        percentage = step((rawTotal / maxTotal) * 100);
+        weightedContribution = step((percentage * component.weight_percent) / 100);
         weightedSum += weightedContribution;
         activeWeightSum += component.weight_percent;
       } else if (componentItems.length > 0 && missingCount === 0 && (excusedCount + exemptCount) === componentItems.length) {
@@ -459,7 +469,7 @@ export function calculateLearnerResult(
     // Redistribute weight proportionally if a component had all items excused/exempt.
     const normalized =
       activeWeightSum < 99.99 ? (weightedSum / activeWeightSum) * 100 : weightedSum;
-    rawWeightedScore = Number(normalized.toFixed(4));
+    rawWeightedScore = step(normalized);
 
     const converted = applyConversionScale(rawWeightedScore, config.conversion_scale);
     if (converted === null) {

@@ -165,6 +165,19 @@ jobs:
                    and coalesce(with_check, '') ilike '%is_official%false%'
                )
                 then 'resume_after_0021'
+              when to_regclass('private.grading_engine_versions') is not null
+               and to_regprocedure('private.assert_engine_version_approved(text)') is not null
+               and not has_function_privilege('authenticated', 'private.assert_engine_version_approved(text)', 'EXECUTE')
+               and not has_table_privilege('authenticated', 'private.grading_engine_versions', 'UPDATE')
+               and pg_get_functiondef(to_regprocedure('public.submit_grade_batch(uuid, uuid, jsonb)')) like '%grading_engine_versions%'
+               and pg_get_functiondef(to_regprocedure('public.review_grade_submission(uuid, text, text)')) like '%assert_engine_version_approved%'
+               and pg_get_functiondef(to_regprocedure('public.publish_grade_submission(uuid)')) like '%assert_engine_version_approved%'
+               and exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                 where n.nspname = 'public' and p.proname = 'revise_computed_result' and p.prosrc like '%assert_engine_version_approved%')
+                then 'resume_after_0031'
+              when to_regclass('private.grading_engine_versions') is not null
+               and pg_get_functiondef(to_regprocedure('public.submit_grade_batch(uuid, uuid, jsonb)')) like '%grading_engine_versions%'
+                then 'resume_after_0030'
               when to_regprocedure('public.record_student_progression_batch(uuid, uuid, jsonb)') is not null
                 then 'resume_after_0029'
               when to_regprocedure('public.transfer_student_section(uuid, uuid, uuid)') is not null
@@ -233,8 +246,8 @@ jobs:
               else 'unknown'
             end
           ")"
-          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ] && [ "$state" != "resume_after_0023" ] && [ "$state" != "resume_after_0024" ] && [ "$state" != "resume_after_0025" ] && [ "$state" != "resume_after_0026" ] && [ "$state" != "resume_after_0027" ] && [ "$state" != "resume_after_0028" ] && [ "$state" != "resume_after_0029" ]; then
-            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022, or post-migration-0023 checkpoint. No SQL was applied. Inspect database state before proceeding."
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ] && [ "$state" != "resume_after_0023" ] && [ "$state" != "resume_after_0024" ] && [ "$state" != "resume_after_0025" ] && [ "$state" != "resume_after_0026" ] && [ "$state" != "resume_after_0027" ] && [ "$state" != "resume_after_0028" ] && [ "$state" != "resume_after_0029" ] && [ "$state" != "resume_after_0030" ] && [ "$state" != "resume_after_0031" ]; then
+            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022 through 0031 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
           echo "mode=$state" >> "$GITHUB_OUTPUT"
@@ -251,6 +264,12 @@ jobs:
             psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --set ON_ERROR_STOP=1 --file "$1"
             echo "::endgroup::"
           }
+
+          # Post-0030/0031 databases follow the post-0029 path for older steps.
+          ENGINE_CHECKPOINT="$DB_MODE"
+          case "$DB_MODE" in
+            resume_after_0030|resume_after_0031) DB_MODE=resume_after_0029 ;;
+          esac
 
           if [ "$DB_MODE" = "fresh" ]; then
             run_sql supabase/migrations/0001_extensions_and_private_security.sql
@@ -372,8 +391,16 @@ jobs:
             echo "Migration 0029 is already present; skipping reapplication."
           fi
           run_sql supabase/tests/0023_atomic_bulk_student_progression_test.sql
-          # 0030 and 0031 are safe to rerun, so no checkpoint is needed.
-          run_sql supabase/migrations/0030_grading_engine_version_enforcement.sql
+          if [ "$ENGINE_CHECKPOINT" != "resume_after_0030" ] && [ "$ENGINE_CHECKPOINT" != "resume_after_0031" ]; then
+            run_sql supabase/migrations/0030_grading_engine_version_enforcement.sql
+          else
+            echo "Migration 0030 is already present; skipping reapplication."
+          fi
           run_sql supabase/tests/0024_grading_engine_version_enforcement_test.sql
-          run_sql supabase/migrations/0031_grading_engine_approval_publication_checks.sql
+          if [ "$ENGINE_CHECKPOINT" != "resume_after_0031" ]; then
+            run_sql supabase/migrations/0031_grading_engine_approval_publication_checks.sql
+          else
+            echo "Migration 0031 is already present; skipping reapplication."
+          fi
           run_sql supabase/tests/0025_grading_engine_approval_publication_test.sql
+          run_sql supabase/tests/0026_legacy_batch_recovery_test.sql
