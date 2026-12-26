@@ -74,6 +74,7 @@ Confirm `schools`, `profiles`, `school_memberships`, `permissions`, `role_defini
 | `migrations/0020_announcement_author_attribution.sql` | Binds announcement author identity to the authenticated publisher and derives the displayed author from the active profile. | `0001`–`0019` |
 | `tests/0013_announcement_author_attribution_test.sql` | Verifies announcement author identity, canonical display name, insert policy, and trigger. | `0001`–`0020` |
 | `migrations/0021_report_snapshot_draft_insert_boundary.sql` | Reasserts the actor-bound, draft-only report snapshot client insert policy as a forward repair for databases with historical policy drift. | `0001`–`0020` |
+| `migrations/0030_grading_engine_version_enforcement.sql` | Adds the migration-owned `private.grading_engine_versions` registry; `submit_grade_batch` rejects engine versions that are not approved and uses `extensions.digest`. Test: `tests/0024_grading_engine_version_enforcement_test.sql`. A new engine version needs a migration that approves it. | `0029` |
 | `tests/0014_report_snapshot_draft_insert_boundary_test.sql` | Verifies report snapshot client inserts are actor-bound, draft-only, and teacher-assignment scoped. | `0001`–`0021` |
 
 ## Review & Apply Order (Supabase SQL Editor or CLI)
