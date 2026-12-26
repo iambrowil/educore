@@ -129,6 +129,12 @@ select pg_temp.set_versions(2, '1.0.0-deterministic', '1.0.0-deterministic');
 update private.grading_engine_versions set status = 'approved', approved_at = now()
 where engine_version = '1.0.0-deterministic';
 
+create function pg_temp.fail_write() returns trigger language plpgsql as $f$
+begin
+  raise exception 'injected failure';
+end;
+$f$;
+
 do $$
 declare
   v_school uuid := 'e1000000-0000-4000-8000-000000000001';
@@ -157,6 +163,15 @@ begin
     raise exception 'FAIL: rolled-back revision persisted.';
   end if;
 
+  -- A revision that fails on its own last writes must undo its earlier writes.
+  create trigger zz_fail_audit before insert on public.audit_logs for each row execute function pg_temp.fail_write();
+  perform pg_temp.expect('revision failing mid-write', pg_temp.run_as(2, format(v_revise, 1, 81, '1.2.0-deterministic')), 'injected failure');
+  drop trigger zz_fail_audit on public.audit_logs;
+  if exists (select 1 from public.result_revisions where school_id = v_school)
+     or (select engine_version from public.computed_results where id = 'e9000000-0000-4000-8000-000000000001') <> '1.0.0-deterministic' then
+    raise exception 'FAIL: failed revision left partial writes.';
+  end if;
+
   perform pg_temp.expect('revision 1', pg_temp.run_as(2, format(v_revise, 1, 81, '1.2.0-deterministic')), 'ok');
   perform pg_temp.expect('publication blocked with one of two revised', pg_temp.run_as(2, v_publish), 'is not approved');
   perform pg_temp.expect('mismatched revision rejected', pg_temp.run_as(2, format(v_revise, 2, 82, '1.0.0-deterministic')), 'does not match');
@@ -168,6 +183,15 @@ begin
   end if;
 
   perform pg_temp.expect('revision 2', pg_temp.run_as(2, format(v_revise, 2, 82, '1.2.0-deterministic')), 'ok');
+  -- Publication that fails after the snapshots are inserted must leave none of them.
+  create trigger zz_fail_event before insert on public.grade_submission_events for each row execute function pg_temp.fail_write();
+  perform pg_temp.expect('publication failing mid-write', pg_temp.run_as(2, v_publish), 'injected failure');
+  drop trigger zz_fail_event on public.grade_submission_events;
+  if exists (select 1 from public.report_snapshots where school_id = v_school)
+     or (select status from public.grade_submission_batches where id = v_batch) <> 'approved' then
+    raise exception 'FAIL: failed publication left partial writes.';
+  end if;
+
   perform pg_temp.expect('original batch publishes', pg_temp.run_as(2, v_publish), 'ok');
   if (select status from public.grade_submission_batches where id = v_batch) <> 'published'
      or not exists (

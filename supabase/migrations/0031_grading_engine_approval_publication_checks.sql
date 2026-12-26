@@ -25,6 +25,22 @@ end;
 $fn$;
 revoke all on function private.assert_engine_version_approved(text) from public, anon, authenticated, service_role;
 
+-- The stored version and the version inside the input snapshot must be the same, and approved.
+create or replace function private.assert_result_engine_identity(p_engine_version text, p_input_snapshot jsonb)
+returns void
+language plpgsql
+set search_path = public, pg_temp
+as $fn$
+begin
+  if p_input_snapshot->>'engine_version' is distinct from p_engine_version then
+    raise exception 'Result snapshot engine version does not match the stored engine version.'
+      using errcode = '55000';
+  end if;
+  perform private.assert_engine_version_approved(p_engine_version);
+end;
+$fn$;
+revoke all on function private.assert_result_engine_identity(text, jsonb) from public, anon, authenticated, service_role;
+
 create or replace function public.review_grade_submission(
   p_batch_id uuid,
   p_decision text,
@@ -74,10 +90,11 @@ begin
   if p_decision = 'approved' then
     for v_result_id in select value::uuid from jsonb_array_elements_text(v_batch.result_ids)
     loop
-      perform private.assert_engine_version_approved((
-        select cr.engine_version from public.computed_results cr
-        where cr.school_id = v_batch.school_id and cr.id = v_result_id
-      ));
+      -- Lock before checking so the row cannot change between check and finalization.
+      perform private.assert_result_engine_identity(cr.engine_version, cr.input_snapshot_json)
+      from public.computed_results cr
+      where cr.school_id = v_batch.school_id and cr.id = v_result_id
+      for update;
 
       update public.computed_results
       set result_status = 'finalized',
@@ -173,7 +190,7 @@ begin
   where cr.school_id = v_batch.school_id
     and cr.id in (select value::uuid from jsonb_array_elements_text(v_batch.result_ids))
   for update;
-  perform private.assert_engine_version_approved(cr.engine_version)
+  perform private.assert_result_engine_identity(cr.engine_version, cr.input_snapshot_json)
   from public.computed_results cr
   where cr.school_id = v_batch.school_id
     and cr.id in (select value::uuid from jsonb_array_elements_text(v_batch.result_ids));

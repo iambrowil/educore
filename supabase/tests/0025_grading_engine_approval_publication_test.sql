@@ -122,6 +122,38 @@ create function pg_temp.set_status(p_status text) returns void language sql as $
   where engine_version = '1.2.0-deterministic';
 $f$;
 
+create function pg_temp.state() returns text language sql as $f$
+  select concat_ws('|',
+    (select string_agg(concat_ws(',', id, result_status, engine_version, input_snapshot_json->>'engine_version', finalized_by), ';' order by id)
+       from public.computed_results where school_id = 'e1000000-0000-4000-8000-000000000001'),
+    (select string_agg(concat_ws(',', status, reviewed_by), ';') from public.grade_submission_batches where school_id = 'e1000000-0000-4000-8000-000000000001'),
+    (select count(*) from public.grade_submission_events where school_id = 'e1000000-0000-4000-8000-000000000001'),
+    (select count(*) from public.report_snapshots where school_id = 'e1000000-0000-4000-8000-000000000001'),
+    (select count(*) from public.audit_logs where school_id = 'e1000000-0000-4000-8000-000000000001'));
+$f$;
+
+-- Both mismatch directions on the second learner, so the first is processed before the failure.
+create function pg_temp.check_mismatches(p_stage text, p_sql text) returns void language plpgsql as $f$
+declare
+  v_case record;
+  v_before text;
+begin
+  for v_case in select * from (values
+    ('1.2.0-deterministic', '1.0.0-deterministic', 'stored approved, snapshot legacy'),
+    ('1.0.0-deterministic', '1.2.0-deterministic', 'stored legacy, snapshot approved')
+  ) as c(stored, snap, label)
+  loop
+    perform pg_temp.set_versions(2, v_case.stored, v_case.snap);
+    v_before := pg_temp.state();
+    perform pg_temp.expect(p_stage || ' rejects ' || v_case.label, pg_temp.run_as(2, p_sql), 'does not match');
+    if pg_temp.state() is distinct from v_before then
+      raise exception 'FAIL: rejected % left partial writes.', p_stage;
+    end if;
+  end loop;
+  perform pg_temp.set_versions(2, '1.2.0-deterministic', '1.2.0-deterministic');
+end;
+$f$;
+
 do $$
 declare
   v_school uuid := 'e1000000-0000-4000-8000-000000000001';
@@ -146,6 +178,7 @@ begin
     pg_temp.run_as(2, format('select public.review_grade_submission(%L, ''returned'', ''Recalculate please'')', v_batch)), 'ok');
   update public.grade_submission_batches set status = 'submitted', reviewed_by = null, reviewed_at = null where id = v_batch;
   perform pg_temp.set_status('approved');
+  perform pg_temp.check_mismatches('approval', v_approve);
   perform pg_temp.expect('approval of approved version', pg_temp.run_as(2, v_approve), 'ok');
 
   -- Publication.
@@ -156,6 +189,10 @@ begin
     raise exception 'FAIL: rejected publication left partial writes.';
   end if;
   perform pg_temp.set_status('approved');
+  -- Finalized rows are protected; lift the guard only inside this rolled-back test to forge a mismatch.
+  alter table public.computed_results disable trigger trg_computed_results_protect;
+  perform pg_temp.check_mismatches('publication', v_publish);
+  alter table public.computed_results enable trigger trg_computed_results_protect;
   perform pg_temp.expect('publication of approved version', pg_temp.run_as(2, v_publish), 'ok');
   perform pg_temp.set_status('revoked');
   perform pg_temp.expect('retry of published batch', pg_temp.run_as(2, v_publish), 'ok');
