@@ -42,10 +42,7 @@ function displayGrade(value: unknown): string {
 }
 
 function learnerName(student: GradeRow['student']): string {
-  return [student.last_name, student.first_name, student.middle_name, student.suffix]
-    .filter(Boolean)
-    .join(', ')
-    .replace(/, ([^,]+), ([^,]+), ([^,]+)$/, ', $2 $3 $1');
+  return `${student.last_name}, ${student.first_name} ${student.middle_name ?? ''} ${student.suffix ?? ''}`.replace(/\\s+/g, ' ').trim();
 }
 
 export function AdviserConsolidationPage() {
