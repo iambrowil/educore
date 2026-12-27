@@ -58,7 +58,10 @@ create policy ecr_submissions_insert_assigned
   on public.ecr_submissions for insert to authenticated
   with check (
     uploaded_by = auth.uid()
-    and private.is_ecr_subject_editor(school_id, class_offering_id)
+    and (
+      private.is_ecr_subject_editor(school_id, class_offering_id)
+      or private.has_permission(school_id, 'results.revise')
+    )
   );
 
 create or replace function public.revise_ecr_subject_grade_record(
