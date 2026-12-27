@@ -1,0 +1,1 @@
+This document is the approved product specification for PDF ECR digitization and automated grade consolidation. See the full workflow, permissions, audit requirements, document outputs, and acceptance tests in the branch history of feat/pdf-ecr-grade-consolidation.
