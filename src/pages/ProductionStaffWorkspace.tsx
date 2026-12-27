@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   ClipboardCheck,
+  FileText,
   FileSpreadsheet,
   GraduationCap,
   Landmark,
@@ -20,6 +21,7 @@ import { AcademicStructurePage } from './AcademicStructurePage';
 import { GradeSubmissionReviewPage } from './GradeSubmissionReviewPage';
 import { TemplateLabPage } from './TemplateLabPage';
 import { TeacherGradebookPage } from './TeacherGradebookPage';
+import { AdviserConsolidationPage } from './AdviserConsolidationPage';
 import { ProductionAnnouncementsPage } from './ProductionAnnouncementsPage';
 import { ProductionPoliciesPage } from './ProductionPoliciesPage';
 import { ProductionGradingConfigurationsPage } from './ProductionGradingConfigurationsPage';
@@ -86,6 +88,7 @@ function WorkspaceHome() {
 
   const workspaceLinks: WorkspaceLink[] = [
     { to: '/teacher/gradebook', title: 'My gradebooks', detail: 'Open assigned classes, enter assessment results, and prepare grades for submission.', permission: STAFF_ROUTE_PERMISSIONS['/teacher/gradebook'], icon: BookOpen, category: 'teaching', action: 'Open gradebook' },
+    { to: '/adviser/consolidation', title: 'Adviser grade consolidation', detail: 'View the live class Summary of Grades from verified subject ECR submissions. Advisers can monitor and request corrections but cannot edit subject grades.', permission: ['results.read_advisory', 'results.read_school', 'results.finalize'], icon: FileText, category: 'teaching', action: 'Open class consolidation' },
     { to: '/grade-review', title: 'Grade review & publishing', detail: 'Review submitted class results, return work for correction, approve, and publish official records.', permission: STAFF_ROUTE_PERMISSIONS['/grade-review'], icon: ClipboardCheck, category: 'teaching', action: 'Review submissions' },
     { to: '/templates', title: 'ECR Template Lab', detail: 'Inspect macro-free Excel ECR files, review detected structure, and manage saved template versions.', permission: STAFF_ROUTE_PERMISSIONS['/templates'], icon: FileSpreadsheet, category: 'teaching', action: 'Open Template Lab' },
     { to: '/grading-configurations', title: 'Grading rules', detail: 'Configure assessment approaches, weights, conversion scales, and approval versions.', permission: STAFF_ROUTE_PERMISSIONS['/grading-configurations'], icon: Settings2, category: 'teaching', action: 'Manage grading rules' },
@@ -191,6 +194,7 @@ export function ProductionStaffWorkspace() {
         <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/grading-configurations']}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
         <Route path="/templates" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/templates'][0]}><TemplateLabPage /></PermissionRoute>} />
         <Route path="/grade-review" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/grade-review'][0]}><GradeSubmissionReviewPage /></PermissionRoute>} />
+        <Route path="/adviser/consolidation" element={<PermissionAnyRoute permissions={["results.read_advisory", "results.read_school", "results.finalize"]}><AdviserConsolidationPage /></PermissionAnyRoute>} />
         <Route path="/teacher/gradebook" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/teacher/gradebook'][0]}><TeacherGradebookPage /></PermissionRoute>} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>
