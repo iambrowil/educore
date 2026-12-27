@@ -147,10 +147,10 @@ export function AdviserConsolidationPage() {
   return (
     <main className="space-y-5 p-4 text-ink sm:p-6">
       <PageHeader
-        eyebrow="Adviser workspace"
+        kicker="Adviser workspace"
         title="Live Summary of Grades"
         description="Verified subject grades appear here automatically. This workspace is read-only for subject grades."
-        actions={(
+        action={(
           <button
             type="button"
             onClick={() => void load()}
