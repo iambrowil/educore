@@ -435,4 +435,105 @@ $fn$;
 revoke all on function public.revise_ecr_subject_grade_record(uuid, jsonb, jsonb, text, text) from public, anon;
 grant execute on function public.revise_ecr_subject_grade_record(uuid, jsonb, jsonb, text, text) to authenticated;
 
+
+-- Permit manual subject-grade entry when no usable PDF row exists. Manual rows remain
+-- distinct from PDF-backed rows and must still reference an enrolled learner/offering.
+alter table public.ecr_subject_grade_records
+  alter column submission_id drop not null,
+  alter column extracted_row_id drop not null;
+
+alter table public.ecr_subject_grade_records
+  add constraint ecr_grade_source_link_consistency check (
+    (source_kind = 'pdf_ecr' and submission_id is not null and extracted_row_id is not null)
+    or (source_kind = 'manual_entry' and submission_id is null and extracted_row_id is null)
+  );
+
+create unique index if not exists idx_ecr_grade_records_one_current_student_offering
+  on public.ecr_subject_grade_records (school_id, class_offering_id, student_id)
+  where record_status in ('verified', 'corrected');
+
+create or replace function public.create_manual_ecr_grade_record(
+  p_class_offering_id uuid,
+  p_student_id uuid,
+  p_quarterly_grades jsonb,
+  p_final_grade jsonb,
+  p_remark text,
+  p_reason text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_actor uuid := auth.uid();
+  v_offering public.class_offerings%rowtype;
+  v_record_id uuid;
+begin
+  if v_actor is null then
+    raise exception 'Authentication is required.' using errcode = '42501';
+  end if;
+  if jsonb_typeof(coalesce(p_quarterly_grades, '{}'::jsonb)) <> 'object' then
+    raise exception 'Quarterly grades must be a JSON object.' using errcode = '22023';
+  end if;
+  if char_length(btrim(coalesce(p_reason, ''))) not between 5 and 1000 then
+    raise exception 'A reason of 5 to 1000 characters is required for manual grade entry.' using errcode = '22023';
+  end if;
+
+  select * into v_offering
+  from public.class_offerings
+  where id = p_class_offering_id
+  for share;
+  if not found then
+    raise exception 'Class offering was not found.' using errcode = 'P0002';
+  end if;
+
+  if not (
+    private.has_permission(v_offering.school_id, 'results.revise')
+    or private.is_assigned_teacher(v_offering.school_id, v_offering.id)
+  ) then
+    raise exception 'Only the assigned subject teacher or an authorized administrator may enter a subject grade.' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from public.student_subject_enrollments se
+    where se.school_id = v_offering.school_id
+      and se.class_offering_id = v_offering.id
+      and se.student_id = p_student_id
+      and se.enrollment_status = 'enrolled'
+  ) then
+    raise exception 'The learner is not actively enrolled in this subject offering.' using errcode = '23514';
+  end if;
+
+  insert into public.ecr_subject_grade_records (
+    school_id, class_offering_id, student_id, submission_id, extracted_row_id,
+    quarterly_grades, final_grade, remark, record_status, source_kind, verified_by, verified_at
+  ) values (
+    v_offering.school_id, v_offering.id, p_student_id, null, null,
+    coalesce(p_quarterly_grades, '{}'::jsonb), p_final_grade, p_remark,
+    'verified', 'manual_entry', v_actor, now()
+  ) returning id into v_record_id;
+
+  insert into public.ecr_grade_record_revisions (
+    school_id, grade_record_id, previous_values, new_values, reason, actor_profile_id, actor_role
+  ) values (
+    v_offering.school_id, v_record_id, '{}'::jsonb,
+    jsonb_build_object(
+      'quarterly_grades', coalesce(p_quarterly_grades, '{}'::jsonb),
+      'final_grade', p_final_grade,
+      'remark', p_remark,
+      'source_kind', 'manual_entry'
+    ),
+    btrim(p_reason), v_actor,
+    case when private.has_permission(v_offering.school_id, 'results.revise')
+      then 'administrator' else 'subject_teacher' end
+  );
+
+  return v_record_id;
+end;
+$fn$;
+
+revoke all on function public.create_manual_ecr_grade_record(uuid, uuid, jsonb, jsonb, text, text) from public, anon;
+grant execute on function public.create_manual_ecr_grade_record(uuid, uuid, jsonb, jsonb, text, text) to authenticated;
+
 commit;
