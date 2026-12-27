@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, RefreshCw, Users } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Flag, RefreshCw, Users } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -56,6 +56,10 @@ export function AdviserConsolidationPage() {
   const [error, setError] = useState<string | null>(null);
   const [sectionId, setSectionId] = useState('');
   const [periodId, setPeriodId] = useState('');
+  const [correctionTarget, setCorrectionTarget] = useState<GradeRow | null>(null);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [requestNotice, setRequestNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!supabase || !schoolId || !canRead) {
@@ -130,6 +134,24 @@ export function AdviserConsolidationPage() {
       a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name)
     );
   }, [visibleRows]);
+
+  const submitCorrectionRequest = async () => {
+    if (!supabase || !correctionTarget || correctionReason.trim().length < 5) return;
+    setRequestBusy(true);
+    setRequestNotice(null);
+    const { error: requestError } = await supabase.rpc('request_ecr_grade_correction', {
+      p_grade_record_id: correctionTarget.id,
+      p_reason: correctionReason.trim(),
+    });
+    setRequestBusy(false);
+    if (requestError) {
+      setRequestNotice('The correction request could not be submitted. Refresh the record and confirm your advisory access.');
+      return;
+    }
+    setRequestNotice('Correction request sent to the responsible subject teacher and school administrators.');
+    setCorrectionTarget(null);
+    setCorrectionReason('');
+  };
 
   const rowByStudentOffering = useMemo(() => {
     const map = new Map<string, GradeRow>();
@@ -217,7 +239,14 @@ export function AdviserConsolidationPage() {
                       const grade = rowByStudentOffering.get(`${student.id}:${offeringId}`);
                       return (
                         <td key={offeringId} className="px-3 py-3 tabular-nums">
-                          {grade ? displayGrade(grade.final_grade) : <span className="text-ink-muted">—</span>}
+                          {grade ? (
+                            <span className="inline-flex items-center gap-2">
+                              <span>{displayGrade(grade.final_grade)}</span>
+                              <button type="button" title="Request grade correction" aria-label={`Request correction for ${learnerName(student)}`} onClick={() => { setCorrectionTarget(grade); setCorrectionReason(''); setRequestNotice(null); }} className="rounded p-1 text-ink-muted hover:bg-canvas hover:text-navy focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy">
+                                <Flag className="h-3.5 w-3.5" />
+                              </button>
+                            </span>
+                          ) : <span className="text-ink-muted">—</span>}
                         </td>
                       );
                     })}
@@ -228,6 +257,23 @@ export function AdviserConsolidationPage() {
           </div>
         )}
       </section>
+
+      {correctionTarget && (
+        <section className="space-y-3 rounded-xl border border-line bg-surface p-4" aria-label="Request grade correction">
+          <div className="flex items-center gap-2 text-sm font-semibold"><Flag className="h-4 w-4" /> Request a subject-grade correction</div>
+          <p className="text-sm text-ink-secondary">{learnerName(correctionTarget.student)} · {correctionTarget.offering.subject.title} · Current final grade: {displayGrade(correctionTarget.final_grade)}</p>
+          <label className="block text-xs font-semibold text-ink-secondary">Reason for review
+            <textarea value={correctionReason} onChange={(event) => setCorrectionReason(event.target.value)} rows={3} minLength={5} maxLength={1000} className="mt-1 w-full rounded-md border border-line bg-canvas p-3 text-sm font-normal text-ink" placeholder="Describe the discrepancy you noticed…" />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={requestBusy || correctionReason.trim().length < 5} onClick={() => void submitCorrectionRequest()} className="inline-flex min-h-[42px] items-center gap-2 rounded-md bg-navy px-4 text-sm font-semibold text-white disabled:opacity-50">
+              <CheckCircle2 className="h-4 w-4" /> {requestBusy ? 'Sending…' : 'Send correction request'}
+            </button>
+            <button type="button" onClick={() => setCorrectionTarget(null)} className="min-h-[42px] rounded-md border border-line px-4 text-sm">Cancel</button>
+          </div>
+        </section>
+      )}
+      {requestNotice && <p role="status" className="rounded-md border border-line bg-surface p-3 text-sm text-ink-secondary">{requestNotice}</p>}
 
       <p className="text-xs leading-relaxed text-ink-muted">
         This screen does not provide grade-edit controls. To correct a subject grade, submit a correction request to the responsible subject teacher or an authorized administrator. Official final consolidation and release remain administrator-controlled.
