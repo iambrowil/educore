@@ -82,10 +82,14 @@ export function AdviserConsolidationPage() {
       const next = (data ?? []) as ConsolidationOption[];
       setOptions(next);
       if (next.length > 0) {
-        setSectionId((current) => next.some((item) => item.section_id === current) ? current : next[0].section_id);
-        setPeriodId((current) => next.some((item) => item.section_id === sectionId && item.academic_period_id === current)
+        const selectedSection = next.some((item) => item.section_id === sectionId)
+          ? sectionId
+          : next[0].section_id;
+        const firstPeriodForSection = next.find((item) => item.section_id === selectedSection)?.academic_period_id ?? '';
+        setSectionId(selectedSection);
+        setPeriodId((current) => next.some((item) => item.section_id === selectedSection && item.academic_period_id === current)
           ? current
-          : next[0].academic_period_id);
+          : firstPeriodForSection);
       }
     }
     setLoadingOptions(false);
