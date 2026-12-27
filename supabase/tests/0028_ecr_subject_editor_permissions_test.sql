@@ -39,8 +39,10 @@ begin
   where pol.polrelid = 'public.ecr_submissions'::regclass
     and pol.polname = 'ecr_submissions_insert_assigned';
 
-  if v_policy is null or v_policy not ilike '%is_ecr_subject_editor%' then
-    raise exception 'ECR submission inserts must use the restricted subject-editor helper.';
+  if v_policy is null
+     or v_policy not ilike '%is_ecr_subject_editor%'
+     or v_policy not ilike '%results.revise%' then
+    raise exception 'ECR submission inserts must be restricted to subject editors or authorized administrators.';
   end if;
 end;
 $$;
