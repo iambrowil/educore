@@ -32,7 +32,10 @@ begin
   from public.class_offerings
   where school_id = p_school_id
     and id = p_class_offering_id
-    and status = 'active';
+    and (
+      status = 'active'
+      or (status = 'locked' and private.has_permission(p_school_id, 'results.revise'))
+    );
 
   if not found then
     raise exception 'The selected subject offering is not active in this school.' using errcode = 'P0002';
