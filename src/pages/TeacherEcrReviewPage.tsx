@@ -220,7 +220,8 @@ export function TeacherEcrReviewPage() {
     && selected.review_status === 'needs_review'
     && rows.length > 0
     && rows.every((item) => item.reviewed_by && item.reviewed_at
-      && ['matched', 'manually_matched', 'excluded'].includes(item.match_status));
+      && ['matched', 'manually_matched', 'excluded'].includes(item.match_status))
+    && (mismatchNames.length === 0 || hasPermission('results.revise'));
 
   return (
     <main className="space-y-5 p-4 text-ink sm:p-6">
