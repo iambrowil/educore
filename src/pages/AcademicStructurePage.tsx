@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
@@ -43,7 +44,10 @@ const TABS: Array<{ id: AcademicTabId; label: string }> = [
   { id: 'grading', label: 'Grading Review' },
 ];
 
-export function AcademicStructurePage() {
+export function AcademicStructurePage({ showSignOut = true }: {
+  /** Off inside the production staff shell, which already offers Sign out. */
+  showSignOut?: boolean;
+} = {}) {
   const { isConfigured, activeMembership, hasPermission, dataError, signOut, session } = useAuth();
 
   const [activeTab, setActiveTab] = useState<AcademicTabId>('calendar');
@@ -124,7 +128,9 @@ export function AcademicStructurePage() {
       <RefreshCw className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`} />
       <span>{isLoading ? 'Refreshing…' : 'Refresh'}</span>
     </button>
-    <button type="button" onClick={() => void signOut()} className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted">Sign out</button>
+    {showSignOut && (
+      <button type="button" onClick={() => void signOut()} className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink hover:bg-surface-muted">Sign out</button>
+    )}
     </div>
   ) : isConfigured ? (
     <Link
@@ -136,7 +142,7 @@ export function AcademicStructurePage() {
   ) : undefined;
 
   return (
-    <div className="space-y-8">
+    <PageContainer spacing="loose">
       <PageHeader
         kicker="Academic Workspace · Phase 2"
         title="Academic Structure"
@@ -366,6 +372,6 @@ export function AcademicStructurePage() {
           />
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }

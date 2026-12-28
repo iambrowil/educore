@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
 import { DeveloperConsoleHost } from './components/developer/DeveloperConsoleHost';
-import { AppShell } from './components/layout/AppShell';
+import { DevAppShell } from './components/layout/DevAppShell';
 import { AuthProvider, useAuth } from './features/auth/AuthContext';
 import { DeveloperProvider, useDeveloper } from './features/school/DeveloperContext';
 import { SchoolProvider, useSchool } from './features/school/SchoolContext';
@@ -190,7 +190,7 @@ function AppRoutes() {
       <Route path="/s/:schoolSlug/applicants" element={<Navigate to="/" replace />} />
       <Route path="/register-school" element={<Navigate to="/" replace />} />
 
-      <Route element={<AppShell />}>
+      <Route element={<DevAppShell />}>
         <Route index element={<OverviewPage />} />
         <Route path="gradebook" element={<GradebookPage />} />
         <Route path="teacher/gradebook" element={<TeacherGradebookPage />} />

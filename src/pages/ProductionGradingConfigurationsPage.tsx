@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -501,7 +502,7 @@ export function ProductionGradingConfigurationsPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-4 text-ink sm:p-6">
+    <PageContainer width="default">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">Assessment rules</p>
         <h1 className="mt-1 text-2xl font-semibold">Grading configurations</h1>
@@ -661,6 +662,6 @@ export function ProductionGradingConfigurationsPage() {
         </section>
       )}
 
-    </main>
+    </PageContainer>
   );
 }

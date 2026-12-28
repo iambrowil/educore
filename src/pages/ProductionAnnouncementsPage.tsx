@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -73,7 +74,7 @@ export function ProductionAnnouncementsPage() {
   };
 
   return (
-    <main className="mx-auto w-full max-w-4xl space-y-6 p-4 text-ink sm:p-6">
+    <PageContainer width="reading">
       <header>
         <p className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">School operations</p>
         <h1 className="mt-1 text-2xl font-semibold">Announcements</h1>
@@ -106,6 +107,6 @@ export function ProductionAnnouncementsPage() {
           ))}
         </section>
       )}
-    </main>
+    </PageContainer>
   );
 }
