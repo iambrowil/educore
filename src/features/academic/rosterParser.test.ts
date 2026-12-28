@@ -21,7 +21,7 @@ describe('parseRosterText', () => {
 
   it('flags given-first rows because compound surnames are ambiguous', () => {
     const [row] = parseRosterText('Juan D. Dela Cruz', 'given-first');
-    expect(row).toMatchObject({ firstName: 'Juan', middleName: 'D.', lastName: 'Cruz' });
+    expect(row).toMatchObject({ firstName: 'Juan', middleName: 'D. Dela', lastName: 'Cruz' });
     expect(row.warnings[0]).toContain('compound surnames');
   });
 
