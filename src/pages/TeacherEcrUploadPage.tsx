@@ -73,7 +73,7 @@ export function TeacherEcrUploadPage() {
 
   const upload = async () => {
     if (!file || !classOfferingId || !schoolId || !session?.access_token) return;
-    if (!file.name.toLowerCase().endsWith('.pdf') || file.type !== 'application/pdf') {
+    if (!file.name.toLowerCase().endsWith('.pdf') || (file.type && file.type !== 'application/pdf')) {
       setError('Choose a PDF ECR file. Other file types are not accepted.');
       return;
     }
