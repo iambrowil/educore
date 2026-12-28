@@ -608,8 +608,12 @@ begin
       raise exception 'The global school_admin system role cannot be deleted.'
         using errcode = '42501';
     end if;
-    if new.role_key <> old.role_key or new.is_active = false then
-      raise exception 'The global school_admin system role cannot be renamed or deactivated.'
+    if new.role_key <> old.role_key
+       or new.school_id is not null
+       or new.is_system_role = false
+       or new.is_platform_role = true
+       or new.is_active = false then
+      raise exception 'The global school_admin system role cannot be renamed, scoped, reclassified, or deactivated.'
         using errcode = '42501';
     end if;
   end if;
