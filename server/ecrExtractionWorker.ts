@@ -458,8 +458,9 @@ async function processJob(adminClient: SupabaseClient, job: EcrJob, apiKey: stri
 
 /** Polls the durable Supabase queue. A restarted web process can resume jobs left queued. */
 export async function runEcrExtractionWorker(adminClient: SupabaseClient): Promise<void> {
+  const extractionEnabled = process.env.ECR_GEMINI_EXTRACTION_ENABLED?.trim().toLowerCase() === 'true';
   const apiKey = process.env.GEMINI_API_KEY?.trim() || '';
-  if (!apiKey) return;
+  if (!extractionEnabled || !apiKey) return;
 
   for (;;) {
     try {
