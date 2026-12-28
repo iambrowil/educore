@@ -118,6 +118,13 @@ describe('versioned DepEd TLE 2024-25 calculation profile', () => {
     expect(applyConversionScale(59.998, bands)).toBeNull();
   });
 
+  it('requires a conversion table for the DepEd TLE profile', () => {
+    const config = { ...makeConfig({ ww: 1, pt: 0, qa: 0 }), conversion_scale: [] };
+    const result = calculateLearnerResult(config, [item('i', 'ww', 100)], [score('i', 60)]);
+    expect(result.status).toBe('invalid');
+    expect(result.validation_errors.join(' ')).toContain('requires a conversion table');
+  });
+
   it('rejects unknown profile versions rather than silently falling back', () => {
     const unsupported = {
       ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
