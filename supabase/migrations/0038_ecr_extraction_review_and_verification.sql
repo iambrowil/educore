@@ -243,6 +243,7 @@ begin
     and sse.section_id = v_offering.section_id
     and sse.school_year_id = v_section_year
     and sse.enrollment_status = 'active'
+    and sp.status = 'active'
     and not exists (
       select 1 from public.ecr_extracted_rows er
       where er.school_id = v_submission.school_id
