@@ -274,6 +274,7 @@ export function calculateLearnerResult(
   scores: LearnerScoreInput[],
 ): ComputedLearnerResult {
   const validationErrors: string[] = [...validateConfigWeights(config)];
+  const profileEnabled = usesDepedTle2024Profile(config);
   const warnings: string[] = [];
 
   const scoreByItem = new Map<string, LearnerScoreInput>();
