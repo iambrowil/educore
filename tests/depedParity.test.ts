@@ -117,6 +117,17 @@ describe('versioned DepEd TLE 2024-25 calculation profile', () => {
     expect(applyConversionScale(59.998, bands, 'lower_bound')?.value).toBe(75);
     expect(applyConversionScale(59.998, bands)).toBeNull();
   });
+
+  it('rejects unknown profile versions rather than silently falling back', () => {
+    const unsupported = {
+      ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
+      calculation_profile: { id: DEPD_TLE_2024_25_PROFILE.id, version: 2 },
+      components: [{ key: 'ww', label: 'ww', assessment_mode: 'numerical' as const, weight_percent: 100 }],
+    };
+    const result = calculateLearnerResult(unsupported, [item('i', 'ww', 100000)], [score('i', 60000)]);
+    expect(result.status).toBe('invalid');
+    expect(result.validation_errors.join(' ')).toContain('not supported');
+  });
 });
 
 describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
@@ -167,7 +178,7 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     return calculateLearnerResult(config, [item('i', 'ww', 100000)], [score('i', Math.round(raw * 1000))]);
   };
 
-  it('raw 75.995 sits between the 74.4-75.99 and 76 bands: DepEd gives 85, engine rejects it', () => {
+  it('raw 75.995 in the table gap uses the prior lower bound and gives 85', () => {
     expect(single(75.995).final_numeric_grade).toBe(85);
   });
 
@@ -177,7 +188,7 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     expect(result.passed).toBe(true);
   });
 
-  it('the band lookup returns null inside a gap (which now makes the result invalid)', () => {
+  it('the legacy inclusive-range lookup still returns null inside a gap', () => {
     expect(applyConversionScale(75.995, bands)).toBeNull();
   });
 
