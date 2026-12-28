@@ -11,6 +11,14 @@ interface ConsolidationOption {
   period_label: string;
 }
 
+interface AdviserEcrFile {
+  class_offering_id: string;
+  subject_title: string;
+  submission_id: string;
+  original_file_name: string;
+  verified_at: string;
+}
+
 interface ConsolidationRow {
   student_id: string;
   student_number: string;
@@ -45,7 +53,7 @@ function learnerName(student: Pick<ConsolidationRow, 'first_name' | 'middle_name
 }
 
 export function AdviserConsolidationPage() {
-  const { activeMembership, hasPermission } = useAuth();
+  const { activeMembership, hasPermission, session } = useAuth();
   const schoolId = activeMembership?.school_id ?? null;
   const canRead = hasPermission('results.read_advisory')
     || hasPermission('results.read_school')
@@ -53,6 +61,8 @@ export function AdviserConsolidationPage() {
 
   const [options, setOptions] = useState<ConsolidationOption[]>([]);
   const [rows, setRows] = useState<ConsolidationRow[]>([]);
+  const [sourceFiles, setSourceFiles] = useState<AdviserEcrFile[]>([]);
+  const [openingFileId, setOpeningFileId] = useState('');
   const [sectionId, setSectionId] = useState('');
   const [periodId, setPeriodId] = useState('');
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -121,6 +131,7 @@ export function AdviserConsolidationPage() {
 
   useEffect(() => { void loadOptions(); }, [loadOptions]);
   useEffect(() => { void loadRows(); }, [loadRows]);
+  useEffect(() => { void loadSourceFiles(); }, [loadSourceFiles]);
 
   const sectionOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -156,6 +167,50 @@ export function AdviserConsolidationPage() {
     rows.forEach((row) => map.set(`${row.student_id}:${row.class_offering_id}`, row));
     return map;
   }, [rows]);
+
+
+  const loadSourceFiles = useCallback(async () => {
+    if (!supabase || !schoolId || !sectionId || !periodId || !canRead) {
+      setSourceFiles([]);
+      return;
+    }
+    const { data, error: fileError } = await supabase.rpc('get_adviser_ecr_submission_files', {
+      p_school_id: schoolId,
+      p_section_id: sectionId,
+      p_academic_period_id: periodId,
+    });
+    if (fileError) {
+      setSourceFiles([]);
+      setError('Could not load verified source ECR files for this section.');
+    } else {
+      setSourceFiles((data ?? []) as AdviserEcrFile[]);
+    }
+  }, [schoolId, sectionId, periodId, canRead]);
+
+  const openSourcePdf = async (file: AdviserEcrFile) => {
+    if (!session?.access_token) return;
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) {
+      setError('Allow pop-ups to open the original ECR PDF.');
+      return;
+    }
+    popup.opener = null;
+    setOpeningFileId(file.submission_id);
+    setError(null);
+    try {
+      const response = await fetch('/api/ecr/submissions/' + file.submission_id + '/file', {
+        headers: { Authorization: 'Bearer ' + session.access_token },
+      });
+      const payload = await response.json() as { url?: string; error?: string };
+      if (!response.ok || !payload.url) throw new Error(payload.error || 'The original ECR PDF could not be opened.');
+      popup.location.href = payload.url;
+    } catch (error) {
+      popup.close();
+      setError(error instanceof Error ? error.message : 'The original ECR PDF could not be opened.');
+    } finally {
+      setOpeningFileId('');
+    }
+  };
 
   const submitCorrectionRequest = async () => {
     if (!supabase || !correctionTarget?.grade_record_id || correctionReason.trim().length < 5) return;
@@ -230,6 +285,21 @@ export function AdviserConsolidationPage() {
           <Users className="h-4 w-4" />
           <span>{students.length} learners · {subjects.length} subject offerings</span>
         </div>
+      </section>
+
+      <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h2 className="font-semibold">Verified source ECR PDFs</h2><p className="mt-1 text-xs text-ink-secondary">Original subject ECR documents available for this section and grading period.</p></div>
+          <span className="text-xs text-ink-muted">{sourceFiles.length} files</span>
+        </div>
+        {sourceFiles.length === 0 ? <p className="text-sm text-ink-muted">No verified source ECR PDFs are available yet.</p> : sourceFiles.map((file) => (
+          <div key={file.submission_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
+            <div><p className="text-sm font-semibold">{file.subject_title}</p><p className="mt-1 text-xs text-ink-muted">{file.original_file_name}</p></div>
+            <button type="button" onClick={() => void openSourcePdf(file)} disabled={openingFileId === file.submission_id || !session?.access_token} className="min-h-[40px] rounded-md border border-line px-3 text-xs font-semibold disabled:opacity-50">
+              {openingFileId === file.submission_id ? 'Opening…' : 'Open / download PDF'}
+            </button>
+          </div>
+        ))}
       </section>
 
       <section className="overflow-hidden rounded-xl border border-line bg-surface">
