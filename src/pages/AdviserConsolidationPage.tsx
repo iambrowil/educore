@@ -245,7 +245,7 @@ export function AdviserConsolidationPage() {
         action={(
           <button
             type="button"
-            onClick={() => { void loadOptions(); void loadRows(); }}
+            onClick={() => { void loadOptions(); void loadRows(); void loadSourceFiles(); }}
             disabled={loadingOptions || loadingRows}
             className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm font-medium disabled:opacity-50"
           >
@@ -291,10 +291,10 @@ export function AdviserConsolidationPage() {
 
       <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div><h2 className="font-semibold">Verified source ECR PDFs</h2><p className="mt-1 text-xs text-ink-secondary">Original subject ECR documents available for this section and grading period.</p></div>
+          <div><h2 className="font-semibold">Subject ECR PDFs</h2><p className="mt-1 text-xs text-ink-secondary">Original and current subject ECR documents available for this section and grading period.</p></div>
           <span className="text-xs text-ink-muted">{sourceFiles.length} files</span>
         </div>
-        {sourceFiles.length === 0 ? <p className="text-sm text-ink-muted">No verified source ECR PDFs are available yet.</p> : sourceFiles.map((file) => (
+        {sourceFiles.length === 0 ? <p className="text-sm text-ink-muted">No subject ECR PDFs are available for this section and period yet.</p> : sourceFiles.map((file) => (
           <div key={file.submission_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
             <div><p className="text-sm font-semibold">{file.subject_title}</p><p className="mt-1 text-xs text-ink-muted">{file.original_file_name} · {file.review_status.replace(/_/g, ' ')}</p></div>
             <button type="button" onClick={() => void openSourcePdf(file)} disabled={openingFileId === file.submission_id || !session?.access_token} className="min-h-[40px] rounded-md border border-line px-3 text-xs font-semibold disabled:opacity-50">
