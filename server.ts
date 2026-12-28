@@ -274,6 +274,72 @@ async function startServer() {
   );
 
 
+
+  // Original ECR PDFs remain in a private bucket. This endpoint returns a
+  // 60-second signed URL only after the caller-scoped database access check.
+  app.get(
+    '/api/ecr/submissions/:submissionId/file',
+    heavyRateLimit,
+    async (req: Request, res: Response) => {
+      try {
+        const submissionId = String(req.params.submissionId ?? '');
+        const authorization = req.headers.authorization;
+        const tokenMatch = typeof authorization === 'string'
+          ? authorization.match(/^Bearer\\s+(.+)$/i)
+          : null;
+        if (!/^[0-9a-f-]{36}$/i.test(submissionId) || !tokenMatch) {
+          res.status(400).json({ error: 'Provide a valid session and ECR submission ID.' });
+          return;
+        }
+
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const publicKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
+          || process.env.VITE_SUPABASE_ANON_KEY?.trim() || '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !publicKey || !serviceRoleKey) {
+          res.status(503).json({ error: 'Secure ECR file access is not configured.' });
+          return;
+        }
+
+        const userClient = createClient(supabaseUrl, publicKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+          global: { headers: { Authorization: `Bearer ${tokenMatch[1]}` } },
+        });
+        const { data: authData, error: authError } = await userClient.auth.getUser(tokenMatch[1]);
+        if (authError || !authData.user) {
+          res.status(401).json({ error: 'Your Supabase session is invalid or expired.' });
+          return;
+        }
+
+        const { data: accessRows, error: accessError } = await userClient.rpc(
+          'get_ecr_submission_file_access',
+          { p_submission_id: submissionId },
+        );
+        const access = Array.isArray(accessRows) ? accessRows[0] : accessRows;
+        if (accessError || !access?.storage_bucket || !access?.storage_path) {
+          res.status(403).json({ error: 'You are not authorized to access this original ECR PDF.' });
+          return;
+        }
+
+        const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const { data: signed, error: signedError } = await adminClient.storage
+          .from(access.storage_bucket)
+          .createSignedUrl(access.storage_path, 60, { download: false });
+        if (signedError || !signed?.signedUrl) {
+          res.status(503).json({ error: 'The original ECR PDF could not be opened securely.' });
+          return;
+        }
+
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ url: signed.signedUrl, fileName: access.original_file_name });
+      } catch {
+        res.status(500).json({ error: 'Secure ECR file access failed.' });
+      }
+    },
+  );
+
   // PDF-first ECR intake. The caller's JWT must pass a database authorization RPC
   // before the service-role client is allowed to write to the private storage bucket.
   app.post(
