@@ -32,7 +32,7 @@ export function RosterImportPanel({ students, canManage }: RosterImportPanelProp
 
   const importedNameCounts = rows.reduce((counts, row) => {
     const key = rosterNameKey(row);
-    if (key.replace(/\\|/g, '').length > 0) counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (key.length > 0) counts.set(key, (counts.get(key) ?? 0) + 1);
     return counts;
   }, new Map<string, number>());
   const duplicateCount = rows.filter((row) => existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1).length;
