@@ -174,6 +174,7 @@ begin
     'extracted_lrn', v_row.extracted_lrn,
     'matched_student_id', v_row.matched_student_id,
     'match_status', v_row.match_status,
+    'match_candidates', v_row.match_candidates,
     'quarterly_grades', v_row.quarterly_grades,
     'final_grade', v_row.final_grade,
     'remark', v_row.remark
@@ -184,6 +185,7 @@ begin
     'extracted_lrn', nullif(btrim(coalesce(p_lrn, '')), ''),
     'matched_student_id', p_matched_student_id,
     'match_status', v_next_status,
+    'match_candidates', case when p_matched_student_id is not null or p_exclude then '[]'::jsonb else v_row.match_candidates end,
     'quarterly_grades', coalesce(p_quarterly_grades, '{}'::jsonb),
     'final_grade', p_final_grade,
     'remark', p_remark
@@ -314,6 +316,10 @@ begin
   where school_id = v_submission.school_id
     and id = v_submission.class_offering_id;
 
+  if not found then
+    raise exception 'Subject offering was not found.' using errcode = 'P0002';
+  end if;
+
   select s.school_year_id into v_school_year_id
   from public.sections s
   where s.school_id = v_offering.school_id
@@ -359,6 +365,7 @@ declare
   v_row_count integer;
   v_promotable_count integer;
   v_conflict_count integer;
+  v_duplicate_match_count integer;
 begin
   if v_actor is null then
     raise exception 'Authentication is required.' using errcode = '42501';
@@ -435,6 +442,21 @@ begin
 
   if v_promotable_count = 0 then
     raise exception 'There are no matched learner grade rows to verify.' using errcode = '23514';
+  end if;
+
+  select count(*) into v_duplicate_match_count
+  from (
+    select er.matched_student_id
+    from public.ecr_extracted_rows er
+    where er.school_id = v_submission.school_id
+      and er.submission_id = v_submission.id
+      and er.match_status in ('matched', 'manually_matched')
+    group by er.matched_student_id
+    having count(*) > 1
+  ) duplicate_matches;
+
+  if v_duplicate_match_count > 0 then
+    raise exception 'Two or more extracted rows are matched to the same learner. Resolve the duplicate rows before verification.' using errcode = '23514';
   end if;
 
   select count(*) into v_conflict_count
