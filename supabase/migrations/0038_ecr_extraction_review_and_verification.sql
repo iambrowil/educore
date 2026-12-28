@@ -84,6 +84,8 @@ declare
   v_unmatched_count integer;
   v_duplicate_count integer;
   v_excluded_count integer;
+  v_missing_grade_count integer;
+  v_missing_final_grade_count integer;
   v_missing_count integer;
   v_missing_students jsonb;
 begin
@@ -223,6 +225,15 @@ begin
   where er.school_id = v_submission.school_id
     and er.submission_id = v_submission.id;
 
+  select
+    count(*) filter (where er.final_grade is null),
+    count(*) filter (where er.final_grade is null and er.quarterly_grades = '{}'::jsonb)
+  into v_missing_final_grade_count, v_missing_grade_count
+  from public.ecr_extracted_rows er
+  where er.school_id = v_submission.school_id
+    and er.submission_id = v_submission.id
+    and er.match_status in ('matched', 'manually_matched');
+
   select s.school_year_id into v_section_year
   from public.sections s
   where s.school_id = v_offering.school_id
@@ -259,6 +270,8 @@ begin
     'unmatched_count', v_unmatched_count,
     'duplicate_count', v_duplicate_count,
     'excluded_count', v_excluded_count,
+    'missing_final_grade_count', v_missing_final_grade_count,
+    'missing_grade_count', v_missing_grade_count,
     'missing_roster_count', v_missing_count,
     'missing_roster_students', v_missing_students
   )
