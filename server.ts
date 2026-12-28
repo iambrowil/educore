@@ -285,7 +285,7 @@ async function startServer() {
         const submissionId = String(req.params.submissionId ?? '');
         const authorization = req.headers.authorization;
         const tokenMatch = typeof authorization === 'string'
-          ? authorization.match(/^Bearer\\s+(.+)$/i)
+          ? authorization.match(/^Bearer\s+(.+)$/i)
           : null;
         if (!/^[0-9a-f-]{36}$/i.test(submissionId) || !tokenMatch) {
           res.status(400).json({ error: 'Provide a valid session and ECR submission ID.' });
