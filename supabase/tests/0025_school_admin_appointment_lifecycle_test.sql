@@ -164,7 +164,53 @@ begin
   if not v_blocked then
     raise exception 'FAIL: last active administrator removal was not blocked.';
   end if;
+
+  -- The same invariant applies to profile deactivation and membership termination.
+  v_blocked := false;
+  begin
+    update public.profiles set is_active = false where id = 'aaaaaaaa-0000-4000-8000-000000000013';
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: last administrator profile deactivation was not blocked.';
+  end if;
+
+  v_blocked := false;
+  begin
+    update public.school_memberships set status = 'ended' where id = v_mem_c;
+  exception when check_violation then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: last administrator membership termination was not blocked.';
+  end if;
+
+  -- A school administrator role assignment cannot be transferred in place.
+  v_blocked := false;
+  begin
+    update public.membership_roles
+    set membership_id = v_mem_a
+    where id = v_assignment;
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: administrator role assignment was transferable in place.';
+  end if;
+
+  -- The global system role itself cannot be disabled.
+  v_blocked := false;
+  begin
+    update public.role_definitions set is_active = false
+    where id = v_school_admin_role;
+  exception when insufficient_privilege then
+    v_blocked := true;
+  end;
+  if not v_blocked then
+    raise exception 'FAIL: global school_admin role could be deactivated.';
+  end if;
 end;
-$$;
+$;
 
 rollback;
