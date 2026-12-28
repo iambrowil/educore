@@ -153,7 +153,7 @@ begin
       using errcode = '23503';
   end if;
 
-  if v_role_key <> 'school_admin' or private.is_super_admin() then
+  if v_role_key <> 'school_admin' then
     return new;
   end if;
 
@@ -245,6 +245,23 @@ begin
     raise exception 'Target is already an active school administrator.'
       using errcode = '23505';
   end if;
+
+  -- Expired pending requests must not block a fresh appointment request.
+  with expired as (
+    update public.school_admin_appointments
+    set status = 'expired'
+    where school_id = p_school_id
+      and target_membership_id = p_target_membership_id
+      and status = 'requested'
+      and expires_at <= now()
+    returning id
+  )
+  insert into public.school_admin_appointment_events (
+    appointment_id, school_id, actor_profile_id, event_type, reason
+  )
+  select id, p_school_id, v_actor, 'expired',
+    'Expired automatically when a new appointment request was submitted.'
+  from expired;
 
   insert into public.school_admin_appointments (
     school_id, target_membership_id, requested_by, request_reason
@@ -544,6 +561,33 @@ drop trigger if exists trg_profiles_guard_last_admin on public.profiles;
 create trigger trg_profiles_guard_last_admin
   before update of is_active on public.profiles
   for each row execute function private.guard_last_school_admin();
+
+-- The global baseline administrator role is a protected system role. It cannot
+-- be renamed, deactivated, or deleted through ordinary role-management paths.
+create or replace function private.protect_global_school_admin_role()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  if old.school_id is null and old.role_key = 'school_admin' then
+    if tg_op = 'DELETE' then
+      raise exception 'The global school_admin system role cannot be deleted.'
+        using errcode = '42501';
+    end if;
+    if new.role_key <> old.role_key or new.is_active = false then
+      raise exception 'The global school_admin system role cannot be renamed or deactivated.'
+        using errcode = '42501';
+    end if;
+  end if;
+  if tg_op = 'DELETE' then return old; else return new; end if;
+end;
+$;
+
+drop trigger if exists trg_protect_global_school_admin_role on public.role_definitions;
+create trigger trg_protect_global_school_admin_role
+  before update or delete on public.role_definitions
+  for each row execute function private.protect_global_school_admin_role();
 
 comment on table public.school_admin_appointments is
   'Two-person, time-limited workflow for appointing school administrators. First-admin bootstrap and platform recovery are separate controlled processes.';
