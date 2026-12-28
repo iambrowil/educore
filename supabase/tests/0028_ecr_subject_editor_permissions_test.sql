@@ -33,16 +33,8 @@ begin
     raise exception 'Manual grade entry must use the restricted ECR subject-editor helper.';
   end if;
 
-  select pg_get_expr(pol.polwithcheck, pol.polrelid)
-    into v_policy
-  from pg_policy pol
-  where pol.polrelid = 'public.ecr_submissions'::regclass
-    and pol.polname = 'ecr_submissions_insert_assigned';
-
-  if v_policy is null
-     or v_policy not ilike '%is_ecr_subject_editor%'
-     or v_policy not ilike '%results.revise%' then
-    raise exception 'ECR submission inserts must be restricted to subject editors or authorized administrators.';
+  if has_table_privilege('authenticated', 'public.ecr_submissions', 'INSERT') then
+    raise exception 'Authenticated clients must not create ECR submission rows directly; the trusted API owns storage and intake creation.';
   end if;
 end;
 $$;
