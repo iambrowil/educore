@@ -10,7 +10,24 @@ import type {
   RoundingMode,
 } from './calculationTypes';
 
-export const ENGINE_VERSION = '1.1.0-deterministic';
+export const ENGINE_VERSION = '1.2.0-versioned-profiles';
+
+/**
+ * Versioned formula profile transcribed from the supplied DepEd 2024-25 Grade 10 TLE ECR.
+ * It is opt-in: existing configs without this exact profile keep prior calculation semantics.
+ * Do not edit this definition in place; introduce a new profile version for changed rules.
+ */
+export const DEPD_TLE_2024_25_PROFILE = Object.freeze({
+  id: 'deped-k12-tle-2024-25',
+  version: 1,
+  intermediateDecimals: 2,
+  lookup: 'lower_bound' as const,
+});
+
+function usesDepedTle2024Profile(config: GradingConfigDefinition): boolean {
+  return config.calculation_profile?.id === DEPD_TLE_2024_25_PROFILE.id
+    && config.calculation_profile.version === DEPD_TLE_2024_25_PROFILE.version;
+}
 
 // Band boundaries are compared as whole millionths so binary floating point cannot
 // turn an exact 0.01 step (for example 66.39 -> 66.4) into a false gap.
@@ -69,9 +86,18 @@ export function applyRounding(value: number, mode: RoundingMode, decimals = 0): 
 export function applyConversionScale(
   rawScore: number,
   scale: ConversionScaleBand[],
+  lookup: 'inclusive_range' | 'lower_bound' = 'inclusive_range',
 ): { value: number; descriptor: string | null } | null {
   if (scale.length === 0) {
     return { value: rawScore, descriptor: null };
+  }
+
+  if (lookup === 'lower_bound') {
+    const eligible = scale
+      .filter((band) => rawScore >= band.min_raw - 1e-9)
+      .sort((a, b) => a.min_raw - b.min_raw);
+    const band = eligible[eligible.length - 1];
+    return band ? { value: band.converted_value, descriptor: band.descriptor ?? null } : null;
   }
 
   for (const band of scale) {
@@ -181,6 +207,11 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
     }
   }
 
+  const profileEnabled = usesDepedTle2024Profile(config);
+  if (config.calculation_profile && !profileEnabled) {
+    errors.push('The selected calculation profile is not supported by this engine version.');
+  }
+
   const bands = Array.isArray(config.conversion_scale) ? [...config.conversion_scale] : [];
   if (!Array.isArray(config.conversion_scale)) {
     errors.push('Conversion scale must be an array.');
@@ -195,19 +226,26 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
   }
   bands.sort((a, b) => a.min_raw - b.min_raw);
   for (let index = 1; index < bands.length; index += 1) {
-    if (toBandUnits(bands[index].min_raw) <= toBandUnits(bands[index - 1].max_raw)) {
-      errors.push('Conversion scale bands must not overlap.');
+    const invalidOrder = profileEnabled
+      ? toBandUnits(bands[index].min_raw) <= toBandUnits(bands[index - 1].min_raw)
+      : toBandUnits(bands[index].min_raw) <= toBandUnits(bands[index - 1].max_raw);
+    if (invalidOrder) {
+      errors.push(profileEnabled
+        ? 'Lower-bound conversion entries must have unique, increasing minimum values.'
+        : 'Conversion scale bands must not overlap.');
       break;
     }
   }
   if (bands.length > 0) {
-    if (bands[0].min_raw > 0 || bands[bands.length - 1].max_raw < 100) {
+    if (bands[0].min_raw > 0 || (!profileEnabled && bands[bands.length - 1].max_raw < 100)) {
       errors.push('A configured conversion scale must cover the full raw-score range from 0 to 100.');
     }
-    for (let index = 1; index < bands.length; index += 1) {
-      if (toBandUnits(bands[index].min_raw) - toBandUnits(bands[index - 1].max_raw) > MAX_ADJACENT_STEP_UNITS) {
-        errors.push('A configured conversion scale must not contain gaps.');
-        break;
+    if (!profileEnabled) {
+      for (let index = 1; index < bands.length; index += 1) {
+        if (toBandUnits(bands[index].min_raw) - toBandUnits(bands[index - 1].max_raw) > MAX_ADJACENT_STEP_UNITS) {
+          errors.push('A configured conversion scale must not contain gaps.');
+          break;
+        }
       }
     }
   }
@@ -384,8 +422,14 @@ export function calculateLearnerResult(
 
     if (component.assessment_mode === 'numerical' || component.assessment_mode === 'rubric') {
       if (maxTotal > 0) {
-        percentage = Number(((rawTotal / maxTotal) * 100).toFixed(4));
-        weightedContribution = Number(((percentage * component.weight_percent) / 100).toFixed(4));
+        const unroundedPercentage = (rawTotal / maxTotal) * 100;
+        percentage = profileEnabled
+          ? applyRounding(unroundedPercentage, 'half_up', DEPD_TLE_2024_25_PROFILE.intermediateDecimals)
+          : Number(unroundedPercentage.toFixed(4));
+        const unroundedContribution = (percentage * component.weight_percent) / 100;
+        weightedContribution = profileEnabled
+          ? applyRounding(unroundedContribution, 'half_up', DEPD_TLE_2024_25_PROFILE.intermediateDecimals)
+          : Number(unroundedContribution.toFixed(4));
         weightedSum += weightedContribution;
         activeWeightSum += component.weight_percent;
       } else if (componentItems.length > 0 && missingCount === 0 && (excusedCount + exemptCount) === componentItems.length) {
@@ -459,9 +503,15 @@ export function calculateLearnerResult(
     // Redistribute weight proportionally if a component had all items excused/exempt.
     const normalized =
       activeWeightSum < 99.99 ? (weightedSum / activeWeightSum) * 100 : weightedSum;
-    rawWeightedScore = Number(normalized.toFixed(4));
+    rawWeightedScore = profileEnabled
+      ? applyRounding(normalized, 'half_up', DEPD_TLE_2024_25_PROFILE.intermediateDecimals)
+      : Number(normalized.toFixed(4));
 
-    const converted = applyConversionScale(rawWeightedScore, config.conversion_scale);
+    const converted = applyConversionScale(
+      rawWeightedScore,
+      config.conversion_scale,
+      profileEnabled ? DEPD_TLE_2024_25_PROFILE.lookup : 'inclusive_range',
+    );
     if (converted === null) {
       // Never substitute the raw score. An incomplete result is not final, so it stays
       // incomplete; a complete evidence set that cannot be converted is invalid.
