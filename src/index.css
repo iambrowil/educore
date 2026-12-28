@@ -16,7 +16,7 @@
   --color-navy: var(--accent-primary);
   --color-navy-hover: var(--accent-primary-hover);
   --color-navy-soft: var(--accent-primary-soft);
-  --color-gold: var(--accent-gold);
+  --color-gold: var(--accent-highlight);
 
   --color-verified: var(--sem-verified);
   --color-verified-soft: var(--sem-verified-soft);
@@ -30,22 +30,23 @@
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Warm parchment & academic crimson (#880a27) harmonized with hhca-site.iambrowil.workers.dev */
+/* Default platform foundation: navy/blue with a teal highlight on cool neutrals.
+   School branding overrides --accent-* through [data-accent]; --sem-* status colours are never branded. */
 :root {
-  --bg-canvas: #faf8f5;
+  --bg-canvas: #f6f8fb;
   --bg-surface: #ffffff;
-  --bg-surface-muted: #f3eee9;
-  --border-line: #e6dfd7;
-  --border-line-strong: #d5ccc2;
+  --bg-surface-muted: #edf1f6;
+  --border-line: #dce3ec;
+  --border-line-strong: #c6d0dd;
 
-  --text-ink: #1c1917;
-  --text-ink-secondary: #575049;
-  --text-ink-muted: #787067;
+  --text-ink: #111827;
+  --text-ink-secondary: #445066;
+  --text-ink-muted: #5f6b7e;
 
-  --accent-primary: #880a27;
-  --accent-primary-hover: #6d071f;
-  --accent-primary-soft: #f9eef1;
-  --accent-gold: #b48b3b;
+  --accent-primary: #14365d;
+  --accent-primary-hover: #0d2542;
+  --accent-primary-soft: #eef3f9;
+  --accent-highlight: #0f766e;
 
   --sem-verified: #15803d;
   --sem-verified-soft: #ecfdf5;
@@ -57,20 +58,20 @@
 }
 
 .dark {
-  --bg-canvas: #141011;
-  --bg-surface: #1d1719;
-  --bg-surface-muted: #282022;
-  --border-line: #3a2e31;
-  --border-line-strong: #4d3d41;
+  --bg-canvas: #0e131a;
+  --bg-surface: #161d27;
+  --bg-surface-muted: #1f2835;
+  --border-line: #2c3848;
+  --border-line-strong: #3d4c60;
 
-  --text-ink: #f5f0ec;
-  --text-ink-secondary: #cec3bc;
-  --text-ink-muted: #9e928a;
+  --text-ink: #eef2f7;
+  --text-ink-secondary: #c3ccd9;
+  --text-ink-muted: #93a0b3;
 
-  --accent-primary: #b83252;
-  --accent-primary-hover: #9f2945;
-  --accent-primary-soft: #31171f;
-  --accent-gold: #d2ab5a;
+  --accent-primary: #3b73b3;
+  --accent-primary-hover: #32639b;
+  --accent-primary-soft: #162436;
+  --accent-highlight: #2dd4bf;
 
   --sem-verified: #4ade80;
   --sem-verified-soft: #052e16;

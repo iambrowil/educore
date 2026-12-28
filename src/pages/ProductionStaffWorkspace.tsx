@@ -12,6 +12,9 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import { StaffAppShell } from '../components/layout/StaffAppShell';
+import { PageContainer } from '../components/ui/PageContainer';
+import { STAFF_ROUTE_PERMISSIONS } from '../data/navigation';
 import { useAuth } from '../features/auth/AuthContext';
 import { AcademicStructurePage } from './AcademicStructurePage';
 import { GradeSubmissionReviewPage } from './GradeSubmissionReviewPage';
@@ -23,11 +26,11 @@ import { ProductionGradingConfigurationsPage } from './ProductionGradingConfigur
 
 function AccessDenied({ message }: { message: string }) {
   return (
-    <main className="mx-auto max-w-3xl space-y-3 p-6 text-ink">
+    <PageContainer width="narrow">
       <h1 className="text-xl font-semibold">Access restricted</h1>
       <p className="text-sm text-ink-secondary">{message}</p>
       <Link className="text-sm font-medium text-navy underline" to="/admin">Return to school workspace</Link>
-    </main>
+    </PageContainer>
   );
 }
 
@@ -38,7 +41,7 @@ function PermissionRoute({ permission, children }: { permission: string; childre
     : <AccessDenied message={`Your school role does not include the ${permission} permission.`} />;
 }
 
-function PermissionAnyRoute({ permissions, children }: { permissions: string[]; children: ReactNode }) {
+function PermissionAnyRoute({ permissions, children }: { permissions: readonly string[]; children: ReactNode }) {
   const { hasPermission } = useAuth();
   return permissions.some(hasPermission)
     ? <>{children}</>
@@ -49,7 +52,7 @@ type WorkspaceLink = {
   to: string;
   title: string;
   detail: string;
-  permission: string[];
+  permission: readonly string[];
   icon: typeof BookOpen;
   category: 'teaching' | 'school';
   action: string;
@@ -76,26 +79,26 @@ function WorkspaceCard({ item }: { item: WorkspaceLink }) {
 }
 
 function WorkspaceHome() {
-  const { activeMembership, memberships, profile, hasPermission, setActiveSchoolId, signOut } = useAuth();
+  const { activeMembership, memberships, profile, hasPermission, setActiveSchoolId } = useAuth();
   const school = activeMembership?.school;
   const roleLabels = activeMembership?.roles.map((role) => role.label).filter(Boolean) ?? [];
   const displayName = profile?.display_name?.trim().split(/\s+/)[0] || 'there';
 
   const workspaceLinks: WorkspaceLink[] = [
-    { to: '/teacher/gradebook', title: 'My gradebooks', detail: 'Open assigned classes, enter assessment results, and prepare grades for submission.', permission: ['assessments.manage_assigned'], icon: BookOpen, category: 'teaching', action: 'Open gradebook' },
-    { to: '/grade-review', title: 'Grade review & publishing', detail: 'Review submitted class results, return work for correction, approve, and publish official records.', permission: ['results.finalize'], icon: ClipboardCheck, category: 'teaching', action: 'Review submissions' },
-    { to: '/templates', title: 'ECR Template Lab', detail: 'Inspect macro-free Excel ECR files, review detected structure, and manage saved template versions.', permission: ['templates.manage'], icon: FileSpreadsheet, category: 'teaching', action: 'Open Template Lab' },
-    { to: '/grading-configurations', title: 'Grading rules', detail: 'Configure assessment approaches, weights, conversion scales, and approval versions.', permission: ['grading.draft', 'grading.approve', 'policies.read'], icon: Settings2, category: 'teaching', action: 'Manage grading rules' },
-    { to: '/academic', title: 'School operations', detail: 'Manage school years, curricula, subjects, sections, student records, teachers, and class offerings.', permission: ['academics.read'], icon: Landmark, category: 'school', action: 'Open operations' },
-    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-wide announcements stored in the school workspace.', permission: ['academics.read', 'school.manage'], icon: Bell, category: 'school', action: 'View announcements' },
-    { to: '/policies', title: 'Policy registry', detail: 'Review policy references and maintain school-scoped policy drafts.', permission: ['policies.read'], icon: ShieldCheck, category: 'school', action: 'Open policies' },
+    { to: '/teacher/gradebook', title: 'My gradebooks', detail: 'Open assigned classes, enter assessment results, and prepare grades for submission.', permission: STAFF_ROUTE_PERMISSIONS['/teacher/gradebook'], icon: BookOpen, category: 'teaching', action: 'Open gradebook' },
+    { to: '/grade-review', title: 'Grade review & publishing', detail: 'Review submitted class results, return work for correction, approve, and publish official records.', permission: STAFF_ROUTE_PERMISSIONS['/grade-review'], icon: ClipboardCheck, category: 'teaching', action: 'Review submissions' },
+    { to: '/templates', title: 'ECR Template Lab', detail: 'Inspect macro-free Excel ECR files, review detected structure, and manage saved template versions.', permission: STAFF_ROUTE_PERMISSIONS['/templates'], icon: FileSpreadsheet, category: 'teaching', action: 'Open Template Lab' },
+    { to: '/grading-configurations', title: 'Grading rules', detail: 'Configure assessment approaches, weights, conversion scales, and approval versions.', permission: STAFF_ROUTE_PERMISSIONS['/grading-configurations'], icon: Settings2, category: 'teaching', action: 'Manage grading rules' },
+    { to: '/academic', title: 'School operations', detail: 'Manage school years, curricula, subjects, sections, student records, teachers, and class offerings.', permission: STAFF_ROUTE_PERMISSIONS['/academic'], icon: Landmark, category: 'school', action: 'Open operations' },
+    { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-wide announcements stored in the school workspace.', permission: STAFF_ROUTE_PERMISSIONS['/announcements'], icon: Bell, category: 'school', action: 'View announcements' },
+    { to: '/policies', title: 'Policy registry', detail: 'Review policy references and maintain school-scoped policy drafts.', permission: STAFF_ROUTE_PERMISSIONS['/policies'], icon: ShieldCheck, category: 'school', action: 'Open policies' },
   ];
   const visibleLinks = workspaceLinks.filter((item) => item.permission.some(hasPermission));
   const teachingLinks = visibleLinks.filter((item) => item.category === 'teaching');
   const schoolLinks = visibleLinks.filter((item) => item.category === 'school');
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-8 p-4 text-ink sm:p-6 lg:p-8">
+    <PageContainer>
       <header className="overflow-hidden rounded-2xl border border-line bg-surface">
         <div className="h-1 bg-navy" />
         <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-7">
@@ -128,7 +131,6 @@ function WorkspaceHome() {
               <Users className="h-3.5 w-3.5" aria-hidden="true" />
               {memberships.length} school {memberships.length === 1 ? 'membership' : 'memberships'}
             </span>
-            <button className="min-h-[40px] rounded-md border border-line px-3 py-2 text-sm font-medium hover:bg-canvas" onClick={() => void signOut()}>Sign out</button>
           </div>
         </div>
       </header>
@@ -172,7 +174,7 @@ function WorkspaceHome() {
       <footer className="border-t border-line pt-4 text-xs leading-relaxed text-ink-muted">
         Your access is determined by your active Supabase school membership and permissions. The database enforces access to school records; choosing a portal or changing this dashboard does not grant additional privileges.
       </footer>
-    </main>
+    </PageContainer>
   );
 }
 
@@ -181,15 +183,17 @@ export function ProductionStaffWorkspace() {
   if (!activeMembership) return <AccessDenied message="An active school membership is required." />;
   return (
     <Routes>
-      <Route path="/admin" element={<WorkspaceHome />} />
-      <Route path="/academic" element={<PermissionRoute permission="academics.read"><AcademicStructurePage /></PermissionRoute>} />
-      <Route path="/announcements" element={<PermissionAnyRoute permissions={['academics.read', 'school.manage']}><ProductionAnnouncementsPage /></PermissionAnyRoute>} />
-      <Route path="/policies" element={<PermissionRoute permission="policies.read"><ProductionPoliciesPage /></PermissionRoute>} />
-      <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={['grading.draft', 'grading.approve', 'policies.read']}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
-      <Route path="/templates" element={<PermissionRoute permission="templates.manage"><TemplateLabPage /></PermissionRoute>} />
-      <Route path="/grade-review" element={<PermissionRoute permission="results.finalize"><GradeSubmissionReviewPage /></PermissionRoute>} />
-      <Route path="/teacher/gradebook" element={<PermissionRoute permission="assessments.manage_assigned"><TeacherGradebookPage /></PermissionRoute>} />
-      <Route path="*" element={<Navigate to="/admin" replace />} />
+      <Route element={<StaffAppShell />}>
+        <Route path="/admin" element={<WorkspaceHome />} />
+        <Route path="/academic" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/academic'][0]}><AcademicStructurePage showSignOut={false} /></PermissionRoute>} />
+        <Route path="/announcements" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/announcements']}><ProductionAnnouncementsPage /></PermissionAnyRoute>} />
+        <Route path="/policies" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/policies'][0]}><ProductionPoliciesPage /></PermissionRoute>} />
+        <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/grading-configurations']}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
+        <Route path="/templates" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/templates'][0]}><TemplateLabPage /></PermissionRoute>} />
+        <Route path="/grade-review" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/grade-review'][0]}><GradeSubmissionReviewPage /></PermissionRoute>} />
+        <Route path="/teacher/gradebook" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/teacher/gradebook'][0]}><TeacherGradebookPage /></PermissionRoute>} />
+        <Route path="*" element={<Navigate to="/admin" replace />} />
+      </Route>
     </Routes>
   );
 }

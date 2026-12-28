@@ -1,67 +1,124 @@
-export interface NavItemConfig {
+import type { LucideIcon } from 'lucide-react';
+import {
+  Bell,
+  BookOpenCheck,
+  ClipboardCheck,
+  FileSpreadsheet,
+  FolderKanban,
+  GraduationCap,
+  LayoutGrid,
+  MessageSquareText,
+  Settings2,
+  ShieldCheck,
+  UserRound,
+} from 'lucide-react';
+
+/** Workflow groups. These organise navigation; they never grant access. */
+export const NAV_GROUP_HEADINGS = [
+  ['workspace', 'My Workspace'],
+  ['students', 'Students & Classes'],
+  ['ecr', 'ECR Digitization'],
+  ['academic', 'Academic Records'],
+  ['reports', 'Reports & Documents'],
+  ['management', 'School Management'],
+] as const;
+
+export type NavGroupId = (typeof NAV_GROUP_HEADINGS)[number][0];
+
+export interface NavItem {
   label: string;
   to: string;
-  iconKey:
-    | 'overview'
-    | 'gradebook'
-    | 'records'
-    | 'community'
-    | 'templates'
-    | 'academic'
-    | 'review'
-    | 'account';
+  group: NavGroupId;
+  icon: LucideIcon;
+  /** Visible when the user holds at least one of these. Omit for items open to all staff. */
+  anyPermission?: readonly string[];
+  badge?: number;
 }
 
-export interface NavGroupConfig {
-  id: string;
+export interface NavGroup {
+  id: NavGroupId;
   heading: string;
-  items: NavItemConfig[];
+  items: NavItem[];
 }
 
-export const NAVIGATION_GROUPS: NavGroupConfig[] = [
-  {
-    id: 'workspace',
-    heading: 'Workspace',
-    items: [
-      { label: 'Dashboard', to: '/', iconKey: 'overview' },
-      { label: 'Class Gradebook', to: '/teacher/gradebook', iconKey: 'gradebook' },
-      { label: 'Grade Review', to: '/admin/grade-review', iconKey: 'review' },
-      { label: 'Reports & Exports', to: '/records', iconKey: 'records' },
-      { label: 'School Hub', to: '/community', iconKey: 'community' },
-      { label: 'Templates', to: '/templates', iconKey: 'templates' },
-      { label: 'Academic Setup', to: '/academic', iconKey: 'academic' },
-    ],
-  },
-  {
-    id: 'profile',
-    heading: 'Personal',
-    items: [
-      { label: 'Account & Settings', to: '/account', iconKey: 'account' },
-    ],
-  },
+export function buildNavigation(
+  items: readonly NavItem[],
+  hasPermission: (code: string) => boolean,
+): NavGroup[] {
+  const visible = items.filter((item) => !item.anyPermission || item.anyPermission.some(hasPermission));
+  return NAV_GROUP_HEADINGS.map(([id, heading]) => ({
+    id,
+    heading,
+    items: visible.filter((item) => item.group === id),
+  })).filter((group) => group.items.length > 0);
+}
+
+/**
+ * Permissions for the production staff routes. The route guards and the
+ * navigation both read this table, so they cannot drift apart.
+ */
+export const STAFF_ROUTE_PERMISSIONS = {
+  '/academic': ['academics.read'],
+  '/announcements': ['academics.read', 'school.manage'],
+  '/policies': ['policies.read'],
+  '/grading-configurations': ['grading.draft', 'grading.approve', 'policies.read'],
+  '/templates': ['templates.manage'],
+  '/grade-review': ['results.finalize'],
+  '/teacher/gradebook': ['assessments.manage_assigned'],
+} as const satisfies Record<string, readonly string[]>;
+
+const staff = STAFF_ROUTE_PERMISSIONS;
+
+/** Production staff experience (Supabase identity). */
+export const STAFF_NAV_ITEMS: readonly NavItem[] = [
+  { label: 'Home', to: '/admin', group: 'workspace', icon: LayoutGrid },
+  { label: 'Announcements', to: '/announcements', group: 'workspace', icon: Bell, anyPermission: staff['/announcements'] },
+  { label: 'School Operations', to: '/academic', group: 'students', icon: GraduationCap, anyPermission: staff['/academic'] },
+  { label: 'ECR Template Lab', to: '/templates', group: 'ecr', icon: FileSpreadsheet, anyPermission: staff['/templates'] },
+  { label: 'My Gradebooks', to: '/teacher/gradebook', group: 'academic', icon: BookOpenCheck, anyPermission: staff['/teacher/gradebook'] },
+  { label: 'Grade Review', to: '/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: staff['/grade-review'] },
+  { label: 'Grading Rules', to: '/grading-configurations', group: 'management', icon: Settings2, anyPermission: staff['/grading-configurations'] },
+  { label: 'Policy Registry', to: '/policies', group: 'management', icon: ShieldCheck, anyPermission: staff['/policies'] },
 ];
 
-export const ROUTE_BREADCRUMBS: Record<string, { section: string; page: string }> = {
-  '/': { section: 'Workspace', page: 'Dashboard' },
-  '/gradebook': { section: 'Workspace', page: 'Gradebook Sandbox' },
-  '/teacher/gradebook': { section: 'Workspace', page: 'Class Gradebook' },
-  '/admin/grade-review': { section: 'School Administration', page: 'Grade Submission Review' },
-  '/modules/gradebook': { section: 'Workspace', page: 'Gradebook' },
-  '/records': { section: 'Workspace', page: 'Reports & Exports' },
-  '/modules/records': { section: 'Workspace', page: 'Reports & Exports' },
-  '/community': { section: 'Workspace', page: 'School Hub' },
-  '/templates': { section: 'Workspace', page: 'Templates' },
-  '/modules/template-lab': { section: 'Workspace', page: 'Templates' },
-  '/account': { section: 'Personal', page: 'Account & Settings' },
-  '/academic': { section: 'School Setup', page: 'Academic Structure' },
-  '/modules/academic-structure': { section: 'School Setup', page: 'Academic Structure' },
-  '/policies': { section: 'School Setup', page: 'Policies & Approvals' },
-  '/modules/access-policy': { section: 'School Setup', page: 'Policies & Approvals' },
-  '/readiness': { section: 'School Setup', page: 'Launch Readiness' },
-  '/login': { section: 'Account', page: 'Sign In' },
-  '/reset-password': { section: 'Account', page: 'Reset Password' },
-  '/architecture': { section: 'Reference', page: 'System Architecture' },
-  '/database': { section: 'Reference', page: 'Database Strategy' },
-  '/policy-model': { section: 'Reference', page: 'Policy & Grading Model' },
-  '/roadmap': { section: 'Reference', page: 'Checklist' },
+/** Development/preview experience (browser-local identity). Same entries as before, regrouped. */
+export function devNavItems(options: { enableTemplates: boolean; unreadAnnouncements: number }): NavItem[] {
+  const items: NavItem[] = [
+    { label: 'Dashboard', to: '/', group: 'workspace', icon: LayoutGrid },
+    { label: 'School Hub', to: '/community', group: 'workspace', icon: MessageSquareText, badge: options.unreadAnnouncements },
+    { label: 'Account & Settings', to: '/account', group: 'workspace', icon: UserRound },
+    { label: 'Academic Setup', to: '/academic', group: 'students', icon: GraduationCap },
+    { label: 'Class Gradebook', to: '/teacher/gradebook', group: 'academic', icon: BookOpenCheck },
+    { label: 'Grade Review', to: '/admin/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: ['results.finalize'] },
+    { label: 'Reports & Exports', to: '/records', group: 'reports', icon: FolderKanban },
+  ];
+  if (options.enableTemplates) {
+    items.push({ label: 'Templates', to: '/templates', group: 'ecr', icon: FileSpreadsheet });
+  }
+  return items;
+}
+
+export const ROUTE_TITLES: Record<string, string> = {
+  '/': 'Dashboard',
+  '/gradebook': 'Gradebook Sandbox',
+  '/teacher/gradebook': 'Class Gradebook',
+  '/admin/grade-review': 'Grade Submission Review',
+  '/modules/gradebook': 'Gradebook',
+  '/records': 'Reports & Exports',
+  '/modules/records': 'Reports & Exports',
+  '/community': 'School Hub',
+  '/templates': 'Templates',
+  '/modules/template-lab': 'Templates',
+  '/account': 'Account & Settings',
+  '/academic': 'Academic Structure',
+  '/modules/academic-structure': 'Academic Structure',
+  '/policies': 'Policies & Approvals',
+  '/modules/access-policy': 'Policies & Approvals',
+  '/readiness': 'Launch Readiness',
+  '/login': 'Sign In',
+  '/reset-password': 'Reset Password',
+  '/architecture': 'System Architecture',
+  '/database': 'Database Strategy',
+  '/policy-model': 'Policy & Grading Model',
+  '/roadmap': 'Checklist',
 };

@@ -1,16 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { useDeveloper } from '../../features/school/DeveloperContext';
-import { useSchool } from '../../features/school/SchoolContext';
+import type { NavGroup } from '../../data/navigation';
 import { Sidebar } from './Sidebar';
 import { TopHeader } from './TopHeader';
+import type { ShellBrand, ShellUser } from './shellTypes';
 
 const SIDEBAR_PREF_KEY = 'educore_sidebar_collapsed';
 
-export function AppShell() {
+export interface AppShellProps {
+  brand: ShellBrand;
+  navigation: NavGroup[];
+  pageTitle: string;
+  user?: ShellUser | null;
+  onSignOut?: () => void;
+  headerActions?: ReactNode;
+  footer?: ReactNode;
+}
+
+/** The single authenticated staff layout. It renders what it is given and decides no access. */
+export function AppShell({ brand, navigation, pageTitle, user, onSignOut, headerActions, footer }: AppShellProps) {
   const { pathname } = useLocation();
-  const { settings, brandDomain } = useSchool();
-  const { registerHiddenClick } = useDeveloper();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -32,19 +41,19 @@ export function AppShell() {
     setMobileOpen(false);
   }, [pathname]);
 
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && mobileOpen) {
-        setMobileOpen(false);
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [mobileOpen]);
+  const sidebarProps = { brand, navigation, user, onSignOut };
 
   return (
-    <div className="flex min-h-dvh w-full bg-canvas text-ink">
+    <div className="flex min-h-dvh w-full bg-canvas text-ink print:block">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-3 focus:text-sm focus:font-medium"
+      >
+        Skip to content
+      </a>
+
       <Sidebar
+        {...sidebarProps}
         collapsed={collapsed}
         onToggleCollapse={() => setCollapsed((prev) => !prev)}
         mobileOpen={mobileOpen}
@@ -52,22 +61,25 @@ export function AppShell() {
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopHeader onOpenMobileMenu={() => setMobileOpen(true)} />
+        <TopHeader
+          sectionLabel={brand.title}
+          pageTitle={pageTitle}
+          menuOpen={mobileOpen}
+          onOpenMobileMenu={() => setMobileOpen(true)}
+          actions={headerActions}
+        />
 
-        <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+        <main id="main-content" className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
           <Outlet />
         </main>
 
-        <footer className="mt-auto border-t border-line bg-surface px-4 py-4 sm:px-6 lg:px-10 print:hidden">
-          <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-1 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
-            <span onClick={registerHiddenClick} className="select-none">
-              {brandDomain} · {settings.schoolName}
-            </span>
-            <span>
-              {settings.activeSchoolYear} · {settings.activePeriod}
-            </span>
-          </div>
-        </footer>
+        {footer && (
+          <footer className="mt-auto border-t border-line bg-surface px-4 py-4 sm:px-6 lg:px-8 print:hidden">
+            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-1 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+              {footer}
+            </div>
+          </footer>
+        )}
       </div>
     </div>
   );
