@@ -50,7 +50,7 @@ export async function storeEcrPdf(input: StoreEcrPdfInput): Promise<StoreEcrPdfR
     .replace(/[^\p{L}\p{N}._() -]/gu, '_')
     .trim()
     .slice(0, 255) || 'subject-ecr.pdf';
-  const storagePath = \`\${schoolId}/\${classOfferingId}/\${submissionId}.pdf\`;
+  const storagePath = schoolId + '/' + classOfferingId + '/' + submissionId + '.pdf';
 
   const { error: storageError } = await adminClient.storage
     .from(ECR_STORAGE_BUCKET)
