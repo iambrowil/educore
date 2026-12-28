@@ -28,7 +28,7 @@ const ExtractionSchema = z.object({
   rows: z.array(ExtractedRowSchema),
 });
 
-type ExtractedRow = z.infer<typeof ExtractedRowSchema>;
+export type ExtractedRow = z.infer<typeof ExtractedRowSchema>;
 
 interface EcrJob {
   submission_id: string;
@@ -41,7 +41,7 @@ interface EcrJob {
   processing_attempts: number;
 }
 
-interface RosterStudent {
+export interface RosterStudent {
   id: string;
   student_number: string;
   first_name: string;
@@ -284,7 +284,7 @@ async function loadOfferingAndRoster(
   };
 }
 
-function matchRows(rows: ExtractedRow[], roster: RosterStudent[]) {
+export function matchRows(rows: ExtractedRow[], roster: RosterStudent[]) {
   const usedStudentIds = new Set<string>();
   return rows.map((row) => {
     const extractedName = normalize(row.studentName);
