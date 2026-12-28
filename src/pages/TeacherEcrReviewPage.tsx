@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileText, RefreshCw, Save, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -238,7 +239,7 @@ export function TeacherEcrReviewPage() {
     await Promise.all([loadDetail(), loadSubmissions()]);
   };
 
-  if (!canReview) return <main className="p-6 text-sm text-ink-secondary">Your school role does not allow ECR review.</main>;
+  if (!canReview) return <PageContainer><p className="text-sm text-ink-secondary">Your school role does not allow ECR review.</p></PageContainer>;
 
   const offering = one(selected?.class_offering);
   const section = one(offering?.section)?.name ?? 'Section';
@@ -255,7 +256,7 @@ export function TeacherEcrReviewPage() {
     && (mismatchNames.length === 0 || hasPermission('results.revise'));
 
   return (
-    <main className="space-y-5 p-4 text-ink sm:p-6">
+    <PageContainer>
       <PageHeader kicker="Subject teacher / administrator workspace" title="ECR extraction review"
         description="Review every extracted row against the enrolled roster and source evidence. No grade enters the central records until the submission is verified."
         action={<button type="button" onClick={() => { void loadSubmissions(); void loadDetail(); }} disabled={loading} className="inline-flex min-h-[42px] items-center gap-2 rounded-lg border border-line bg-surface px-3 text-sm"><RefreshCw className="h-4 w-4" />Refresh</button>}
@@ -263,8 +264,8 @@ export function TeacherEcrReviewPage() {
       {error && <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-line bg-surface p-3 text-sm text-ink-secondary">{notice}</div>}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(250px,0.8fr)_minmax(0,2fr)]">
-        <aside className="space-y-2 rounded-xl border border-line bg-surface p-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(250px,0.8fr)_minmax(0,2fr)]">
+        <aside className="min-w-0 space-y-2 rounded-xl border border-line bg-surface p-3">
           <h2 className="font-semibold">ECR submissions ({submissions.length})</h2>
           {loading ? <p className="p-3 text-sm text-ink-muted">Loading…</p> : submissions.length === 0 ? <p className="p-3 text-sm text-ink-muted">No ECR submissions found.</p> : submissions.map((item) => {
             const itemOffering = one(item.class_offering);
@@ -282,7 +283,7 @@ export function TeacherEcrReviewPage() {
           {!selected ? <div className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted">Select a submission.</div> : <>
             <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><h2 className="font-semibold">{selected.original_file_name}</h2><p className="text-sm text-ink-secondary">{section} · {subject} · {period}</p></div>
+                <div className="min-w-0"><h2 className="break-all font-semibold">{selected.original_file_name}</h2><p className="text-sm text-ink-secondary">{section} · {subject} · {period}</p></div>
                 <button type="button" onClick={() => void openOriginalPdf()} disabled={openingFile || !session?.access_token} className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-line px-3 text-xs font-semibold disabled:opacity-50"><FileText className="h-4 w-4" />{openingFile ? 'Opening…' : 'Open original PDF'}</button>
               </div>
               <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
@@ -338,6 +339,6 @@ export function TeacherEcrReviewPage() {
           </>}
         </section>
       </div>
-    </main>
+    </PageContainer>
   );
 }

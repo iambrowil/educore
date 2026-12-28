@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Flag, RefreshCw, Users } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -234,11 +235,11 @@ export function AdviserConsolidationPage() {
   };
 
   if (!canRead) {
-    return <main className="p-6 text-sm text-ink-secondary">Your account does not have permission to view advisory consolidation.</main>;
+    return <PageContainer><p className="text-sm text-ink-secondary">Your account does not have permission to view advisory consolidation.</p></PageContainer>;
   }
 
   return (
-    <main className="space-y-5 p-4 text-ink sm:p-6">
+    <PageContainer>
       <PageHeader
         kicker="Adviser workspace"
         title="Live Summary of Grades"
@@ -297,7 +298,7 @@ export function AdviserConsolidationPage() {
         </div>
         {sourceFiles.length === 0 ? <p className="text-sm text-ink-muted">No subject ECR PDFs are available for this section and period yet.</p> : sourceFiles.map((file) => (
           <div key={file.submission_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
-            <div><p className="text-sm font-semibold">{file.subject_title}</p><p className="mt-1 text-xs text-ink-muted">{file.original_file_name} · {file.review_status.replace(/_/g, ' ')}</p></div>
+            <div className="min-w-0"><p className="text-sm font-semibold">{file.subject_title}</p><p className="mt-1 break-all text-xs text-ink-muted">{file.original_file_name} · {file.review_status.replace(/_/g, ' ')}</p></div>
             <button type="button" onClick={() => void openSourcePdf(file)} disabled={openingFileId === file.submission_id || !session?.access_token} className="min-h-[40px] rounded-md border border-line px-3 text-xs font-semibold disabled:opacity-50">
               {openingFileId === file.submission_id ? 'Opening…' : 'Open / download PDF'}
             </button>
@@ -394,6 +395,6 @@ export function AdviserConsolidationPage() {
       <p className="text-xs leading-relaxed text-ink-muted">
         Advisers may view live and partial consolidation, download permitted records, and flag discrepancies. Only the responsible subject teacher or an authorized administrator may revise subject grades. Final approval and release remain administrator-controlled.
       </p>
-    </main>
+    </PageContainer>
   );
 }

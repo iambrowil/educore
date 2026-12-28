@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, CheckCircle2, FileUp, RefreshCw } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
@@ -113,11 +114,11 @@ export function TeacherEcrUploadPage() {
 
   const canUpload = hasPermission('assessments.manage_assigned') || hasPermission('results.revise');
   if (!canUpload) {
-    return <main className="p-6 text-sm text-ink-secondary">Your school role does not allow ECR uploads.</main>;
+    return <PageContainer><p className="text-sm text-ink-secondary">Your school role does not allow ECR uploads.</p></PageContainer>;
   }
 
   return (
-    <main className="mx-auto max-w-4xl space-y-5 p-4 text-ink sm:p-6">
+    <PageContainer width="reading">
       <PageHeader
         kicker="Subject teacher workspace"
         title="Upload completed ECR"
@@ -179,6 +180,6 @@ export function TeacherEcrUploadPage() {
       {!loading && offerings.length === 0 && (
         <p className="rounded-lg border border-line bg-surface p-4 text-sm text-ink-secondary">No active subject offerings are available to your account.</p>
       )}
-    </main>
+    </PageContainer>
   );
 }
