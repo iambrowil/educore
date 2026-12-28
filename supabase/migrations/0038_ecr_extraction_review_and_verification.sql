@@ -195,6 +195,7 @@ begin
       extracted_lrn = nullif(btrim(coalesce(p_lrn, '')), ''),
       matched_student_id = p_matched_student_id,
       match_status = v_next_status,
+      match_candidates = case when p_matched_student_id is not null or p_exclude then '[]'::jsonb else match_candidates end,
       quarterly_grades = coalesce(p_quarterly_grades, '{}'::jsonb),
       final_grade = p_final_grade,
       remark = p_remark,
