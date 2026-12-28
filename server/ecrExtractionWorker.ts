@@ -67,7 +67,7 @@ function normalize(value: string | null | undefined): string {
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('en')
-    .replace(/[^a-z0-9]/g, '');
+    .replace(/[^\\p{L}\\p{N}]/gu, '');
 }
 
 function fullName(student: RosterStudent): string {
