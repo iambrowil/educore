@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-const MODEL = process.env.ECR_EXTRACTION_MODEL?.trim() || 'gemini-2.5-flash';
+const MODEL = process.env.ECR_EXTRACTION_MODEL?.trim() || 'gemini-3.8-flash';
 const API_ROOT = 'https://generativelanguage.googleapis.com';
 const POLL_INTERVAL_MS = 5_000;
 
@@ -85,8 +85,10 @@ function rosterNameKeys(student: RosterStudent): Set<string> {
   ].map(normalize).filter(Boolean));
 }
 
-async function geminiRequest(url: string, init: RequestInit): Promise<Record<string, unknown>> {
-  const response = await fetch(url, { ...init, signal: AbortSignal.timeout(180_000) });
+async function geminiRequest(apiKey: string, url: string, init: RequestInit): Promise<Record<string, unknown>> {
+  const headers = new Headers(init.headers);
+  headers.set('x-goog-api-key', apiKey);
+  const response = await fetch(url, { ...init, headers, signal: AbortSignal.timeout(180_000) });
   const text = await response.text();
   let payload: Record<string, unknown> = {};
   try {
@@ -102,33 +104,56 @@ async function geminiRequest(url: string, init: RequestInit): Promise<Record<str
 }
 
 async function uploadGeminiFile(apiKey: string, bytes: Buffer, displayName: string): Promise<{ name: string; uri: string }> {
-  const boundary = 'educore-' + randomUUID();
-  const metadata = JSON.stringify({ file: { display_name: displayName.slice(0, 100) } });
-  const body = Buffer.concat([
-    Buffer.from('--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + metadata + '\r\n'),
-    Buffer.from('--' + boundary + '\r\nContent-Type: application/pdf\r\n\r\n'),
-    bytes,
-    Buffer.from('\r\n--' + boundary + '--'),
-  ]);
-  const payload = await geminiRequest(API_ROOT + '/upload/v1beta/files?key=' + encodeURIComponent(apiKey), {
+  const startResponse = await fetch(API_ROOT + '/upload/v1beta/files', {
     method: 'POST',
     headers: {
-      'X-Goog-Upload-Protocol': 'multipart',
-      'Content-Type': 'multipart/related; boundary=' + boundary,
+      'x-goog-api-key': apiKey,
+      'X-Goog-Upload-Protocol': 'resumable',
+      'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(bytes.length),
+      'X-Goog-Upload-Header-Content-Type': 'application/pdf',
+      'Content-Type': 'application/json',
     },
-    body: body as unknown as BodyInit,
+    body: JSON.stringify({ file: { display_name: displayName.slice(0, 100) } }),
+    signal: AbortSignal.timeout(30_000),
   });
-  const file = payload.file as { name?: string; uri?: string; state?: string } | undefined;
+  if (!startResponse.ok) {
+    throw new EcrExtractionError('The extraction provider could not initialize the PDF upload.');
+  }
+  const uploadUrl = startResponse.headers.get('x-goog-upload-url');
+  if (!uploadUrl) throw new EcrExtractionError('The extraction provider did not return a resumable upload URL.');
+
+  const uploadResponse = await fetch(uploadUrl, {
+    method: 'POST',
+    headers: {
+      'X-Goog-Upload-Offset': '0',
+      'X-Goog-Upload-Command': 'upload, finalize',
+      'Content-Type': 'application/pdf',
+    },
+    body: bytes as unknown as BodyInit,
+    signal: AbortSignal.timeout(180_000),
+  });
+  const uploadText = await uploadResponse.text();
+  if (!uploadResponse.ok) {
+    throw new EcrExtractionError('The extraction provider could not receive the PDF bytes.');
+  }
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(uploadText) as Record<string, unknown>;
+  } catch {
+    throw new EcrExtractionError('The extraction provider returned invalid file metadata.');
+  }
+  const file = payload.file as { name?: string; uri?: string } | undefined;
   if (!file?.name || !file.uri) {
     throw new EcrExtractionError('The extraction provider did not return a usable PDF reference.');
   }
   return { name: file.name, uri: file.uri };
 }
-
 async function waitForGeminiFile(apiKey: string, fileName: string): Promise<void> {
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const payload = await geminiRequest(
-      API_ROOT + '/v1beta/' + fileName + '?key=' + encodeURIComponent(apiKey),
+      apiKey,
+      API_ROOT + '/v1beta/' + fileName,
       { method: 'GET' },
     );
     const file = payload as { state?: string; error?: { message?: string } };
@@ -143,8 +168,9 @@ async function waitForGeminiFile(apiKey: string, fileName: string): Promise<void
 
 async function deleteGeminiFile(apiKey: string, fileName: string): Promise<void> {
   try {
-    await fetch(API_ROOT + '/v1beta/' + fileName + '?key=' + encodeURIComponent(apiKey), {
+    await fetch(API_ROOT + '/v1beta/' + fileName, {
       method: 'DELETE',
+      headers: { 'x-goog-api-key': apiKey },
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
@@ -172,7 +198,8 @@ async function extractPdf(apiKey: string, bytes: Buffer, fileName: string): Prom
     ].join('\n');
 
     const payload = await geminiRequest(
-      API_ROOT + '/v1beta/models/' + encodeURIComponent(MODEL) + ':generateContent?key=' + encodeURIComponent(apiKey),
+      apiKey,
+      API_ROOT + '/v1beta/models/' + encodeURIComponent(MODEL) + ':generateContent',
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
