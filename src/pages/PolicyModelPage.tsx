@@ -13,9 +13,9 @@ export function PolicyModelPage() {
   return (
     <div className="space-y-8">
       <PageHeader
-        kicker="DepEd Alignment & Assessment Architecture · No Invented Formulas"
-        title="Policy Authority & Grading Model"
-        description="EduCore keeps official Philippine basic education policy strictly separate from uploaded spreadsheets, AI suggestions, and active grading rules—while supporting four compatible assessment approaches."
+        kicker="Policy Authority, Source Evidence & Record Verification"
+        title="Policy Authority & Records Model"
+        description="EduCore separates official policy, school-approved procedures, original submitted documents, unverified extraction suggestions, and verified records. It organizes teacher-issued values without calculating grades."
       />
 
       {/* Interactive Tab Switcher */}
@@ -35,7 +35,7 @@ export function PolicyModelPage() {
               : 'text-ink-secondary hover:text-ink'
           }`}
         >
-          Five Policy Authority Tiers
+          Five Authority & Evidence Levels
         </button>
         <button
           type="button"
@@ -48,12 +48,12 @@ export function PolicyModelPage() {
               : 'text-ink-secondary hover:text-ink'
           }`}
         >
-          Four Assessment Approaches
+          Four Record & Evidence Categories
         </button>
       </div>
 
       {activeTab === 'authority' ? (
-        <section aria-label="Five policy authority tiers" className="space-y-6">
+        <section aria-label="Five authority and evidence levels" className="space-y-6">
           <div className="overflow-x-auto rounded-lg border border-line bg-surface">
             <table className="w-full min-w-[680px] border-collapse text-left text-sm">
               <thead>
@@ -61,7 +61,7 @@ export function PolicyModelPage() {
                   <th className="px-5 py-3">Tier</th>
                   <th className="px-5 py-3">Category</th>
                   <th className="px-5 py-3">Role in EduCore</th>
-                  <th className="px-5 py-3">Can Activate Gradebook?</th>
+                  <th className="px-5 py-3">Can Approve or Release?</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -95,15 +95,15 @@ export function PolicyModelPage() {
 
           <div className="rounded-lg border border-line bg-surface p-5 sm:p-6">
             <h2 className="text-base font-semibold text-ink">
-              Policy Verification Principle
+              Policy & Source Verification
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-relaxed text-ink-secondary">
-              EduCore does not assume older grading directives remain active forever, and it never fabricates DepEd formulas or compliance claims. When specific grading rules are configured in Phase 5, administrators link verified official issuances (number, publication date, effective date, applicable grade levels, and source document) and clearly label any private-school or institutional adaptations.
+              EduCore does not assume older grading directives remain active forever, and it never fabricates DepEd formulas or compliance claims. When school procedures are configured, administrators link verified official issuances (number, publication date, effective date, applicability, and source document) and clearly label school-approved adaptations. A submitted document remains the source evidence; automated extraction is only a draft until reviewed.
             </p>
           </div>
         </section>
       ) : (
-        <section aria-label="Four compatible assessment approaches" className="space-y-6">
+        <section aria-label="Four record and evidence categories" className="space-y-6">
           <div className="grid gap-4 md:grid-cols-2">
             {ASSESSMENT_APPROACHES.map((approach) => (
               <article
@@ -138,10 +138,10 @@ export function PolicyModelPage() {
 
           <div className="rounded-lg border border-line bg-navy-soft/70 p-5 sm:p-6">
             <h2 className="text-base font-semibold text-navy">
-              Combined Activity Example
+              Record Integrity Principle
             </h2>
             <p className="mt-1.5 max-w-3xl text-sm leading-relaxed text-ink-secondary">
-              A single classroom performance task can simultaneously evaluate a <span className="font-medium text-ink">learning competency</span>, apply a <span className="font-medium text-ink">multi-criterion rubric</span>, attach <span className="font-medium text-ink">descriptive teacher feedback</span>, and feed an approved <span className="font-medium text-ink">numerical score component</span>. EduCore’s data model never forces every assessment into one formula.
+              EduCore preserves the distinction between numerical values, descriptive results, rubric or competency evidence, and attendance/enrollment records. It may organize and verify these records, but it never recomputes teacher-issued grades.
             </p>
           </div>
         </section>

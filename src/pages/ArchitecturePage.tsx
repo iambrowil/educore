@@ -29,7 +29,7 @@ export function ArchitecturePage() {
       <PageHeader
         kicker="Deliverables 1 & 2 · System Architecture & Trust Boundaries"
         title="System Architecture"
-        description="Explore how EduCore separates user devices, trusted server logic, multi-tenant data storage, and optional AI assistance. Tap any layer below to inspect its responsibilities and security rules."
+        description="Explore how EduCore separates user devices, trusted school workflows, PDF processing, multi-tenant records storage, and optional AI assistance. Tap any layer below to inspect its responsibilities and security rules."
       />
 
       {/* Interactive Diagram + Side Inspector */}
@@ -140,7 +140,7 @@ export function ArchitecturePage() {
             <div className="rounded-lg border border-line bg-surface p-4 sm:p-5">
               <div className="mb-3">
                 <h2 className="text-sm font-semibold text-ink">4. Restricted External Boundary</h2>
-                <p className="text-xs text-ink-muted">Blank structure text only</p>
+                <p className="text-xs text-ink-muted">Explicit school opt-in only</p>
               </div>
               {zoneLayers('external-ai').map((layer) => (
                 <button
@@ -159,7 +159,7 @@ export function ArchitecturePage() {
                       selectedLayerId === layer.id ? 'text-white/80' : 'text-ink-muted'
                     }`}
                   >
-                    No student PII · {layer.phase}
+                    Opt-in only · {layer.phase}
                   </span>
                 </button>
               ))}
@@ -232,10 +232,10 @@ export function ArchitecturePage() {
       <section aria-labelledby="dataflow-heading">
         <div className="mb-4">
           <h2 id="dataflow-heading" className="text-lg font-semibold text-ink">
-            Primary Grading &amp; Record Data Flow
+            Primary School Records Data Flow
           </h2>
           <p className="mt-1 text-sm text-ink-secondary">
-            How a school’s Excel template becomes a locked, reproducible digital gradebook without exposing macro execution or AI grading risks.
+            How roster intake and completed teacher ECR PDFs become verified, consolidated school records and downloadable archives—without grade computation.
           </p>
         </div>
 
