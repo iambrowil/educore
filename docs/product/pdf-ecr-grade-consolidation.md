@@ -178,4 +178,4 @@ Still outstanding:
 - Live conso quarter/final columns, partial/final approval snapshot, downloads, and grading slips.
 - TypeScript build, unit test execution, SQL integration tests, and end-to-end verification.
 
-The extraction worker runs inside the API process and remains idle unless both `GEMINI_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` plus Supabase URL are configured. No migration has been executed and no production database or Render service has been changed.
+The extraction worker runs inside the API process and remains idle unless `ECR_GEMINI_EXTRACTION_ENABLED=true` is explicitly configured, together with `GEMINI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the Supabase URL. Because ECRs contain student data, external Gemini processing must remain disabled until the school approves the provider and applicable data-processing/privacy terms. No migration has been executed and no production database or Render service has been changed.
