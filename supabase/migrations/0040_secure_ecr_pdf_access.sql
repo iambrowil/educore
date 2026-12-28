@@ -62,6 +62,8 @@ $fn$;
 revoke all on function public.get_ecr_submission_file_access(uuid) from public, anon;
 grant execute on function public.get_ecr_submission_file_access(uuid) to authenticated;
 
+drop function if exists public.get_adviser_ecr_submission_files(uuid, uuid, uuid);
+
 create or replace function public.get_adviser_ecr_submission_files(
   p_school_id uuid,
   p_section_id uuid,
@@ -72,6 +74,8 @@ returns table (
   subject_title text,
   submission_id uuid,
   original_file_name text,
+  review_status text,
+  extraction_status text,
   verified_at timestamptz
 )
 language plpgsql
@@ -101,6 +105,8 @@ begin
     la.title,
     es.id,
     es.original_file_name,
+    es.review_status,
+    es.extraction_status,
     es.verified_at
   from public.ecr_submissions es
   join public.class_offerings co
@@ -110,7 +116,7 @@ begin
   where es.school_id = p_school_id
     and co.section_id = p_section_id
     and co.academic_period_id = p_academic_period_id
-    and es.review_status = 'verified'
+    and es.review_status <> 'superseded'
   order by la.title, es.verified_at desc;
 end;
 $fn$;
