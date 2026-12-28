@@ -28,6 +28,27 @@ on conflict (role_id, permission_code) do nothing;
 alter table public.membership_roles
   add column if not exists admin_appointment_id uuid null;
 
+-- A school membership is bound to one profile identity; changing that
+-- identity in place would silently transfer every role and historical record.
+create or replace function private.prevent_school_membership_identity_change()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $
+begin
+  if new.profile_id is distinct from old.profile_id then
+    raise exception 'A school membership cannot be reassigned to another profile. End it and create a new membership instead.'
+      using errcode = '42501';
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists trg_school_membership_identity_immutable on public.school_memberships;
+create trigger trg_school_membership_identity_immutable
+  before update of profile_id on public.school_memberships
+  for each row execute function private.prevent_school_membership_identity_change();
+
 create table if not exists public.school_admin_appointments (
   id uuid primary key default gen_random_uuid(),
   school_id uuid not null references public.schools(id) on delete restrict,
@@ -157,6 +178,17 @@ begin
     return new;
   end if;
 
+  -- Permit only a pure deactivation of an existing assignment. Reactivation,
+  -- reassignment, role changes, or date changes require a fresh approved request.
+  if tg_op = 'UPDATE'
+     and new.role_id = old.role_id
+     and new.school_id = old.school_id
+     and new.membership_id = old.membership_id
+     and new.admin_appointment_id is not distinct from old.admin_appointment_id
+     and new.is_active = false then
+    return new;
+  end if;
+
   if new.admin_appointment_id is null then
     raise exception 'School Administrator appointment requires the protected two-person workflow.'
       using errcode = '42501';
@@ -185,7 +217,8 @@ $$;
 drop trigger if exists trg_membership_roles_protect_school_admin
   on public.membership_roles;
 create trigger trg_membership_roles_protect_school_admin
-  before insert or update of role_id, school_id, admin_appointment_id
+  before insert or update of role_id, school_id, membership_id, admin_appointment_id,
+    is_active, effective_from, effective_to
   on public.membership_roles
   for each row execute function private.prevent_generic_school_admin_assignment();
 
