@@ -536,6 +536,16 @@ begin
   if v_batch.status <> 'draft' then
     raise exception 'Only a draft can be submitted.' using errcode = '23514';
   end if;
+  -- A PDF-derived roster is not eligible for review until its original source
+  -- has been durably attached. Never allow a failed upload to become an
+  -- approved enrollment batch with no retrievable source document.
+  if v_batch.source_kind = 'pdf' and not exists (
+    select 1 from public.roster_import_files f
+    where f.school_id = v_batch.school_id and f.batch_id = v_batch.id
+  ) then
+    raise exception 'Attach the original roster PDF before submitting this draft.'
+      using errcode = '23514';
+  end if;
   if exists (
     select 1 from public.roster_import_rows
     where batch_id = p_batch_id and resolution <> 'skip'
@@ -605,6 +615,14 @@ begin
   end if;
   if v_batch.status <> 'submitted' then
     raise exception 'Only a submitted draft can be approved.' using errcode = '23514';
+  end if;
+  -- Defense in depth: re-check the immutable source at the final write boundary.
+  if v_batch.source_kind = 'pdf' and not exists (
+    select 1 from public.roster_import_files f
+    where f.school_id = v_batch.school_id and f.batch_id = v_batch.id
+  ) then
+    raise exception 'The original roster PDF is missing; this batch cannot be approved.'
+      using errcode = '23514';
   end if;
 
   select * into v_section from public.sections
