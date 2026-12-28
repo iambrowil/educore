@@ -438,6 +438,8 @@ async function processJob(adminClient: SupabaseClient, job: EcrJob, apiKey: stri
     metadata: extraction.metadata,
     metadata_mismatch: metadataMismatch,
     low_confidence_count: matchedRows.filter((row) => row.confidence < 0.85).length,
+    missing_final_grade_count: matchedRows.filter((row) => row.finalGrade === null || row.finalGrade === undefined).length,
+    missing_grade_count: matchedRows.filter((row) => (row.finalGrade === null || row.finalGrade === undefined) && Object.keys(row.quarterlyGrades ?? {}).length === 0).length,
     roster_count: roster.length,
     grade_calculation_performed: false,
   };
