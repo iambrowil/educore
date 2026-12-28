@@ -243,7 +243,7 @@ export function TeacherEcrReviewPage() {
             const itemOffering = one(item.class_offering);
             const itemSection = one(itemOffering?.section)?.name ?? 'Section';
             const itemSubject = one(itemOffering?.learning_area)?.title ?? 'Subject';
-            return <button key={item.id} type="button" onClick={() => { setSubmissionId(item.id); setRowId(''); }} className={'w-full rounded-lg border p-3 text-left ' + (submissionId === item.id ? 'border-navy bg-canvas' : 'border-line hover:bg-canvas')}>
+            return <button key={item.id} type="button" onClick={() => { setSubmissionId(item.id); setRowId(''); setReplaceExisting(false); setVerifyReason(''); }} className={'w-full rounded-lg border p-3 text-left ' + (submissionId === item.id ? 'border-navy bg-canvas' : 'border-line hover:bg-canvas')}>
               <span className="block truncate text-sm font-semibold">{item.original_file_name}</span>
               <span className="mt-1 block text-xs text-ink-secondary">{itemSection} · {itemSubject}</span>
               <span className="mt-1 block text-xs capitalize text-ink-muted">{item.review_status} · {item.extraction_status}</span>
