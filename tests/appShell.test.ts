@@ -16,13 +16,13 @@ describe('production staff navigation', () => {
   });
 
   it('gives a teacher gradebooks but no review or management entries', () => {
-    expect(paths(buildNavigation(STAFF_NAV_ITEMS, can('assessments.manage_assigned')))).toEqual(['/admin', '/teacher/gradebook']);
+    expect(paths(buildNavigation(STAFF_NAV_ITEMS, can('assessments.manage_assigned')))).toEqual(['/admin', '/teacher/ecr-upload', '/teacher/ecr-review', '/teacher/gradebook']);
   });
 
   it('combines multiple responsibilities', () => {
     const groups = buildNavigation(STAFF_NAV_ITEMS, can('assessments.manage_assigned', 'results.finalize', 'templates.manage'));
     expect(groups.map((g) => g.heading)).toEqual(['My Workspace', 'ECR Digitization', 'Academic Records']);
-    expect(paths(groups)).toEqual(['/admin', '/templates', '/teacher/gradebook', '/grade-review']);
+    expect(paths(groups)).toEqual(['/admin', '/templates', '/teacher/ecr-upload', '/teacher/ecr-review', '/teacher/gradebook', '/adviser/consolidation', '/grade-review']);
   });
 
   it('accepts any one of several permissions, like the route guard', () => {
@@ -45,6 +45,9 @@ describe('production staff navigation', () => {
       '/templates': ['templates.manage'],
       '/grade-review': ['results.finalize'],
       '/teacher/gradebook': ['assessments.manage_assigned'],
+      '/adviser/consolidation': ['results.read_advisory', 'results.read_school', 'results.finalize'],
+      '/teacher/ecr-upload': ['assessments.manage_assigned', 'results.revise'],
+      '/teacher/ecr-review': ['assessments.manage_assigned', 'results.revise'],
     });
   });
 

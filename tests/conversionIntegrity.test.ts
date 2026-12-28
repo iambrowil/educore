@@ -44,7 +44,7 @@ const two = (lowerMax: number, upperMin: number): ConversionScaleBand[] => [
 
 describe('conversion integrity', () => {
   it('stamps the new engine version', () => {
-    expect(ENGINE_VERSION).toBe('1.1.0-deterministic');
+    expect(ENGINE_VERSION).toBe('1.2.0-deterministic');
     expect(resultFor(10, config(depedBands)).engine_version).toBe(ENGINE_VERSION);
   });
 

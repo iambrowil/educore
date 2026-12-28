@@ -51,6 +51,8 @@ export interface GradingConfigDefinition {
   missing_score_policy: MissingScorePolicy;
   rounding_mode: RoundingMode;
   rounding_decimals: number;
+  /** DepEd class-record arithmetic: PS, WS and Initial Grade are each rounded to 2 decimals. */
+  calculation_profile?: 'deped_two_decimal';
   passing_threshold: number | null;
   components: GradingComponentDefinition[];
   conversion_scale: ConversionScaleBand[]; // Empty array = no conversion (raw weighted score)

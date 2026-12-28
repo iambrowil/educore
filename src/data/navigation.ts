@@ -3,7 +3,10 @@ import {
   Bell,
   BookOpenCheck,
   ClipboardCheck,
+  FileSearch,
   FileSpreadsheet,
+  FileText,
+  FileUp,
   FolderKanban,
   GraduationCap,
   LayoutGrid,
@@ -65,6 +68,9 @@ export const STAFF_ROUTE_PERMISSIONS = {
   '/templates': ['templates.manage'],
   '/grade-review': ['results.finalize'],
   '/teacher/gradebook': ['assessments.manage_assigned'],
+  '/adviser/consolidation': ['results.read_advisory', 'results.read_school', 'results.finalize'],
+  '/teacher/ecr-upload': ['assessments.manage_assigned', 'results.revise'],
+  '/teacher/ecr-review': ['assessments.manage_assigned', 'results.revise'],
 } as const satisfies Record<string, readonly string[]>;
 
 const staff = STAFF_ROUTE_PERMISSIONS;
@@ -75,7 +81,10 @@ export const STAFF_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Announcements', to: '/announcements', group: 'workspace', icon: Bell, anyPermission: staff['/announcements'] },
   { label: 'School Operations', to: '/academic', group: 'students', icon: GraduationCap, anyPermission: staff['/academic'] },
   { label: 'ECR Template Lab', to: '/templates', group: 'ecr', icon: FileSpreadsheet, anyPermission: staff['/templates'] },
+  { label: 'Upload ECR PDF', to: '/teacher/ecr-upload', group: 'ecr', icon: FileUp, anyPermission: staff['/teacher/ecr-upload'] },
+  { label: 'Review ECR', to: '/teacher/ecr-review', group: 'ecr', icon: FileSearch, anyPermission: staff['/teacher/ecr-review'] },
   { label: 'My Gradebooks', to: '/teacher/gradebook', group: 'academic', icon: BookOpenCheck, anyPermission: staff['/teacher/gradebook'] },
+  { label: 'Adviser Consolidation', to: '/adviser/consolidation', group: 'academic', icon: FileText, anyPermission: staff['/adviser/consolidation'] },
   { label: 'Grade Review', to: '/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: staff['/grade-review'] },
   { label: 'Grading Rules', to: '/grading-configurations', group: 'management', icon: Settings2, anyPermission: staff['/grading-configurations'] },
   { label: 'Policy Registry', to: '/policies', group: 'management', icon: ShieldCheck, anyPermission: staff['/policies'] },
