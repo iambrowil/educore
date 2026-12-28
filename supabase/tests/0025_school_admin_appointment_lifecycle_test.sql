@@ -211,6 +211,6 @@ begin
     raise exception 'FAIL: global school_admin role could be deactivated.';
   end if;
 end;
-$;
+$$;
 
 rollback;
