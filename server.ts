@@ -514,7 +514,10 @@ async function startServer() {
 
   const extractionSupabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
   const extractionServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
-  if (process.env.GEMINI_API_KEY?.trim() && extractionSupabaseUrl && extractionServiceKey) {
+  if (process.env.ECR_GEMINI_EXTRACTION_ENABLED?.trim().toLowerCase() === 'true'
+    && process.env.GEMINI_API_KEY?.trim()
+    && extractionSupabaseUrl
+    && extractionServiceKey) {
     const extractionAdminClient = createClient(extractionSupabaseUrl, extractionServiceKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
