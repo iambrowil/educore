@@ -169,7 +169,7 @@ describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
 });
 
 /* The former known-gap cases below are now exercised under the opt-in profile. */
-describe('known gaps between EduCore and DepEd (documented, currently failing)', () => {
+describe('DepEd lower-bound and intermediate-rounding regression cases', () => {
   const single = (raw: number) => {
     const config: GradingConfigDefinition = {
       ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
@@ -182,7 +182,7 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     expect(single(75.995).final_numeric_grade).toBe(85);
   });
 
-  it.fails('raw 59.998 rounds to 60.00 in DepEd (grade 75, PASSED); engine rejects it', () => {
+  it('raw 59.998 rounds to 60.00 before lookup (grade 75, PASSED)', () => {
     const result = single(59.998);
     expect(result.final_numeric_grade).toBe(75);
     expect(result.passed).toBe(true);
@@ -192,7 +192,7 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     expect(applyConversionScale(75.995, bands)).toBeNull();
   });
 
-  it.fails('matches DepEd formulas for 20,000 random learners with arbitrary HPS (currently ~0.4% differ)', () => {
+  it('matches DepEd formulas for 20,000 random learners with arbitrary HPS', () => {
     let seed = 12345;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const config = makeConfig({ ww: 0.2, pt: 0.6, qa: 0.2 });
