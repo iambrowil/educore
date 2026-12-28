@@ -30,7 +30,12 @@ export function RosterImportPanel({ students, canManage }: RosterImportPanelProp
     setReviewed(false);
   };
 
-  const duplicateCount = rows.filter((row) => existingNames.has(rosterNameKey(row))).length;
+  const importedNameCounts = rows.reduce((counts, row) => {
+    const key = rosterNameKey(row);
+    if (key.replace(/\\|/g, '').length > 0) counts.set(key, (counts.get(key) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>());
+  const duplicateCount = rows.filter((row) => existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1).length;
   const warningCount = rows.filter((row) => row.warnings.length > 0).length;
 
   return (
@@ -85,7 +90,7 @@ export function RosterImportPanel({ students, canManage }: RosterImportPanelProp
               </thead>
               <tbody className="divide-y divide-line">
                 {rows.map((row) => {
-                  const duplicate = existingNames.has(rosterNameKey(row));
+                  const duplicate = existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1;
                   return (
                     <tr key={row.id}>
                       <td className="max-w-[180px] px-3 py-2 align-top text-ink-muted"><span title={row.sourceLine}>{row.lineNumber}. {row.sourceLine}</span></td>
