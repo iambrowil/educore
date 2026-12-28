@@ -45,7 +45,8 @@ export async function storeEcrPdf(input: StoreEcrPdfInput): Promise<StoreEcrPdfR
   const submissionId = randomUUID();
   const safeName = input.originalFileName
     .normalize('NFKC')
-    .replace(/[\\/\\\\\u0000-\\u001f\\u007f]/g, '_')
+    .replace(/[\\/\\\\]/g, '_')
+    .replace(/[\\x00-\\x1f\\x7f]/g, '_')
     .replace(/[^\\p{L}\\p{N}._() -]/gu, '_')
     .trim()
     .slice(0, 255) || 'subject-ecr.pdf';
@@ -55,7 +56,7 @@ export async function storeEcrPdf(input: StoreEcrPdfInput): Promise<StoreEcrPdfR
     .from(ECR_STORAGE_BUCKET)
     .upload(storagePath, buffer, {
       contentType: 'application/pdf',
-      cacheControl: 'private, no-store',
+      cacheControl: '0',
       upsert: false,
     });
 
