@@ -55,7 +55,7 @@ export function TeacherEcrUploadPage() {
         academic_period:academic_periods!inner(label)
       `)
       .eq('school_id', schoolId)
-      .eq('status', 'active')
+      .in('status', hasPermission('results.revise') ? ['active', 'locked'] : ['active'])
       .order('created_at', { ascending: false });
 
     if (queryError) {
@@ -67,7 +67,7 @@ export function TeacherEcrUploadPage() {
       setClassOfferingId((current) => rows.some((item) => item.id === current) ? current : rows[0]?.id ?? '');
     }
     setLoading(false);
-  }, [schoolId]);
+  }, [schoolId, hasPermission]);
 
   useEffect(() => { void loadOfferings(); }, [loadOfferings]);
 
