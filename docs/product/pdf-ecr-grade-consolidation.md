@@ -1,6 +1,6 @@
 # PDF ECR Digitization and Automated Grade Consolidation
 
-Status: Product requirements approved; implementation branch: `feat/pdf-ecr-grade-consolidation`.
+Status: Product requirements approved; implementation branch: `feat/pdf-ecr-grade-consolidation-current`.
 
 ## 1. Product intent
 
@@ -149,10 +149,33 @@ Document generation must show version/status and generation time. Downloading a 
 1. Reconcile existing grade submission/review/publication schema and permissions with this PDF-first source-of-truth model.
 2. Design additive schema for PDF submissions, extraction jobs/results, roster-match decisions, verified subject results, correction requests, consolidation views, and versioned generated documents.
 3. Implement server-side authorization and audit rules before UI writes.
-4. Implement PDF storage/extraction pipeline and human verification.
+4. Implement PDF storage/extraction pipeline and human verification. **In progress:** private PDF storage, server-authorized upload, durable extraction queue, Gemini PDF extraction, source-page/row evidence, conservative roster matching, and discrepancy summary are implemented in code; teacher/admin human review and verified-grade promotion remain outstanding.
 5. Implement central live consolidation and completion checks.
 6. Build teacher upload/review, adviser read-only workspace, and admin monitoring/review.
 7. Generate workbook and grading-slip outputs from approved canonical records.
 8. Add tests for permissions, roster matching, versioning, cross-school isolation, and document correctness.
 
 Do not run database migrations against any connected Supabase project or deploy to any Render service as part of branch implementation. Use disposable/local test infrastructure only after its target is explicitly identified and verified.
+
+
+## 11. Current implementation status (2026-12-28)
+
+Implemented in the current draft branch:
+- Private `ecr-documents` storage bucket with PDF-only MIME allowlist and 20 MB limit.
+- API upload route verifies the caller JWT and invokes a database authorization function before service-role storage writes.
+- SHA-256 digest and original file metadata are recorded; duplicate identical uploads for the same offering are rejected.
+- Durable Supabase queue with service-role-only job claiming, retry count, stale-job recovery, and failure status.
+- Gemini PDF extraction returns metadata, learner identifiers, quarter/final grades, remarks, confidence, page/row coordinates, and verbatim row evidence.
+- Extraction output is schema-validated; it does not calculate or transmute grades.
+- Matching compares extracted learners against the active enrolled section roster, with exact normalized name/identifier matching and conservative possible-match/duplicate states.
+- Missing roster learners and subject/section/period metadata mismatches are summarized.
+- Subject-teacher PDF upload screen is available in the staff workspace.
+
+Still outstanding:
+- Teacher/admin extraction review screen and OCR correction/match override controls.
+- Verified-submission RPC that promotes only confirmed extracted rows into canonical grade records.
+- Admin submission monitoring and correction queue.
+- Live conso quarter/final columns, partial/final approval snapshot, downloads, and grading slips.
+- TypeScript build, unit test execution, SQL integration tests, and end-to-end verification.
+
+The extraction worker runs inside the API process and remains idle unless both `GEMINI_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` plus Supabase URL are configured. No migration has been executed and no production database or Render service has been changed.
