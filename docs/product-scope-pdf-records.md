@@ -25,18 +25,25 @@ Authorized administrators, and advisers with the separately granted roster-edit 
 - **Bulk paste (primary):** paste a copied class list into a large text area.
 - **PDF upload (optional):** upload an existing student-list/roster PDF when that is the available source.
 
-For bulk paste, the common name format is surname first, followed by a comma, then given name and middle initial/name (for example: `Dela Cruz, Juan D.`). The parser must support compound surnames and must not assume every token after the comma is part of the given name. Preserve the raw source line and show parsed surname, given name, middle name/initial, and suffix fields separately where applicable.
+For bulk paste, show a short format guide and let the user explicitly choose the input format before parsing. The default format is surname first, followed by a comma, then given name and middle initial/name (for example: `Dela Cruz, Juan D.`). Offer these supported formats:
+
+- **Surname, Given Name Middle Name/Initial (default):** one learner per line, e.g. `Dela Cruz, Juan D.` or `Santos, Maria Clara Reyes`.
+- **Given Name Middle Name Surname:** one learner per line, e.g. `Juan Dela Cruz`; because natural-language names can be ambiguous, show uncertain splits for correction.
+- **Separate columns:** tab-delimited or copied table columns in the selected order (Surname | Given Name | Middle Name/Initial | Suffix). Let the user confirm/map the column order before parsing.
+
+The parser must preserve compound surnames such as `Dela Cruz`, must not silently guess ambiguous name boundaries, and must retain every raw source line. Show surname, given name, middle name/initial, and suffix as separate editable fields where applicable. A format guide with copyable examples should remain visible beside the paste area.
 
 The importer must:
 1. Require the user to select school year, grade level, and section from the school's configured options before approval.
-2. Parse pasted lines and/or extract entries from a PDF into a draft import; never enroll records immediately.
-3. Support common surname-first entries such as `Dela Cruz, Juan D.`, while flagging incomplete or ambiguous name components instead of silently guessing.
-4. Display a reviewable preview with the original line/source evidence, proposed name fields, and parsing warnings.
-5. Allow authorized users to correct individual fields, resolve duplicates, and handle incomplete names before approval.
-6. Validate and privately retain an uploaded PDF source with checksum/version metadata when PDF intake is used.
-7. Flag duplicate identities, missing required fields, and conflicting school-year/grade/section context.
-8. Make only approved records the active roster for later ECR matching.
-9. Preserve source text/file, extraction/parser version, reviewer, timestamps, corrections, and approval history.
+2. Require an explicit input-format selection for pasted lists; provide a brief guide and examples for each supported format.
+3. Parse pasted lines and/or extract entries from a PDF into a draft import; never enroll records immediately.
+4. Support compound surnames and middle initials, while flagging incomplete or ambiguous name components instead of silently guessing.
+5. Display a reviewable preview with the original line/source evidence, proposed name fields, and parsing warnings.
+6. Allow administrators and class advisers with the separately granted, section-scoped roster-edit permission to correct individual name fields, resolve duplicates, and handle incomplete names before approval. Do not give an adviser roster-edit rights merely because they can view a class.
+7. Validate and privately retain an uploaded PDF source with checksum/version metadata when PDF intake is used.
+8. Flag duplicate identities, missing required fields, and conflicting school-year/grade/section context.
+9. Make only approved records the active roster for later ECR matching.
+10. Preserve source text/file, selected format, extraction/parser version, reviewer, timestamps, corrections, and approval history.
 
 Bulk paste is the default fast path; PDF upload is an optional convenience. Neither method bypasses human review and approval.
 
@@ -57,8 +64,9 @@ The system must:
 ## 5. Roles and permission boundaries
 
 - School administrators control roster import, approval, school-level settings, user assignments, permissions, final consolidation approval, and grade release.
-- Administrators may separately grant a class adviser permission to edit the student roster for the adviser's assigned section.
-- Adviser roster-edit permission is independent from subject-grade editing permission.
+- Administrators can correct and manage student roster records.
+- Administrators may separately grant a class adviser permission to edit the student roster for the adviser's assigned section; when granted, the adviser can correct parser mistakes and maintain that section's roster.
+- Adviser roster-edit permission is independent from subject-grade editing permission and does not grant authority to approve school-wide identity changes or revise subject grades.
 - Class advisers may view live/partial/final consolidated grades, download subject-teacher ECR PDFs, generate/download approved documents and grading slips, and flag/request corrections.
 - Class advisers cannot directly revise subject-grade values.
 - The responsible subject teacher or an authorized administrator may revise subject-grade values, subject to authorization and auditable change history.
@@ -107,8 +115,10 @@ Do not hardcode one global accent palette as the final school identity.
 - Audit existing ECR implementation for manual-roster and workbook-export assumptions.
 
 ### M2 — Bulk-paste roster import with optional PDF intake
-- Design draft import, parsing, review, approval, and roster-version model.
+- Design draft import, parsing, review, correction, approval, and roster-version model.
 - Implement bulk-paste entry as the primary path and PDF upload as an optional path.
+- Add an explicit paste-format selector and concise in-product guide with examples for surname-first, given-name-first, and separate-column formats.
+- Let administrators and permissioned class advisers correct parsed name fields before approval; enforce the adviser's section scope.
 - Parse surname-first names (including compound surnames and middle initials) without silently guessing ambiguous components.
 - Add duplicate, uncertainty, and school-year/grade/section conflict handling.
 - Make approved roster versions the ECR matching source.
@@ -130,7 +140,9 @@ Do not hardcode one global accent palette as the final school identity.
 ## 10. Acceptance criteria
 
 - An authorized user can establish/update a section roster by bulk-pasting a list or optionally uploading a PDF, review parsing/extraction issues, correct records, and approve them.
+- The paste interface explains supported formats and requires the user to select one before parsing.
 - Common surname-first entries such as `Dela Cruz, Juan D.` are parsed into editable fields; compound surnames and ambiguous initials are not silently misclassified.
+- Administrators can correct roster imports; a class adviser with explicit roster-edit permission can correct records only within the assigned section.
 - PDF uploads can be reviewed for grouping; supplied school-year/grade/section context conflicts are flagged.
 - ECR extraction matches against the approved roster version and surfaces missing, unexpected, duplicate, and uncertain entries.
 - No code path calculates or transmutates an uploaded grade.
