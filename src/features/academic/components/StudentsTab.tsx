@@ -5,6 +5,7 @@ import {
   subjectEnrollmentSchema,
 } from '../academicSchemas';
 import { createSectionEnrollment, createStudentEnrollment, createSubjectEnrollment, transferStudentSection } from '../academicService';
+import { RosterImportPanel } from './RosterImportPanel';
 import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
@@ -257,6 +258,7 @@ export function StudentsTab({
 
   return (
     <div className="space-y-8">
+      <RosterImportPanel students={students} canManage={!isLive || canManage} />
       {isLive && canManage && (
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-sm font-semibold text-ink">Invite a student to the portal</h2>
