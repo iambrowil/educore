@@ -44,6 +44,16 @@ begin
     raise exception 'Extraction-row review must enforce subject-editor/admin access, audit changes, and support explicit exclusion.';
   end if;
 
+  if to_regprocedure('public.get_ecr_review_roster(uuid)') is null then
+    raise exception 'The authorized enrolled-roster lookup for ECR review is required.';
+  end if;
+
+  v_definition := pg_get_functiondef(to_regprocedure('public.get_ecr_review_roster(uuid)'));
+  if v_definition not ilike '%is_ecr_subject_editor%'
+     or v_definition not ilike '%student_section_enrollments%' then
+    raise exception 'ECR review roster lookup must enforce assigned subject-editor/admin access and use the active section roster.';
+  end if;
+
   if to_regprocedure('public.verify_ecr_submission(uuid,text)') is null then
     raise exception 'The ECR verification and promotion RPC is required.';
   end if;
@@ -57,6 +67,7 @@ begin
   end if;
 
   if has_function_privilege('anon', 'public.review_ecr_extracted_row(uuid,text,text,text,uuid,jsonb,jsonb,text,text,boolean)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.get_ecr_review_roster(uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.verify_ecr_submission(uuid,text)', 'EXECUTE') then
     raise exception 'Anonymous clients must not review or verify ECR submissions.';
   end if;
