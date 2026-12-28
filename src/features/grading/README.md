@@ -22,8 +22,10 @@ The service-role key is server-only. Browser clients cannot write computed resul
 - Competency evidence produces a descriptive mastery summary, not a fabricated numeric grade.
 - Descriptive evidence remains qualitative and is not converted into an average.
 - Conversion/transmutation and rounding use only the rules stored in the approved configuration. No default DepEd grading table is silently applied.
-- Conversion bands are inclusive. Adjacent bands may be up to 0.01 apart, but a score that falls between them (or matches no band) makes the result `invalid`. The raw score is never used as a substitute, and lookups do not round first.
-- Engine `1.1.0-deterministic` introduced the two rules above. Results stamped `1.0.0-deterministic` may have used the raw score for an unmatched value. The 1.0.0 code is not kept in this engine, so replaying such a snapshot can give a different outcome.
+- Configs without a calculation profile retain inclusive-range lookup and 4-decimal intermediate precision; unmatched values remain invalid and raw scores are never substituted.
+- The opt-in `deped-k12-tle-2024-25` profile version 1 applies Excel-compatible half-up rounding to each component percentage, each weighted contribution, and the initial grade at 2 decimals, then performs an approximate-match lookup by the greatest configured `min_raw` not exceeding the initial grade. This matches the supplied 2024-25 Grade 10 TLE workbook formulas and table structure.
+- Profile identity and version are part of the config snapshot/fingerprint. Do not edit a published profile in place; introduce a new version for changed rules. No profile is assigned automatically. A school must explicitly select and approve the profile on a published configuration before official submission.
+- Engine `1.2.0-versioned-profiles` adds the opt-in profile while preserving the prior calculation path for configs without profile metadata. Historical 1.0.0 snapshots still require their original engine implementation for guaranteed exact replay.
 - Every result carries the engine version and a reproducible input snapshot/fingerprint.
 
 ## Integrity boundaries

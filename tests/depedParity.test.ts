@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { applyConversionScale, calculateLearnerResult } from '../src/features/grading/calculationEngine';
+import { applyConversionScale, calculateLearnerResult, DEPD_TLE_2024_25_PROFILE, ENGINE_VERSION } from '../src/features/grading/calculationEngine';
 import type {
   AssessmentItemInput,
   GradingConfigDefinition,
@@ -67,6 +67,7 @@ function makeConfig(weights: { ww: number; pt: number; qa: number }): GradingCon
     rounding_decimals: 0,
     passing_threshold: 75,
     conversion_scale: bands,
+    calculation_profile: { id: DEPD_TLE_2024_25_PROFILE.id, version: DEPD_TLE_2024_25_PROFILE.version },
     components: [
       { key: 'ww', label: 'Written Works', assessment_mode: 'numerical', weight_percent: weights.ww * 100 },
       { key: 'pt', label: 'Performance Tasks', assessment_mode: 'numerical', weight_percent: weights.pt * 100 },
@@ -97,6 +98,46 @@ function depedReference(ww: number, wwHps: number, pt: number, ptHps: number, qa
   return { initial, grade };
 }
 
+describe('versioned DepEd TLE 2024-25 calculation profile', () => {
+  it('has a stable profile identity and a new engine version', () => {
+    expect(DEPD_TLE_2024_25_PROFILE).toMatchObject({ id: 'deped-k12-tle-2024-25', version: 1, intermediateDecimals: 2, lookup: 'lower_bound' });
+    expect(ENGINE_VERSION).toBe('1.2.0-versioned-profiles');
+  });
+
+  it('keeps legacy inclusive-range lookup when a config has no profile', () => {
+    const legacy = {
+      ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
+      calculation_profile: undefined,
+      components: [{ key: 'ww', label: 'ww', assessment_mode: 'numerical' as const, weight_percent: 100 }],
+    };
+    expect(calculateLearnerResult(legacy, [item('i', 'ww', 100000)], [score('i', 59998)]).status).toBe('invalid');
+  });
+
+  it('uses the previous lower bound for a value in a table gap', () => {
+    expect(applyConversionScale(59.998, bands, 'lower_bound')?.value).toBe(74);
+    expect(applyConversionScale(60, bands, 'lower_bound')?.value).toBe(75);
+    expect(applyConversionScale(59.998, bands)).toBeNull();
+  });
+
+  it('requires a conversion table for the DepEd TLE profile', () => {
+    const config = { ...makeConfig({ ww: 1, pt: 0, qa: 0 }), conversion_scale: [] };
+    const result = calculateLearnerResult(config, [item('i', 'ww', 100)], [score('i', 60)]);
+    expect(result.status).toBe('invalid');
+    expect(result.validation_errors.join(' ')).toContain('requires a conversion table');
+  });
+
+  it('rejects unknown profile versions rather than silently falling back', () => {
+    const unsupported = {
+      ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
+      calculation_profile: { id: DEPD_TLE_2024_25_PROFILE.id, version: 2 },
+      components: [{ key: 'ww', label: 'ww', assessment_mode: 'numerical' as const, weight_percent: 100 }],
+    };
+    const result = calculateLearnerResult(unsupported, [item('i', 'ww', 100000)], [score('i', 60000)]);
+    expect(result.status).toBe('invalid');
+    expect(result.validation_errors.join(' ')).toContain('not supported');
+  });
+});
+
 describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
   const quarters = Object.entries(fixture.quarters);
 
@@ -123,11 +164,11 @@ describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
       const result = calculateLearnerResult(config, items, scores);
       const parts = Object.fromEntries(result.component_details.map((d) => [d.component_key, d]));
 
-      // Intermediate values agree within DepEd's 2-decimal rounding (engine keeps 4 decimals).
-      expect(Math.abs((parts.ww.percentage ?? NaN) - learner.expected.ww_ps)).toBeLessThanOrEqual(0.005);
-      expect(Math.abs((parts.pt.percentage ?? NaN) - learner.expected.pt_ps)).toBeLessThanOrEqual(0.005);
-      expect(Math.abs((parts.qa.percentage ?? NaN) - learner.expected.qa_ps)).toBeLessThanOrEqual(0.005);
-      expect(Math.abs((result.raw_weighted_score ?? NaN) - learner.expected.initial)).toBeLessThanOrEqual(0.005);
+      // Profile v1 must match the workbook at every rounded intermediate stage.
+      expect(parts.ww.percentage).toBe(learner.expected.ww_ps);
+      expect(parts.pt.percentage).toBe(learner.expected.pt_ps);
+      expect(parts.qa.percentage).toBe(learner.expected.qa_ps);
+      expect(result.raw_weighted_score).toBe(learner.expected.initial);
 
       // The number that goes on the report card.
       expect(result.final_numeric_grade).toBe(learner.expected.quarterly);
@@ -135,22 +176,8 @@ describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
   });
 });
 
-/*
- * KNOWN FAILURES (documented with it.fails: these tests PASS while the bug exists and will start
- * FAILING once the engine is fixed, which is the signal to delete the `.fails`).
- *
- * Engine 1.0.0 measurement, over 200,000 random learners: 761 wrong final grades (0.38%), 718 from
- * the band-gap bug. Not re-measured at that scale for 1.1.0.
- *
- * Root causes:
- *  1. Conversion uses [min_raw, max_raw] ranges. DepEd's table has gaps between bands
- *     (3.99 -> 4, 59.99 -> 60, 75.99 -> 76). Since engine 1.1.0 a raw score inside a gap is
- *     rejected as invalid (engine 1.0.0 used the raw score as the grade). DepEd looks up only
- *     the lower bound, so parity is still not achieved.
- *  2. The engine rounds at 4 decimals; DepEd rounds PS, WS and Initial Grade to 2 decimals. Near a band
- *     edge the two disagree about which band a learner is in.
- */
-describe('known gaps between EduCore and DepEd (documented, currently failing)', () => {
+/* The former known-gap cases below are now exercised under the opt-in profile. */
+describe('DepEd lower-bound and intermediate-rounding regression cases', () => {
   const single = (raw: number) => {
     const config: GradingConfigDefinition = {
       ...makeConfig({ ww: 1, pt: 0, qa: 0 }),
@@ -159,21 +186,21 @@ describe('known gaps between EduCore and DepEd (documented, currently failing)',
     return calculateLearnerResult(config, [item('i', 'ww', 100000)], [score('i', Math.round(raw * 1000))]);
   };
 
-  it.fails('raw 75.995 sits between the 74.4-75.99 and 76 bands: DepEd gives 85, engine rejects it', () => {
+  it('raw 75.995 in the table gap uses the prior lower bound and gives 85', () => {
     expect(single(75.995).final_numeric_grade).toBe(85);
   });
 
-  it.fails('raw 59.998 rounds to 60.00 in DepEd (grade 75, PASSED); engine rejects it', () => {
+  it('raw 59.998 rounds to 60.00 before lookup (grade 75, PASSED)', () => {
     const result = single(59.998);
     expect(result.final_numeric_grade).toBe(75);
     expect(result.passed).toBe(true);
   });
 
-  it('the band lookup returns null inside a gap (which now makes the result invalid)', () => {
+  it('the legacy inclusive-range lookup still returns null inside a gap', () => {
     expect(applyConversionScale(75.995, bands)).toBeNull();
   });
 
-  it.fails('matches DepEd formulas for 20,000 random learners with arbitrary HPS (currently ~0.4% differ)', () => {
+  it('matches DepEd formulas for 20,000 random learners with arbitrary HPS', () => {
     let seed = 12345;
     const rnd = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
     const config = makeConfig({ ww: 0.2, pt: 0.6, qa: 0.2 });
