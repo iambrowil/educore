@@ -156,11 +156,11 @@ describe('parity with the real DepEd TLE class record (2024-25, Q1-Q4)', () => {
       const result = calculateLearnerResult(config, items, scores);
       const parts = Object.fromEntries(result.component_details.map((d) => [d.component_key, d]));
 
-      // Intermediate values agree within DepEd's 2-decimal rounding (engine keeps 4 decimals).
-      expect(Math.abs((parts.ww.percentage ?? NaN) - learner.expected.ww_ps)).toBeLessThanOrEqual(0.005);
-      expect(Math.abs((parts.pt.percentage ?? NaN) - learner.expected.pt_ps)).toBeLessThanOrEqual(0.005);
-      expect(Math.abs((parts.qa.percentage ?? NaN) - learner.expected.qa_ps)).toBeLessThanOrEqual(0.005);
-      expect(Math.abs((result.raw_weighted_score ?? NaN) - learner.expected.initial)).toBeLessThanOrEqual(0.005);
+      // Profile v1 must match the workbook at every rounded intermediate stage.
+      expect(parts.ww.percentage).toBe(learner.expected.ww_ps);
+      expect(parts.pt.percentage).toBe(learner.expected.pt_ps);
+      expect(parts.qa.percentage).toBe(learner.expected.qa_ps);
+      expect(result.raw_weighted_score).toBe(learner.expected.initial);
 
       // The number that goes on the report card.
       expect(result.final_numeric_grade).toBe(learner.expected.quarterly);
