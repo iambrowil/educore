@@ -93,7 +93,7 @@ export function applyConversionScale(
   }
 
   if (lookup === 'lower_bound') {
-    if (rawScore < scale[0].min_raw - 1e-9 || rawScore > 100 + 1e-9) return null;
+    if (rawScore > 100 + 1e-9) return null;
     const eligible = scale
       .filter((band) => rawScore >= band.min_raw - 1e-9)
       .sort((a, b) => a.min_raw - b.min_raw);
@@ -216,6 +216,9 @@ export function validateConfigWeights(config: GradingConfigDefinition): string[]
   const bands = Array.isArray(config.conversion_scale) ? [...config.conversion_scale] : [];
   if (!Array.isArray(config.conversion_scale)) {
     errors.push('Conversion scale must be an array.');
+  }
+  if (profileEnabled && Array.isArray(config.conversion_scale) && config.conversion_scale.length === 0) {
+    errors.push('The selected DepEd TLE profile requires a conversion table.');
   }
   for (const band of bands) {
     if (!Number.isFinite(band.min_raw) || !Number.isFinite(band.max_raw)
