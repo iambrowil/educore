@@ -90,8 +90,8 @@ export const PHASE_0_CHECKLIST: ChecklistItem[] = [
   {
     id: 'policy-review',
     category: 'Architecture',
-    label: 'Review the 5 Policy Authority Tiers and 4 Assessment Approaches',
-    howToVerify: 'Open Policy & Grading and confirm no invented DepEd formulas appear.',
+    label: 'Review policy authority, source evidence, and four record categories',
+    howToVerify: 'Open Policy & Grading and confirm extraction is not grade computation and no invented DepEd rules appear.',
   },
   {
     id: 'tablet-nav',
@@ -148,7 +148,7 @@ export const ENV_REQUIREMENTS: EnvRequirement[] = [
     name: 'GEMINI_API_KEY',
     scope: 'Server Only',
     requiredInPhase: 'Optional · Phase 4',
-    purpose: 'Server-side only key if enabling redacted template-header mapping assistance.',
+    purpose: 'Optional server-side AI provider key only after explicit school opt-in and privacy review; not required for core PDF workflows.',
   },
 ];
 
