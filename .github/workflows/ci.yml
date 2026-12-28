@@ -2,9 +2,9 @@ name: EduCore CI
 
 on:
   pull_request:
-    branches: [main, "fix/**", "test/**"]
+    branches: [main]
   push:
-    branches: [main, "fix/**", "test/**"]
+    branches: [main, "fix/**", "test/**", "feature/**"]
 
 permissions:
   contents: read

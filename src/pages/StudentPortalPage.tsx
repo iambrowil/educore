@@ -19,7 +19,6 @@ import { PasswordInput } from '../components/ui/PasswordInput';
 import { useSchool } from '../features/school/SchoolContext';
 import { formatRoleLabel } from '../features/school/schoolTypes';
 import { useTheme } from '../features/theme/ThemeContext';
-import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from './GradebookPage';
 
 type StudentTab = 'grades' | 'chat' | 'announcements' | 'account';
 
@@ -93,25 +92,7 @@ export function StudentPortalPage() {
     }
   }, [currentUser]);
 
-  // Read ONLY grade records matching this student's number or display name.
-  const myGrades = useMemo<StoredGradeSnapshot[]>(() => {
-    if (!currentUser) return [];
-    try {
-      const raw = window.localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
-      if (!raw) return [];
-      const all = JSON.parse(raw) as StoredGradeSnapshot[];
-      const myNum = (currentUser.studentNumber ?? '').trim().toLowerCase();
-      const myName = currentUser.displayName.trim().toLowerCase();
-      return all.filter((s) => {
-        const sNum = s.student_number.trim().toLowerCase();
-        const sName = s.student_label.trim().toLowerCase();
-        if (myNum && sNum === myNum) return true;
-        return sName === myName;
-      });
-    } catch {
-      return [];
-    }
-  }, [currentUser]);
+
 
   const sortedAnnouncements = useMemo(
     () =>
@@ -273,124 +254,16 @@ export function StudentPortalPage() {
           })}
         </div>
 
-        {/* Tab: My Grades (strictly read-only summary derived from active ECR) */}
-        {tab === 'grades' && (() => {
-          const graded = myGrades.filter((s) => s.result.final_numeric_grade !== null);
-          const avg =
-            graded.length > 0
-              ? (
-                  graded.reduce((sum, s) => sum + (s.result.final_numeric_grade ?? 0), 0) /
-                  graded.length
-                ).toFixed(1)
-              : '—';
-          const passedCount = graded.filter((s) => s.result.passed === true).length;
-
-          return (
-            <div className="space-y-4">
-              {myGrades.length > 0 && (
-                <div className="grid grid-cols-3 divide-x divide-line overflow-hidden rounded-lg border border-line bg-surface">
-                  <div className="p-4">
-                    <p className="text-[11px] font-medium text-ink-muted">Subjects Graded</p>
-                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-ink">
-                      {graded.length}
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    <p className="text-[11px] font-medium text-ink-muted">General Average</p>
-                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-navy">
-                      {avg}
-                    </p>
-                  </div>
-                  <div className="p-4">
-                    <p className="text-[11px] font-medium text-ink-muted">Passed</p>
-                    <p className="mt-1 font-display text-2xl font-semibold tabular-nums text-verified">
-                      {passedCount} / {graded.length}
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              <section className="overflow-hidden rounded-lg border border-line bg-surface">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-4">
-                  <div>
-                    <h2 className="text-sm font-semibold text-ink">My Grade Summary</h2>
-                    <p className="text-xs text-ink-muted">
-                      Read-only summary matched to{' '}
-                      <span className="font-mono">
-                        {currentUser.studentNumber || currentUser.displayName}
-                      </span>
-                      .
-                    </p>
-                  </div>
-                  <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                    <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Summary view only
-                  </span>
-                </div>
-
-                {myGrades.length === 0 ? (
-                  <div className="px-6 py-10 text-center text-sm text-ink-secondary">
-                    <p className="font-medium text-ink">No posted grades yet</p>
-                    <p className="mt-1 text-xs text-ink-muted">
-                      Ask your adviser to ensure your Student No. matches your Account profile.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[680px] border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
-                          <th className="px-5 py-3">Subject &amp; Setup</th>
-                          <th className="px-5 py-3">Grading Breakdown</th>
-                          <th className="px-5 py-3">Status</th>
-                          <th className="px-5 py-3">Final Grade</th>
-                          <th className="px-5 py-3">Remarks</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-line">
-                        {myGrades.map((snap) => (
-                          <tr key={snap.id}>
-                            <td className="px-5 py-3.5 align-top">
-                              <p className="font-medium text-ink">{snap.offering_label}</p>
-                              <p className="mt-0.5 text-[11px] text-ink-muted">
-                                {snap.config_title} (v{snap.config_version})
-                              </p>
-                            </td>
-                            <td className="px-5 py-3.5 align-top text-xs text-ink-secondary">
-                              {snap.result.component_details.length > 0 ? (
-                                <div className="flex flex-wrap gap-x-3 gap-y-1">
-                                  {snap.result.component_details.map((c) => (
-                                    <span key={c.component_key} className="font-mono text-[11px] tabular-nums">
-                                      {c.label.split(' (')[0]}:{' '}
-                                      <strong className="text-ink">
-                                        {c.percentage !== null ? `${c.percentage.toFixed(0)}%` : '—'}
-                                      </strong>{' '}
-                                      <span className="text-ink-muted">({c.weight_percent}%)</span>
-                                    </span>
-                                  ))}
-                                </div>
-                              ) : (
-                                '—'
-                              )}
-                            </td>
-                            <td className="px-5 py-3.5 align-top text-xs capitalize text-ink-secondary">
-                              {snap.result_status}
-                            </td>
-                            <td className="px-5 py-3.5 align-top font-display text-base font-semibold text-ink tabular-nums">
-                              {snap.result.final_numeric_grade ?? '—'}
-                            </td>
-                            <td className="px-5 py-3.5 align-top text-xs text-ink-secondary">
-                              {snap.result.final_descriptor || snap.result.status}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </section>
-            </div>
-          );
-        })()}
+        {/* Official student records are served by the Supabase-linked production student portal. */}
+        {tab === 'grades' && (
+          <section className="rounded-lg border border-line bg-surface px-6 py-10 text-center">
+            <BookOpen className="mx-auto h-8 w-8 text-ink-muted" aria-hidden="true" />
+            <h2 className="mt-3 text-sm font-semibold text-ink">Official Academic Records</h2>
+            <p className="mx-auto mt-2 max-w-xl text-xs leading-relaxed text-ink-secondary">
+              This browser-local development preview does not display grade snapshots. In production, students sign in with their linked Supabase account and see only immutable academic records published for their own student profile.
+            </p>
+          </section>
+        )}
 
         {/* Tab: Private 1-to-1 Chat */}
         {tab === 'chat' && (

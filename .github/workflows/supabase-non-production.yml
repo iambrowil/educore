@@ -56,39 +56,194 @@ jobs:
           import sys
           from urllib.parse import urlparse
 
-          parsed = urlparse(sys.argv[1])
+          raw_url = sys.argv[1]
           project_ref = sys.argv[2]
+          try:
+              parsed = urlparse(raw_url)
+              scheme = parsed.scheme
+              hostname = parsed.hostname or ""
+              username = parsed.username or ""
+              has_password = bool(parsed.password)
+          except ValueError as exc:
+              print(f"Connection URL parse error: {type(exc).__name__}")
+              raise SystemExit("Refusing database target: malformed connection URL.") from None
+
           direct_host = f"db.{project_ref}.supabase.co"
-          pooler_host = (parsed.hostname or "").endswith(".pooler.supabase.com")
-          direct_match = parsed.hostname == direct_host and parsed.username in (
-              "postgres", f"postgres.{project_ref}"
-          )
-          pooler_match = pooler_host and parsed.username == f"postgres.{project_ref}"
-          if parsed.scheme not in ("postgres", "postgresql") or not (direct_match or pooler_match):
+          direct_host_match = hostname == direct_host
+          pooler_host_match = hostname.endswith(".pooler.supabase.com")
+          direct_user_match = username in ("postgres", f"postgres.{project_ref}")
+          pooler_user_match = username == f"postgres.{project_ref}"
+          scheme_match = scheme in ("postgres", "postgresql")
+          direct_match = direct_host_match and direct_user_match
+          pooler_match = pooler_host_match and pooler_user_match
+
+          # Safe diagnostics: never print the URL, password, or other credential material.
+          print(f"Parsed scheme: {scheme or '<empty>'}")
+          print(f"Parsed hostname: {hostname or '<empty>'}")
+          print(f"Parsed username: {username or '<empty>'}")
+          print(f"Password present: {'yes' if has_password else 'no'}")
+          print(f"Scheme accepted: {'yes' if scheme_match else 'no'}")
+          print(f"Direct host match: {'yes' if direct_host_match else 'no'}")
+          print(f"Pooler host match: {'yes' if pooler_host_match else 'no'}")
+          print(f"Direct username match: {'yes' if direct_user_match else 'no'}")
+          print(f"Pooler username match: {'yes' if pooler_user_match else 'no'}")
+
+          if not scheme_match:
+              raise SystemExit("Refusing database target: connection URL must use postgres:// or postgresql://.")
+          if not (direct_match or pooler_match):
               raise SystemExit(
-                  "Refusing database target: use the project's direct host "
-                  f"{direct_host!r} or its Supabase session pooler with username "
-                  f"'postgres.{project_ref}'."
+                  "Refusing database target: parsed host/username do not match the selected project. "
+                  "Use its direct host with an accepted username, or its session pooler "
+                  "with username postgres.<project-ref>."
               )
-          if not parsed.password:
+          if not has_password:
               raise SystemExit("Database URL must include its password.")
           print(f"Verified dedicated Supabase project ref: {project_ref}")
           PY
 
-      - name: Refuse an already initialized EduCore database
+      - name: Verify fresh database or exact migration recovery checkpoint
+        id: db_state
         env:
           SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
         run: |
           set -euo pipefail
-          is_fresh="$(psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --tuples-only --no-align --command "select (to_regclass('public.schools') is null and to_regclass('public.grade_submission_batches') is null)")"
-          if [ "$is_fresh" != "t" ]; then
-            echo "::error::This database already contains EduCore tables. Use a fresh, dedicated non-production Supabase project; this workflow intentionally refuses to reapply migrations."
+          state="$(psql "$SUPABASE_TEST_DB_URL" --no-psqlrc --tuples-only --no-align --command "
+            select case
+              when to_regclass('public.schools') is null
+               and to_regclass('public.grading_config_approvals') is null
+               and to_regclass('public.school_announcements') is null
+               and to_regclass('public.grade_submission_batches') is null
+                then 'fresh'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
+               and to_regclass('public.school_announcements') is null
+               and to_regclass('public.grade_submission_batches') is null
+                then 'resume_after_0010'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
+               and to_regclass('public.school_announcements') is not null
+               and to_regclass('public.grade_submission_batches') is not null
+               and to_regprocedure('private.prepare_report_snapshot()') is not null
+               and pg_get_functiondef(to_regprocedure('private.prepare_report_snapshot()')) ilike '%offering_label%'
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public'
+                   and tablename = 'assessment_scores'
+                   and policyname = 'assessment_scores_select_scoped'
+                   and coalesce(qual, '') ilike '%is_student_self%'
+                   and coalesce(qual, '') ilike '%is_authorized_guardian%'
+               )
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public'
+                   and tablename = 'computed_results'
+                   and policyname = 'computed_results_select_scoped'
+                   and coalesce(qual, '') ilike '%is_student_self%'
+                   and coalesce(qual, '') ilike '%is_authorized_guardian%'
+               )
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public'
+                   and tablename = 'report_snapshots'
+                   and policyname = 'report_snapshots_insert_authorized'
+                   and coalesce(with_check, '') ilike '%is_official%false%'
+               )
+                then 'resume_after_0021'
+              when to_regprocedure('public.record_student_progression_batch(uuid, uuid, jsonb)') is not null
+                then 'resume_after_0029'
+              when to_regprocedure('public.transfer_student_section(uuid, uuid, uuid)') is not null
+                then 'resume_after_0028'
+              when to_regprocedure('public.create_student_enrollment(uuid, text, text, text, text, text, text, uuid)') is not null
+               and to_regprocedure('public.assign_existing_student_to_section(uuid, uuid, uuid)') is not null
+                then 'resume_after_0027'
+              when to_regprocedure('public.create_student_enrollment(uuid, text, text, text, text, text, text, uuid)') is not null
+                then 'resume_after_0026'
+              when to_regclass('public.student_progression_decisions') is not null
+               and to_regprocedure('public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text)') is not null
+               and not has_table_privilege('anon', 'public.student_progression_decisions', 'SELECT')
+               and not has_table_privilege('authenticated', 'public.student_progression_decisions', 'INSERT')
+               and not has_table_privilege('authenticated', 'public.student_progression_decisions', 'UPDATE')
+               and not has_table_privilege('authenticated', 'public.student_progression_decisions', 'DELETE')
+                then 'resume_after_0025'
+              when to_regclass('public.student_progression_decisions') is not null
+               and to_regprocedure('public.record_student_progression(uuid, uuid, uuid, uuid, text, uuid, text)') is not null
+                then 'resume_after_0024'
+              when to_regclass('public.schools') is not null
+               and to_regprocedure('private.prepare_report_snapshot()') is not null
+               and pg_get_functiondef(to_regprocedure('private.prepare_report_snapshot()')) ilike '%extensions.digest%'
+                then 'resume_after_0023'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
+               and to_regclass('public.school_announcements') is not null
+               and to_regclass('public.grade_submission_batches') is not null
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public' and tablename = 'assessment_scores'
+                   and policyname = 'assessment_scores_select_scoped'
+                   and coalesce(qual, '') not ilike '%is_student_self%'
+                   and coalesce(qual, '') not ilike '%is_authorized_guardian%'
+               )
+               and exists (
+                 select 1 from pg_policies
+                 where schemaname = 'public' and tablename = 'computed_results'
+                   and policyname = 'computed_results_select_scoped'
+                   and coalesce(qual, '') not ilike '%is_student_self%'
+                   and coalesce(qual, '') not ilike '%is_authorized_guardian%'
+               )
+                then 'resume_after_0022'
+              when to_regclass('public.schools') is not null
+               and to_regclass('public.grading_config_approvals') is not null
+               and to_regclass('public.audit_logs') is not null
+               and to_regclass('public.report_snapshots') is not null
+               and to_regclass('public.grading_configuration_versions') is not null
+               and to_regclass('public.configuration_assignments') is not null
+               and to_regclass('public.assessment_items') is not null
+               and to_regclass('public.assessment_scores') is not null
+               and to_regclass('public.computed_results') is not null
+               and to_regclass('public.result_revisions') is not null
+               and to_regclass('public.school_announcements') is not null
+               and to_regclass('public.grade_submission_batches') is not null
+               and to_regprocedure('private.prepare_report_snapshot()') is not null
+               and pg_get_functiondef(to_regprocedure('private.prepare_report_snapshot()')) ilike '%offering_label%'
+                then 'resume_after_0014'
+              else 'unknown'
+            end
+          ")"
+          if [ "$state" != "fresh" ] && [ "$state" != "resume_after_0010" ] && [ "$state" != "resume_after_0014" ] && [ "$state" != "resume_after_0021" ] && [ "$state" != "resume_after_0022" ] && [ "$state" != "resume_after_0023" ] && [ "$state" != "resume_after_0024" ] && [ "$state" != "resume_after_0025" ] && [ "$state" != "resume_after_0026" ] && [ "$state" != "resume_after_0027" ] && [ "$state" != "resume_after_0028" ] && [ "$state" != "resume_after_0029" ]; then
+            echo "::error::Database is not at a recognized fresh, post-migration-0010, post-migration-0014, post-migration-0021, or post-migration-0022, or post-migration-0023 checkpoint. No SQL was applied. Inspect database state before proceeding."
             exit 1
           fi
+          echo "mode=$state" >> "$GITHUB_OUTPUT"
+          echo "Verified database mode: $state"
 
       - name: Apply migrations and run integrity tests
         env:
           SUPABASE_TEST_DB_URL: ${{ secrets.SUPABASE_TEST_DB_URL }}
+          DB_MODE: ${{ steps.db_state.outputs.mode }}
         run: |
           set -euo pipefail
           run_sql() {
@@ -97,30 +252,123 @@ jobs:
             echo "::endgroup::"
           }
 
-          run_sql supabase/migrations/0001_extensions_and_private_security.sql
-          run_sql supabase/migrations/0002_identity_schools_and_rbac.sql
-          run_sql supabase/migrations/0003_rls_helpers_and_identity_policies.sql
-          run_sql supabase/tests/0001_identity_rls_isolation_test.sql
+          if [ "$DB_MODE" = "fresh" ]; then
+            run_sql supabase/migrations/0001_extensions_and_private_security.sql
+            run_sql supabase/migrations/0002_identity_schools_and_rbac.sql
+            run_sql supabase/migrations/0003_rls_helpers_and_identity_policies.sql
+            run_sql supabase/tests/0001_identity_rls_isolation_test.sql
+            run_sql supabase/migrations/0004_academic_calendar_and_curriculum.sql
+            run_sql supabase/migrations/0005_people_assignments_and_enrollments.sql
+            run_sql supabase/migrations/0006_academic_rls_and_lrn_policies.sql
+            run_sql supabase/tests/0002_academic_rls_isolation_test.sql
+            run_sql supabase/migrations/0007_excel_template_lab_and_storage.sql
+            run_sql supabase/tests/0003_template_lab_rls_test.sql
+            run_sql supabase/migrations/0008_policies_and_grading_configs.sql
+            run_sql supabase/migrations/0009_hybrid_assessments.sql
+            run_sql supabase/migrations/0010_results_revisions_and_audit.sql
+            run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          elif [ "$DB_MODE" = "resume_after_0010" ]; then
+            echo "Resuming from verified post-migration-0010 checkpoint."
+            run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          elif [ "$DB_MODE" = "resume_after_0014" ]; then
+            echo "Resuming from verified post-migration-0014 checkpoint."
+            run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+            run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
+            run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
+          elif [ "$DB_MODE" = "resume_after_0021" ]; then
+            echo "Resuming from verified post-migration-0021 checkpoint; skip already-applied migrations and historical tests."
+          elif [ "$DB_MODE" = "resume_after_0022" ]; then
+            echo "Resuming from verified post-migration-0022 checkpoint; skip already-applied migrations and historical tests."
+          elif [ "$DB_MODE" = "resume_after_0023" ]; then
+            echo "Resuming from verified post-migration-0023 checkpoint; skip already-applied migrations and historical tests."
+          elif [ "$DB_MODE" = "resume_after_0024" ]; then
+            echo "Resuming from verified post-migration-0024 checkpoint; apply privilege hardening migration."
+          elif [ "$DB_MODE" = "resume_after_0025" ]; then
+            echo "Resuming from verified post-migration-0025 checkpoint; apply transactional enrollment migration."
+          elif [ "$DB_MODE" = "resume_after_0026" ]; then
+            echo "Resuming from verified post-migration-0026 checkpoint; apply existing-student placement migration."
+          elif [ "$DB_MODE" = "resume_after_0027" ]; then
+            echo "Resuming from verified post-migration-0027 checkpoint; apply section transfer migration."
+          elif [ "$DB_MODE" = "resume_after_0028" ]; then
+            echo "Resuming from verified post-migration-0028 checkpoint; apply atomic bulk progression migration."
+          elif [ "$DB_MODE" = "resume_after_0029" ]; then
+            echo "Resuming from verified post-migration-0029 checkpoint; skip applied migrations."
+          else
+            echo "::error::Unknown database mode; refusing to apply SQL."
+            exit 1
+          fi
 
-          run_sql supabase/migrations/0004_academic_calendar_and_curriculum.sql
-          run_sql supabase/migrations/0005_people_assignments_and_enrollments.sql
-          run_sql supabase/migrations/0006_academic_rls_and_lrn_policies.sql
-          run_sql supabase/tests/0002_academic_rls_isolation_test.sql
-
-          run_sql supabase/migrations/0007_excel_template_lab_and_storage.sql
-          run_sql supabase/tests/0003_template_lab_rls_test.sql
-
-          run_sql supabase/migrations/0008_policies_and_grading_configs.sql
-          run_sql supabase/migrations/0009_hybrid_assessments.sql
-          run_sql supabase/migrations/0010_results_revisions_and_audit.sql
-          run_sql supabase/tests/0004_grading_and_results_rls_test.sql
-
-          run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
-          run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
+          if [ "$DB_MODE" = "fresh" ] || [ "$DB_MODE" = "resume_after_0010" ]; then
+            run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
+            run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
+                        run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
+            run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
+            run_sql supabase/migrations/0014_published_report_portal_metadata.sql
+            run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
+          fi
+          if [ "$DB_MODE" != "resume_after_0021" ] && [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
+            run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
+            run_sql supabase/migrations/0016_grading_config_review_workflow.sql
+            run_sql supabase/tests/0009_grading_config_review_workflow_test.sql
+            run_sql supabase/migrations/0017_template_mapping_identity.sql
+            run_sql supabase/tests/0010_template_mapping_cell_uniqueness_test.sql
+            run_sql supabase/migrations/0018_template_mapping_reviewer_attribution.sql
+            run_sql supabase/tests/0011_template_mapping_reviewer_attribution_test.sql
+            run_sql supabase/migrations/0019_grading_config_submission_integrity.sql
+            run_sql supabase/tests/0012_grading_config_submission_integrity_test.sql
+            run_sql supabase/migrations/0020_announcement_author_attribution.sql
+            run_sql supabase/tests/0013_announcement_author_attribution_test.sql
+            run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
+            run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
+          fi
+          if [ "$DB_MODE" != "resume_after_0022" ] && [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
+          else
+            echo "Migration 0022 is already present; skipping reapplication."
+          fi
+          if [ "$DB_MODE" != "resume_after_0023" ] && [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0023_report_snapshot_pgcrypto_schema_fix.sql
+          else
+            echo "Migration 0023 is already present; skipping reapplication."
+          fi
+          if [ "$DB_MODE" != "resume_after_0024" ] && [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0024_student_progression_decisions.sql
+          else
+            echo "Migration 0024 is already present; skipping reapplication."
+          fi
+          if [ "$DB_MODE" != "resume_after_0025" ] && [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0025_student_progression_decision_privileges.sql
+          else
+            echo "Migration 0025 is already present; skipping reapplication."
+          fi
+          if [ "$DB_MODE" != "resume_after_0026" ] && [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0026_atomic_student_enrollment.sql
+          else
+            echo "Migration 0026 is already present; skipping reapplication."
+          fi
+          run_sql supabase/tests/0015_unpublished_academic_data_staff_only_test.sql
           run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
-
-          run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
-          run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
-
-          run_sql supabase/migrations/0014_published_report_portal_metadata.sql
-          run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
+          run_sql supabase/tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql
+          run_sql supabase/tests/0017_grade_submission_reviewer_publication_guardrails_test.sql
+          run_sql supabase/tests/0018_grade_workflow_state_machine_test.sql
+          run_sql supabase/tests/0019_student_progression_decisions_test.sql
+          run_sql supabase/tests/0020_atomic_student_enrollment_test.sql
+          if [ "$DB_MODE" != "resume_after_0027" ] && [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0027_existing_student_section_placement.sql
+          else
+            echo "Migration 0027 is already present; skipping reapplication."
+          fi
+          run_sql supabase/tests/0021_existing_student_section_placement_test.sql
+          if [ "$DB_MODE" != "resume_after_0028" ] && [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0028_atomic_student_section_transfer.sql
+          else
+            echo "Migration 0028 is already present; skipping reapplication."
+          fi
+          run_sql supabase/tests/0022_atomic_student_section_transfer_test.sql
+          if [ "$DB_MODE" != "resume_after_0029" ]; then
+            run_sql supabase/migrations/0029_atomic_bulk_student_progression.sql
+          else
+            echo "Migration 0029 is already present; skipping reapplication."
+          fi
+          run_sql supabase/tests/0023_atomic_bulk_student_progression_test.sql

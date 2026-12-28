@@ -66,6 +66,27 @@ describe('EduCore Deterministic Calculation Engine (15 QA Scenarios)', () => {
     expect(errors.length).toBeGreaterThan(0);
   });
 
+  it('QA-18: rejects overlapping conversion bands and duplicate component keys', () => {
+    const overlapping: GradingConfigDefinition = {
+      ...SYNTHETIC_NUMERICAL_CONFIG,
+      conversion_scale: [
+        { min_raw: 0, max_raw: 60, converted_value: 70 },
+        { min_raw: 59, max_raw: 100, converted_value: 80 },
+      ],
+    };
+    expect(validateConfigWeights(overlapping).some((error) => error.includes('must not overlap'))).toBe(true);
+
+    const duplicateKeys: GradingConfigDefinition = {
+      ...SYNTHETIC_NUMERICAL_CONFIG,
+      conversion_scale: [],
+      components: [
+        { key: 'same', label: 'Written Work', assessment_mode: 'numerical', weight_percent: 50 },
+        { key: 'same', label: 'Performance Task', assessment_mode: 'numerical', weight_percent: 50 },
+      ],
+    };
+    expect(validateConfigWeights(duplicateKeys).some((error) => error.includes('Duplicate grading component key'))).toBe(true);
+  });
+
   it('QA-05: handles missing score as zero when missing_score_policy = "zero"', () => {
     const res = calculateLearnerResult(SYNTHETIC_NUMERICAL_CONFIG, numItems, [
       { item_id: 'ww-1', status: 'missing' }, // 0/20
@@ -186,6 +207,32 @@ describe('EduCore Deterministic Calculation Engine (15 QA Scenarios)', () => {
     expect(replay.raw_weighted_score).toBe(first.raw_weighted_score);
     expect(replay.final_numeric_grade).toBe(first.final_numeric_grade);
     expect(replay.snapshot_fingerprint).toBe(first.snapshot_fingerprint);
+  });
+
+  it('QA-16: rejects a weighted component with no active assessment items', () => {
+    const incompleteItems = numItems.filter((item) => item.component_key !== 'qa');
+    const result = calculateLearnerResult(SYNTHETIC_NUMERICAL_CONFIG, incompleteItems, [
+      { item_id: 'ww-1', status: 'recorded', numeric_score: 20 },
+      { item_id: 'ww-2', status: 'recorded', numeric_score: 30 },
+      { item_id: 'pt-1', status: 'recorded', numeric_score: 50 },
+    ]);
+    expect(result.status).toBe('invalid');
+    expect(result.validation_errors.some((error) => error.includes('has no active assessment items'))).toBe(true);
+  });
+
+  it('QA-17: rejects duplicate and unknown assessment score records', () => {
+    const duplicate = calculateLearnerResult(SYNTHETIC_NUMERICAL_CONFIG, numItems, [
+      { item_id: 'ww-1', status: 'recorded', numeric_score: 10 },
+      { item_id: 'ww-1', status: 'recorded', numeric_score: 20 },
+    ]);
+    expect(duplicate.status).toBe('invalid');
+    expect(duplicate.validation_errors.some((error) => error.includes('Duplicate score record'))).toBe(true);
+
+    const unknown = calculateLearnerResult(SYNTHETIC_NUMERICAL_CONFIG, numItems, [
+      { item_id: 'not-an-assessment', status: 'recorded', numeric_score: 10 },
+    ]);
+    expect(unknown.status).toBe('invalid');
+    expect(unknown.validation_errors.some((error) => error.includes('unknown assessment item'))).toBe(true);
   });
 
   it('QA-15: handles score boundary equal to 0 and equal to max_score without warning', () => {

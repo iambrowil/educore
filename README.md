@@ -8,6 +8,18 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ---
 
+## Current Implementation Status (December 24, 2026)
+
+- **Active branch:** `feature/school-operations-workspace`; **open PR:** [#6](https://github.com/iambrowil/educore/pull/6). It has not been merged.
+- **Latest verified commit:** `b42571bdabfc49b69c633bbf52e786170667afc0`. GitHub Actions run [#219](https://github.com/iambrowil/educore/actions/runs/51519039123) passed dependency installation, automated tests, TypeScript checks, and the production frontend build.
+- **Database:** migrations `0001`–`0023` have been applied to the dedicated disposable non-production Supabase project. The manual workflow [#51517834959](https://github.com/iambrowil/educore/actions/runs/51517834959) passed SQL integrity tests `0015`–`0018`, including synthetic student/guardian report-access checks.
+- **Important limitation:** these checks do not constitute a full live multi-account acceptance test. Teacher assignment boundaries, reviewer/principal separation, grade return/resubmission, publication, invitation email delivery, and end-to-end school workflows still need dedicated test accounts and synthetic records.
+- **Production application:** the production staff workspace routes for academic structure, announcements, policies, grading configurations, templates, grade review, and teacher gradebook are wired to Supabase-backed identity/data paths. The student portal currently supports read-only access to the learner's own published academic snapshots. This is implementation status, not proof of full school-wide acceptance; invitation delivery and multi-account workflow tests remain outstanding.
+- **Preview hosting:** Render preview service is live on commit `fdaffdfcf61016dfd1cf7823b30b8c3ec3a2c6cc`, which is behind the current feature branch. Automatic deploys are disabled, so it does not automatically receive new commits. A previous preview startup attempt failed when `DEVELOPER_PASSCODE` was not configured; a later deploy started the server successfully.
+- **Production hosting:** the Render `educore` service tracks `main`. Its latest deploy attempt (`dep-dcm75hcs728c73a70lu0`) failed because `DEVELOPER_PASSCODE` is missing. A read-only environment-key audit also found that the service lacks both `VITE_SUPABASE_PUBLISHABLE_KEY` and the legacy `VITE_SUPABASE_ANON_KEY`; therefore the browser Supabase client would remain unconfigured even after fixing the passcode. Configure the required values as server-side/Render environment settings (public Supabase key is intended for the browser) before a controlled deploy, then verify the service is live.
+- **Release gate:** no successful production release of this feature branch has occurred. Review server-only secrets, complete the remaining staff data migration, and perform multi-account acceptance tests before rollout.
+- **Release controls:** PR #6 remains unmerged; no production database migration or successful production deployment has occurred. The non-production database workflow is manual-only.
+
 ## Development Progress
 
 | Phase | Milestone | Status |
@@ -24,11 +36,11 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | **Phase 6** | Deterministic Calculation Engine (15/15 QA Vitest suite) | **Completed & Verified** |
 | **Phase 7** | Dynamic Teacher Gradebook (`0009`–`0010`) | **Completed (Sandbox live; SQL ready)** |
 | **Phase 8** | Student Records & Reports (reproducibility, print, CSV/JSON export) | **Completed** |
-| **Phase 9** | Production Readiness, Security Checklist & Docs | **Completed (Ready for Supabase keys & rollout)** |
+| **Phase 9** | Production Readiness, Security Checklist & Docs | **Core work implemented; rollout still gated** |
 
 ---
 
-## Current Technologies (Phase 0–1D)
+## Technology Stack
 
 | Layer | Technology | Status |
 | :--- | :--- | :--- |
@@ -40,8 +52,8 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Icons | Lucide React | Active |
 | Backend API | Node.js + Express + Multer (memory-only uploads) | Active (Phase 3) |
 | Excel Inspection | ExcelJS (read-only, ZIP central-directory guard, no macro execution) | Active (Phase 3) |
-| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0010` + 4 tests) | SQL Ready |
-| Testing | Vitest (15/15 deterministic calculation QA scenarios) | Active (Phase 6) |
+| Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0023`) | Applied to disposable non-production project; production not migrated |
+| Testing | Vitest unit/workflow tests + SQL integrity tests | CI verified; non-production SQL checks through `0018` executed |
 
 > **Environment Note**: Google AI Studio runs a managed Node/Vite preview and does not provision Supabase projects natively. Phase 0 runs purely locally with no database lock-in so Phase 1 can connect either an external Supabase project or AI Studio's hosted PostgreSQL option.
 
@@ -157,6 +169,8 @@ npm run build
 ```
 
 ### Database Security Updates
+Migration `0022_unpublished_academic_data_staff_only.sql` keeps raw assessment evidence and finalized-but-unpublished computed results staff-only. Students and guardians receive academic records through official immutable report snapshots only. Run SQL test `0015_unpublished_academic_data_staff_only_test.sql` after applying it. This closes the direct Supabase read path for pre-publication grades.
+
 
 Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and validates report snapshot actors, school references, checksums, and class-scoped publication permissions. Apply it only after Migrations `0001`–`0011`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` verifies that client-forged audit events are rejected.
 
