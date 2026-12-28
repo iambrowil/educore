@@ -291,7 +291,7 @@ async function startServer() {
         const schoolId = String(req.headers['x-educore-school-id'] ?? '');
         const authorization = req.headers.authorization;
         const tokenMatch = typeof authorization === 'string'
-          ? authorization.match(/^Bearer\\s+(.+)$/i)
+          ? authorization.match(/^Bearer\s+(.+)$/i)
           : null;
         const classOfferingId = String(req.body?.classOfferingId ?? '');
         if (!/^[0-9a-f-]{36}$/i.test(schoolId)
