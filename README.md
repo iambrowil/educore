@@ -21,6 +21,8 @@ A configurable school management system for Philippine basic education (Kinderga
 
 **Repository caution:** Existing application code, database migrations, and historical documentation still contain legacy Excel-template and grade-calculation workflows. Those artifacts must be audited and safely deprecated or adapted; they are not approval to continue those workflows as EduCore’s product direction. Do not delete historical migrations or records simply because the product direction changed.
 
+**Legacy workflow audit:** See [`docs/legacy-workflow-audit-and-transition-plan.md`](docs/legacy-workflow-audit-and-transition-plan.md) for the verified findings, PR #19 blockers, and safe implementation sequence. The audit is documentation only; it does not deactivate routes or authorize database changes.
+
 **Latest product-blueprint work:** The open documentation/product-alignment work is in [PR #22](https://github.com/iambrowil/educore/pull/22). It is not merged. Changes on that branch are reviewable only and have not been deployed. No database migration or production deployment is authorized by these documentation updates.
 
 **Implementation/release status:** This README does not certify current CI, staging database, or hosting health. Re-check the relevant GitHub Actions, Supabase environment, and Render service before any release decision. The previous December 24 status snapshot is superseded and should not be used as a current release checklist.
