@@ -19,6 +19,22 @@ declare
   v_mem_platform_b uuid := 'aaaaaaaa-0000-4000-8000-000000000024';
   v_super_role uuid;
 begin
+  if has_function_privilege('anon',
+       'public.request_school_admin_appointment(uuid,uuid,text)', 'EXECUTE')
+     or has_function_privilege('anon',
+       'public.approve_school_admin_appointment(uuid,text)', 'EXECUTE') then
+    raise exception 'FAIL: anonymous users can execute an administrator appointment RPC.';
+  end if;
+  if not has_function_privilege('authenticated',
+       'public.request_school_admin_appointment(uuid,uuid,text)', 'EXECUTE')
+     or not has_function_privilege('authenticated',
+       'public.approve_school_admin_appointment(uuid,text)', 'EXECUTE') then
+    raise exception 'FAIL: authenticated users cannot reach the guarded appointment RPCs.';
+  end if;
+  if has_schema_privilege('authenticated', 'public', 'CREATE') then
+    raise exception 'FAIL: authenticated users can create objects in public schema.';
+  end if;
+
   insert into auth.users (id, email) values
     (v_platform_a, 'wp2-platform-a@example.invalid'),
     (v_platform_b, 'wp2-platform-b@example.invalid'),
