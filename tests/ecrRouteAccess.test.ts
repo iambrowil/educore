@@ -86,6 +86,17 @@ describe('ECR route access', () => {
   it.each(cases)('%s', (_name, permissions, allowed) => expectAccess(permissions, allowed));
 });
 
+describe('ECR upload handoff', () => {
+  const source = readFileSync(new URL('../src/pages/TeacherEcrUploadPage.tsx', import.meta.url), 'utf8');
+
+  it('directs teachers to the existing review workspace and explains verification', () => {
+    expect(source).toContain('href="/teacher/ecr-review"');
+    expect(source).toContain('Review ECR</a>');
+    expect(source).toContain('Grades do not enter class consolidation until an authorized reviewer verifies them.');
+    expect(source).not.toContain('Teacher review and verified-grade promotion are still being built');
+  });
+});
+
 describe('adviser consolidation stays read-only for subject grades', () => {
   const source = readFileSync(new URL('../src/pages/AdviserConsolidationPage.tsx', import.meta.url), 'utf8');
 
