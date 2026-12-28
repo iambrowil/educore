@@ -31,6 +31,11 @@ describe('parseRosterText', () => {
     expect(row.warnings).toEqual([]);
   });
 
+  it('preserves the original source line for review evidence', () => {
+    const [row] = parseRosterText('  Dela Cruz, Juan D.  ', 'surname-first');
+    expect(row.sourceLine).toBe('  Dela Cruz, Juan D.  ');
+  });
+
   it('normalizes names for duplicate comparison', () => {
     const [row] = parseRosterText('  Dela Cruz,  JUAN D. ', 'surname-first');
     expect(rosterNameKey(row)).toBe('dela cruz|juan|d.|');
