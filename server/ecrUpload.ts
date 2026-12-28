@@ -45,12 +45,12 @@ export async function storeEcrPdf(input: StoreEcrPdfInput): Promise<StoreEcrPdfR
   const submissionId = randomUUID();
   const safeName = input.originalFileName
     .normalize('NFKC')
-    .replace(/[\\/\\\\]/g, '_')
-    .replace(/[\\x00-\\x1f\\x7f]/g, '_')
-    .replace(/[^\\p{L}\\p{N}._() -]/gu, '_')
+    .replace(/[\/\\]/g, '_')
+    .replace(/[\x00-\x1f\x7f]/g, '_')
+    .replace(/[^\p{L}\p{N}._() -]/gu, '_')
     .trim()
     .slice(0, 255) || 'subject-ecr.pdf';
-  const storagePath = `${schoolId}/${classOfferingId}/${submissionId}.pdf`;
+  const storagePath = \`\${schoolId}/\${classOfferingId}/\${submissionId}.pdf\`;
 
   const { error: storageError } = await adminClient.storage
     .from(ECR_STORAGE_BUCKET)
