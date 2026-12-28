@@ -6,13 +6,6 @@ const migration = readFileSync(
   'utf8',
 );
 
-function policyBody(name: string) {
-  const match = migration.match(
-    new RegExp(`create policy ${name}[\\s\\S]*?\\n  \\\); `, 'i'),
-  );
-  return match?.[0] ?? '';
-}
-
 describe('PDF ECR review RLS boundary migration', () => {
   it('allows authorized revisers to read the review submission data', () => {
     expect(migration).toContain("private.has_permission(school_id, 'results.revise')");
