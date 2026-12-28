@@ -34,6 +34,7 @@ import {
   MAX_ECR_PDF_BYTES,
   storeEcrPdf,
 } from './server/ecrUpload.ts';
+import { runEcrExtractionWorker } from './server/ecrExtractionWorker.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -510,6 +511,15 @@ async function startServer() {
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`EduCore server listening on http://localhost:${PORT}`);
   });
+
+  const extractionSupabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+  const extractionServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+  if (process.env.GEMINI_API_KEY?.trim() && extractionSupabaseUrl && extractionServiceKey) {
+    const extractionAdminClient = createClient(extractionSupabaseUrl, extractionServiceKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    void runEcrExtractionWorker(extractionAdminClient);
+  }
 }
 
 void startServer();
