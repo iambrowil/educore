@@ -60,7 +60,7 @@ function gradeValue(text: string): unknown {
 }
 
 export function TeacherEcrReviewPage() {
-  const { activeMembership, hasPermission } = useAuth();
+  const { activeMembership, hasPermission, session } = useAuth();
   const schoolId = activeMembership?.school_id ?? null;
   const canReview = hasPermission('assessments.manage_assigned') || hasPermission('results.revise');
   const [submissions, setSubmissions] = useState<Submission[]>([]);
@@ -82,6 +82,7 @@ export function TeacherEcrReviewPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
+  const [openingFile, setOpeningFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -191,6 +192,32 @@ export function TeacherEcrReviewPage() {
     await Promise.all([loadDetail(), loadSubmissions()]);
   };
 
+
+  const openOriginalPdf = async () => {
+    if (!selected || !session?.access_token) return;
+    const popup = window.open('about:blank', '_blank');
+    if (!popup) {
+      setError('Allow pop-ups to open the original ECR PDF.');
+      return;
+    }
+    popup.opener = null;
+    setOpeningFile(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/ecr/submissions/' + selected.id + '/file', {
+        headers: { Authorization: 'Bearer ' + session.access_token },
+      });
+      const payload = await response.json() as { url?: string; error?: string };
+      if (!response.ok || !payload.url) throw new Error(payload.error || 'The original PDF could not be opened.');
+      popup.location.href = payload.url;
+    } catch (error) {
+      popup.close();
+      setError(error instanceof Error ? error.message : 'The original PDF could not be opened.');
+    } finally {
+      setOpeningFile(false);
+    }
+  };
+
   const verify = async () => {
     if (!supabase || !selected || verifyReason.trim().length < 5) return;
     setVerifying(true);
@@ -254,8 +281,10 @@ export function TeacherEcrReviewPage() {
         <section className="min-w-0 space-y-4">
           {!selected ? <div className="rounded-xl border border-line bg-surface p-6 text-sm text-ink-muted">Select a submission.</div> : <>
             <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
-              <h2 className="font-semibold">{selected.original_file_name}</h2>
-              <p className="text-sm text-ink-secondary">{section} · {subject} · {period}</p>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h2 className="font-semibold">{selected.original_file_name}</h2><p className="text-sm text-ink-secondary">{section} · {subject} · {period}</p></div>
+                <button type="button" onClick={() => void openOriginalPdf()} disabled={openingFile || !session?.access_token} className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-line px-3 text-xs font-semibold disabled:opacity-50"><FileText className="h-4 w-4" />{openingFile ? 'Opening…' : 'Open original PDF'}</button>
+              </div>
               <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
                 <div><p className="text-ink-muted">Extracted rows</p><p className="mt-1 font-semibold">{String(summary.row_count ?? rows.length)}</p></div>
                 <div><p className="text-ink-muted">Matched</p><p className="mt-1 font-semibold">{String(summary.matched_count ?? 0)}</p></div>
