@@ -19,21 +19,26 @@ EduCore does not calculate, recalculate, transmute, or overwrite teacher-issued 
 
 Historical records, migrations, audit history, and source documents must be preserved. This scope change is not authorization to delete historical data or destructive migrations. Existing Excel-related code may be deprecated or removed from active navigation and product messaging after dependency review; data removal requires a separate decision.
 
-## 3. Student roster intake (admin PDF workflow)
+## 3. Student roster intake (bulk paste primary, PDF optional)
 
-The school administrator uploads a student roster PDF and supplies or confirms applicable context such as school year, grade level, and section.
+Authorized administrators, and advisers with the separately granted roster-edit permission, can create a draft roster import using either:
+- **Bulk paste (primary):** paste a copied class list into a large text area.
+- **PDF upload (optional):** upload an existing student-list/roster PDF when that is the available source.
 
-The system must:
-1. Validate and privately retain the source PDF with checksum/version metadata.
-2. Extract student entries and relevant fields.
-3. Detect or propose grade-level and section grouping when the PDF contains multiple groups.
-4. Treat explicitly supplied upload context as a constraint; flag conflicting entries rather than silently overriding context.
-5. Flag uncertain names, duplicates, missing required fields, and ambiguous grouping.
-6. Present extracted records for authorized human correction and approval.
-7. Make only the approved roster the active reference for later ECR matching.
-8. Preserve source evidence, extraction version, reviewer, timestamps, corrections, and approval history.
+For bulk paste, the common name format is surname first, followed by a comma, then given name and middle initial/name (for example: `Dela Cruz, Juan D.`). The parser must support compound surnames and must not assume every token after the comma is part of the given name. Preserve the raw source line and show parsed surname, given name, middle name/initial, and suffix fields separately where applicable.
 
-No manual student-by-student entry is required as the normal enrollment workflow. Manual correction of extracted entries remains available.
+The importer must:
+1. Require the user to select school year, grade level, and section from the school's configured options before approval.
+2. Parse pasted lines and/or extract entries from a PDF into a draft import; never enroll records immediately.
+3. Support common surname-first entries such as `Dela Cruz, Juan D.`, while flagging incomplete or ambiguous name components instead of silently guessing.
+4. Display a reviewable preview with the original line/source evidence, proposed name fields, and parsing warnings.
+5. Allow authorized users to correct individual fields, resolve duplicates, and handle incomplete names before approval.
+6. Validate and privately retain an uploaded PDF source with checksum/version metadata when PDF intake is used.
+7. Flag duplicate identities, missing required fields, and conflicting school-year/grade/section context.
+8. Make only approved records the active roster for later ECR matching.
+9. Preserve source text/file, extraction/parser version, reviewer, timestamps, corrections, and approval history.
+
+Bulk paste is the default fast path; PDF upload is an optional convenience. Neither method bypasses human review and approval.
 
 ## 4. Teacher completed-ECR PDF workflow
 
@@ -76,7 +81,7 @@ Do not hardcode one global accent palette as the final school identity.
 
 ## 7. Core product modules
 
-1. **Student Records & Roster Intake** — PDF roster upload, extraction, grouping, correction, approval, and enrollment history.
+1. **Student Records & Roster Intake** — bulk-paste roster import as the primary path, optional PDF intake, parsing, correction, approval, and enrollment history.
 2. **ECR Scanner** — completed PDF upload, extraction, evidence, roster matching, and review.
 3. **Grade Consolidation** — aggregation of verified teacher-issued values only; no grade mathematics.
 4. **School Management** — school years, grade levels, sections, staff, assignments, and independent permissions.
@@ -101,10 +106,11 @@ Do not hardcode one global accent palette as the final school identity.
 - Mark calculation/template features as legacy/out of active scope without deleting historical data.
 - Audit existing ECR implementation for manual-roster and workbook-export assumptions.
 
-### M2 — PDF roster intake
-- Design storage, extraction, review, approval, and roster-version model.
-- Implement admin upload and extraction review.
-- Add grouping, duplicate, uncertainty, and context-conflict handling.
+### M2 — Bulk-paste roster import with optional PDF intake
+- Design draft import, parsing, review, approval, and roster-version model.
+- Implement bulk-paste entry as the primary path and PDF upload as an optional path.
+- Parse surname-first names (including compound surnames and middle initials) without silently guessing ambiguous components.
+- Add duplicate, uncertainty, and school-year/grade/section conflict handling.
 - Make approved roster versions the ECR matching source.
 
 ### M3 — Adviser roster delegation
@@ -123,8 +129,9 @@ Do not hardcode one global accent palette as the final school identity.
 
 ## 10. Acceptance criteria
 
-- An administrator can establish/update a section roster from a PDF, review extraction issues, and approve it without manually entering every learner.
-- Multi-section PDFs can be proposed for segregation; supplied context conflicts are flagged.
+- An authorized user can establish/update a section roster by bulk-pasting a list or optionally uploading a PDF, review parsing/extraction issues, correct records, and approve them.
+- Common surname-first entries such as `Dela Cruz, Juan D.` are parsed into editable fields; compound surnames and ambiguous initials are not silently misclassified.
+- PDF uploads can be reviewed for grouping; supplied school-year/grade/section context conflicts are flagged.
 - ECR extraction matches against the approved roster version and surfaces missing, unexpected, duplicate, and uncertain entries.
 - No code path calculates or transmutates an uploaded grade.
 - An adviser with roster-edit permission can correct the assigned section roster but still cannot revise subject grades.
