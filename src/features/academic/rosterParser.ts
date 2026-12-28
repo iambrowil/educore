@@ -72,12 +72,15 @@ function parseColumns(sourceLine: string, lineNumber: number): ParsedRosterRow {
 export function parseRosterText(text: string, format: RosterNameFormat): ParsedRosterRow[] {
   return text
     .split(/\r?\n/)
-    .map((line, index) => ({ line: line.trim(), lineNumber: index + 1 }))
+    .map((sourceLine, index) => ({ sourceLine, line: sourceLine.trim(), lineNumber: index + 1 }))
     .filter(({ line }) => line.length > 0)
-    .map(({ line, lineNumber }) => {
-      if (format === 'given-first') return parseGivenFirst(line, lineNumber);
-      if (format === 'columns') return parseColumns(line, lineNumber);
-      return parseSurnameFirst(line, lineNumber);
+    .map(({ sourceLine, line, lineNumber }) => {
+      const parsed = format === 'given-first'
+        ? parseGivenFirst(line, lineNumber)
+        : format === 'columns'
+          ? parseColumns(line, lineNumber)
+          : parseSurnameFirst(line, lineNumber);
+      return { ...parsed, sourceLine };
     });
 }
 
