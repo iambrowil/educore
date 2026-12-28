@@ -89,7 +89,7 @@ export function AdviserConsolidationPage() {
     );
     if (queryError) {
       setOptions([]);
-      setError('Could not load your section and grading-period choices. Confirm migrations 0032–0035 and your advisory access.');
+      setError('Could not load your section and grading-period choices. Confirm migrations 0032–0040 and your advisory access.');
     } else {
       const next = (data ?? []) as ConsolidationOption[];
       setOptions(next);
@@ -124,7 +124,7 @@ export function AdviserConsolidationPage() {
     );
     if (queryError) {
       setRows([]);
-      setError('Could not load the complete roster and subject-grade matrix. Confirm migrations 0032–0035 and your access to this section.');
+      setError('Could not load the complete roster and subject-grade matrix. Confirm migrations 0032–0040 and your access to this section.');
     } else {
       setRows((data ?? []) as ConsolidationRow[]);
     }
@@ -182,7 +182,7 @@ export function AdviserConsolidationPage() {
     });
     if (fileError) {
       setSourceFiles([]);
-      setError('Could not load verified source ECR files for this section.');
+      setError('Could not load subject ECR files for this section.');
     } else {
       setSourceFiles((data ?? []) as AdviserEcrFile[]);
     }
