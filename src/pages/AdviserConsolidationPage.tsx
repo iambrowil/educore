@@ -16,7 +16,9 @@ interface AdviserEcrFile {
   subject_title: string;
   submission_id: string;
   original_file_name: string;
-  verified_at: string;
+  review_status: string;
+  extraction_status: string;
+  verified_at: string | null;
 }
 
 interface ConsolidationRow {
@@ -294,7 +296,7 @@ export function AdviserConsolidationPage() {
         </div>
         {sourceFiles.length === 0 ? <p className="text-sm text-ink-muted">No verified source ECR PDFs are available yet.</p> : sourceFiles.map((file) => (
           <div key={file.submission_id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
-            <div><p className="text-sm font-semibold">{file.subject_title}</p><p className="mt-1 text-xs text-ink-muted">{file.original_file_name}</p></div>
+            <div><p className="text-sm font-semibold">{file.subject_title}</p><p className="mt-1 text-xs text-ink-muted">{file.original_file_name} · {file.review_status.replace(/_/g, ' ')}</p></div>
             <button type="button" onClick={() => void openSourcePdf(file)} disabled={openingFileId === file.submission_id || !session?.access_token} className="min-h-[40px] rounded-md border border-line px-3 text-xs font-semibold disabled:opacity-50">
               {openingFileId === file.submission_id ? 'Opening…' : 'Open / download PDF'}
             </button>
