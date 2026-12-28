@@ -1,5 +1,5 @@
 -- EduCore behavioral test 0025: roster authorization and atomic approval.
--- Requires the disposable WP2RACE synthetic fixture created by test 0023.
+-- Requires the existing synthetic WP2RACE fixture in the disposable preview project.
 -- Every fixture mutation is rolled back; never run against production.
 begin;
 
@@ -23,7 +23,6 @@ declare
   v_before_enrollments integer;
   v_added integer;
   v_code text := replace(gen_random_uuid()::text, '-', '');
-  v_err text;
 begin
   select id into v_school from public.schools where code = 'WP2RACE';
   if v_school is null then
@@ -59,6 +58,19 @@ begin
   -- The school administrator grants the section-scoped roster permission.
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   perform public.set_section_roster_editor(v_school, v_section, true);
+
+  -- A school member with no section grant cannot draft this section.
+  perform set_config('request.jwt.claim.sub', 'bbbbbbbb-0000-4000-8000-000000000011', true);
+  begin
+    perform public.create_roster_import(
+      v_school, v_year, v_grade, v_section, 'paste', 'surname-first', 'test-1',
+      'Unauthorized Learner',
+      '[{"line_number":1,"source_line":"Unauthorized Learner","first_name":"Unauthorized","last_name":"Learner"}]'::jsonb
+    );
+    raise exception 'FAIL: unrelated school member created a roster draft.';
+  exception when insufficient_privilege then
+    null;
+  end;
 
   -- Adviser may create and correct a draft, but cannot resolve identity.
   perform set_config('request.jwt.claim.sub', v_adviser::text, true);
