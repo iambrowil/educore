@@ -15,6 +15,8 @@ declare
   v_section uuid := gen_random_uuid();
   v_batch uuid;
   v_batch_atomic uuid;
+  v_duplicate_batch uuid;
+  v_duplicate_row uuid;
   v_row uuid;
   v_row_a uuid;
   v_row_b uuid;
@@ -53,7 +55,7 @@ begin
   values (v_grade, v_school, 'TEST-' || v_code, 'Roster Test Grade', 'elementary', 98, true);
 
   insert into public.sections (id, school_id, school_year_id, grade_level_id, name, adviser_teacher_id, capacity, status)
-  values (v_section, v_school, v_year, v_grade, 'Roster Test ' || left(v_code, 8), v_teacher, 2, 'active');
+  values (v_section, v_school, v_year, v_grade, 'Roster Test ' || left(v_code, 8), v_teacher, 3, 'active');
 
   -- The school administrator grants the section-scoped roster permission.
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
@@ -130,6 +132,46 @@ begin
     raise exception 'FAIL: approved row has no corresponding active enrollment.';
   end if;
 
+  -- Duplicate-name protection: same-name new identity is rejected without a reason.
+  insert into public.student_profiles (school_id, student_number, first_name, last_name)
+  values (v_school, 'EXIST-' || v_code, 'Repeat', 'Person');
+
+  v_duplicate_batch := public.create_roster_import(
+    v_school, v_year, v_grade, v_section, 'paste', 'surname-first', 'test-1',
+    'Person, Repeat',
+    '[{"line_number":1,"source_line":"Person, Repeat","first_name":"Repeat","last_name":"Person"}]'::jsonb
+  );
+  select id into v_duplicate_row from public.roster_import_rows where batch_id = v_duplicate_batch;
+  perform public.update_roster_import_row(
+    v_duplicate_row, 1, 'Repeat', '', 'Person', '', true, 'create_new', 'DUP-' || v_code, null, null
+  );
+  perform public.submit_roster_import(v_duplicate_batch);
+
+  select count(*) into v_before_students from public.student_profiles where school_id = v_school;
+  select count(*) into v_before_enrollments from public.student_section_enrollments
+    where school_id = v_school and school_year_id = v_year and section_id = v_section and enrollment_status = 'active';
+  begin
+    perform public.approve_roster_import(v_duplicate_batch);
+    raise exception 'FAIL: possible duplicate identity was approved without an override reason.';
+  exception when unique_violation then
+    null;
+  end;
+  if (select count(*) from public.student_profiles where school_id = v_school) <> v_before_students
+     or (select count(*) from public.student_section_enrollments
+         where school_id = v_school and school_year_id = v_year and section_id = v_section and enrollment_status = 'active') <> v_before_enrollments
+     or (select status from public.roster_import_batches where id = v_duplicate_batch) <> 'submitted' then
+    raise exception 'FAIL: duplicate rejection left partial writes or changed batch state.';
+  end if;
+
+  perform public.update_roster_import_row(
+    v_duplicate_row, 2, 'Repeat', '', 'Person', '', true, 'create_new', 'DUP-' || v_code,
+    null, 'Registrar verified this is a different learner.'
+  );
+  v_added := public.approve_roster_import(v_duplicate_batch);
+  if v_added <> 1 then
+    raise exception 'FAIL: explicit duplicate override did not allow the reviewed new identity.';
+  end if;
+
   -- Atomicity: two new learners are approved with only one remaining seat.
   -- The first row would fit; the second exceeds capacity. Neither may persist.
   v_batch_atomic := public.create_roster_import(
@@ -162,7 +204,7 @@ begin
     raise exception 'FAIL: failed approval left partial learner/enrollment writes or changed batch state.';
   end if;
 
-  raise notice 'PASS: adviser/admin boundaries, successful approval, and capacity-failure atomicity.';
+  raise notice 'PASS: adviser/admin boundaries, successful approval, and duplicate-identity override and capacity-failure atomicity.';
 end;
 $$;
 
