@@ -28,6 +28,14 @@ as $fn$
 declare
   v_job public.ecr_submissions%rowtype;
 begin
+  update public.ecr_submissions s
+  set extraction_status = 'failed',
+      review_status = 'returned',
+      last_error = 'The extraction worker stopped before completing after the retry limit.'
+  where s.extraction_status = 'processing'
+    and s.processing_started_at < now() - interval '15 minutes'
+    and s.processing_attempts >= 3;
+
   if auth.role() <> 'service_role' then
     raise exception 'Only the trusted extraction worker may claim ECR jobs.' using errcode = '42501';
   end if;
