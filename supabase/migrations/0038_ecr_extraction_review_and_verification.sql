@@ -424,10 +424,7 @@ begin
         or er.reviewed_at is null
         or (
           er.match_status in ('matched', 'manually_matched')
-          and (
-            er.matched_student_id is null
-            or (er.final_grade is null and er.quarterly_grades = '{}'::jsonb)
-          )
+          and er.matched_student_id is null
         )
         or (er.match_status = 'excluded' and er.matched_student_id is not null)
       )
