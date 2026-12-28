@@ -475,7 +475,7 @@ async function startServer() {
         res.status(413).json({ error: 'Uploaded file exceeds the configured upload size limit.' });
         return;
       }
-      res.status(400).json({ error: 'Invalid upload request. Attach one .xlsx file.' });
+      res.status(400).json({ error: 'Invalid upload request. Attach one supported file.' });
       return;
     }
 
