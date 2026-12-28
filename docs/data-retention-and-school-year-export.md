@@ -16,17 +16,25 @@ This policy must be configurable by each school and must respect applicable DepE
 
 Provide an administrator-facing **Data & Archives** workspace.
 
-For each school year:
+Offer two complementary export triggers:
+
+- **School-year closing:** EduCore recommends an export as the current school year is being closed and its records are finalized.
+- **Next-school-year preparation:** Admins can initiate an export when preparing the next school year, including before the current year's formal close if they need a backup or handover copy.
+
+The school administrator configures the preferred timing, reminder schedule, and responsible staff. EduCore may recommend a default schedule around the school's academic calendar, but must not force one universal date.
+
+For each export cycle:
 1. Keep active school-year records accessible during normal operations.
-2. Notify authorized administrators before the configured school-year close/export deadline.
-3. Allow an authorized administrator to generate a school-year export package.
+2. Notify authorized administrators ahead of the configured school-year closing and/or next-year preparation window.
+3. Allow an authorized administrator to generate a full school-year export or a scoped interim export.
 4. Let the administrator download the package to their device and store it wherever the school chooses. Do not require a specific third-party cloud provider.
 5. Record export status, actor, timestamp, school year, package scope, file manifest, and export result.
-6. Allow administrators to verify the package contents and download it again while it remains available.
+6. Allow administrators to verify package contents and download it again while it remains available.
 7. After export, retain records in EduCore according to the school's approved retention schedule. Export completion alone does not authorize deletion.
-8. At the end of the configured retention period, identify eligible records for review and require the school's authorized approval before permanent deletion, unless a separately approved legal retention policy explicitly requires another process.
+8. If a school-year export is still incomplete when the next-year preparation window begins, show a prominent reminder and let the admin complete it then. Do not block legitimate next-year setup solely because an export is pending.
+9. At the end of the configured retention period, identify eligible records for review and require the school's authorized approval before permanent deletion, unless a separately approved legal retention policy explicitly requires another process.
 
-Support configurable reminders (for example, 30 days and 7 days before the deadline, and after the deadline) and an admin dashboard showing pending, completed, failed, and overdue exports.
+Support configurable reminders (for example, 30 days and 7 days before the selected export window, at the start of next-year preparation, and after an overdue date). Show pending, completed, failed, and overdue exports in the admin dashboard. A school may complete more than one export when it needs a closing archive and a separate pre-opening backup.
 
 ## 3. Export scope and formats
 
@@ -106,7 +114,9 @@ A new school-year enrollment should link to the existing student profile rather 
 - The school can download exports to its device without being forced to connect a third-party cloud provider.
 - A complete school-year package includes a manifest and reports included, excluded, and failed items.
 - Export formats include appropriate structured data, human-readable reports, original source files, and ZIP packaging.
-- Admins receive configurable reminders before and after export deadlines.
+- Admins can trigger exports both during school-year closing and while preparing the next school year.
+- Schools can configure export timing and reminders; EduCore recommends a school-calendar-aware schedule without enforcing one universal date.
+- A pending export does not block next-year setup and does not trigger automatic deletion.
 - Export activity is auditable.
 - Export completion never automatically deletes source records.
 - Retention schedules are configurable by category and constrained by applicable legal requirements.
