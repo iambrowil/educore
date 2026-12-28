@@ -42,6 +42,11 @@ export interface GradingComponentDefinition {
   competency_codes?: string[];
 }
 
+export interface CalculationProfileReference {
+  id: string;
+  version: number;
+}
+
 export interface GradingConfigDefinition {
   config_id: string;
   config_version: number;
@@ -54,6 +59,8 @@ export interface GradingConfigDefinition {
   passing_threshold: number | null;
   components: GradingComponentDefinition[];
   conversion_scale: ConversionScaleBand[]; // Empty array = no conversion (raw weighted score)
+  /** Optional, immutable calculation profile selected on a published config version. */
+  calculation_profile?: CalculationProfileReference;
 }
 
 export interface AssessmentItemInput {
