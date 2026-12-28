@@ -93,6 +93,7 @@ export function applyConversionScale(
   }
 
   if (lookup === 'lower_bound') {
+    if (rawScore < scale[0].min_raw - 1e-9 || rawScore > 100 + 1e-9) return null;
     const eligible = scale
       .filter((band) => rawScore >= band.min_raw - 1e-9)
       .sort((a, b) => a.min_raw - b.min_raw);
