@@ -34,7 +34,7 @@ create or replace function private.prevent_school_membership_identity_change()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
-as $
+as $$
 begin
   if new.profile_id is distinct from old.profile_id then
     raise exception 'A school membership cannot be reassigned to another profile. End it and create a new membership instead.'
@@ -42,7 +42,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 
 drop trigger if exists trg_school_membership_identity_immutable on public.school_memberships;
 create trigger trg_school_membership_identity_immutable
@@ -601,7 +601,7 @@ create or replace function private.protect_global_school_admin_role()
 returns trigger
 language plpgsql
 set search_path = public, pg_temp
-as $
+as $$
 begin
   if old.school_id is null and old.role_key = 'school_admin' then
     if tg_op = 'DELETE' then
@@ -619,7 +619,7 @@ begin
   end if;
   if tg_op = 'DELETE' then return old; else return new; end if;
 end;
-$;
+$$;
 
 drop trigger if exists trg_protect_global_school_admin_role on public.role_definitions;
 create trigger trg_protect_global_school_admin_role
