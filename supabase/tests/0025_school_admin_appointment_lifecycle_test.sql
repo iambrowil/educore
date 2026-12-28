@@ -7,25 +7,28 @@ begin;
 do $$
 declare
   v_school uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
-  v_platform uuid := 'aaaaaaaa-0000-4000-8000-000000000010';
+  v_platform_a uuid := 'aaaaaaaa-0000-4000-8000-000000000010';
+  v_platform_b uuid := 'aaaaaaaa-0000-4000-8000-000000000014';
   v_user_a uuid := 'aaaaaaaa-0000-4000-8000-000000000011';
   v_user_b uuid := 'aaaaaaaa-0000-4000-8000-000000000012';
   v_user_c uuid := 'aaaaaaaa-0000-4000-8000-000000000013';
-  v_mem_platform uuid := 'aaaaaaaa-0000-4000-8000-000000000020';
+  v_mem_platform_a uuid := 'aaaaaaaa-0000-4000-8000-000000000020';
   v_mem_a uuid := 'aaaaaaaa-0000-4000-8000-000000000021';
   v_mem_b uuid := 'aaaaaaaa-0000-4000-8000-000000000022';
   v_mem_c uuid := 'aaaaaaaa-0000-4000-8000-000000000023';
+  v_mem_platform_b uuid := 'aaaaaaaa-0000-4000-8000-000000000024';
   v_super_role uuid;
-  v_school_admin_role uuid;
 begin
   insert into auth.users (id, email) values
-    (v_platform, 'wp2-platform@example.invalid'),
+    (v_platform_a, 'wp2-platform-a@example.invalid'),
+    (v_platform_b, 'wp2-platform-b@example.invalid'),
     (v_user_a, 'wp2-admin-a@example.invalid'),
     (v_user_b, 'wp2-admin-b@example.invalid'),
     (v_user_c, 'wp2-target-c@example.invalid');
 
   insert into public.profiles (id, email, display_name) values
-    (v_platform, 'wp2-platform@example.invalid', 'WP2 Platform Fixture'),
+    (v_platform_a, 'wp2-platform-a@example.invalid', 'WP2 Platform A'),
+    (v_platform_b, 'wp2-platform-b@example.invalid', 'WP2 Platform B'),
     (v_user_a, 'wp2-admin-a@example.invalid', 'WP2 Admin A'),
     (v_user_b, 'wp2-admin-b@example.invalid', 'WP2 Admin B'),
     (v_user_c, 'wp2-target-c@example.invalid', 'WP2 Target C');
@@ -34,26 +37,18 @@ begin
     (v_school, 'WP2TEST', 'WP2 Synthetic Test School', 'public');
 
   insert into public.school_memberships (id, school_id, profile_id, status) values
-    (v_mem_platform, v_school, v_platform, 'active'),
+    (v_mem_platform_a, v_school, v_platform_a, 'active'),
+    (v_mem_platform_b, v_school, v_platform_b, 'active'),
     (v_mem_a, v_school, v_user_a, 'active'),
     (v_mem_b, v_school, v_user_b, 'active'),
     (v_mem_c, v_school, v_user_c, 'active');
 
   select id into v_super_role
   from public.role_definitions where school_id is null and role_key = 'super_admin';
-  select id into v_school_admin_role
-  from public.role_definitions where school_id is null and role_key = 'school_admin';
 
   insert into public.membership_roles (school_id, membership_id, role_id)
-  values (v_school, v_mem_platform, v_super_role);
-
-  perform set_config('request.jwt.claims',
-    json_build_object('sub', v_platform::text, 'role', 'authenticated')::text, true);
-
-  -- Trusted platform fixture seeds the two pre-existing school administrators.
-  insert into public.membership_roles (school_id, membership_id, role_id)
-  values (v_school, v_mem_a, v_school_admin_role),
-         (v_school, v_mem_b, v_school_admin_role);
+  values (v_school, v_mem_platform_a, v_super_role),
+         (v_school, v_mem_platform_b, v_super_role);
 end;
 $$;
 
@@ -62,7 +57,8 @@ set local role authenticated;
 do $$
 declare
   v_school uuid := 'aaaaaaaa-0000-4000-8000-000000000001';
-  v_platform uuid := 'aaaaaaaa-0000-4000-8000-000000000010';
+  v_platform_a uuid := 'aaaaaaaa-0000-4000-8000-000000000010';
+  v_platform_b uuid := 'aaaaaaaa-0000-4000-8000-000000000014';
   v_user_a uuid := 'aaaaaaaa-0000-4000-8000-000000000011';
   v_user_b uuid := 'aaaaaaaa-0000-4000-8000-000000000012';
   v_mem_a uuid := 'aaaaaaaa-0000-4000-8000-000000000021';
@@ -76,10 +72,9 @@ begin
   select id into v_school_admin_role
   from public.role_definitions where school_id is null and role_key = 'school_admin';
 
+  -- A platform operator cannot bypass the two-person appointment workflow.
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_user_a::text, 'role', 'authenticated')::text, true);
-
-  -- Generic direct assignment of school_admin is blocked.
+    json_build_object('sub', v_platform_a::text, 'role', 'authenticated')::text, true);
   v_blocked := false;
   begin
     insert into public.membership_roles (school_id, membership_id, role_id)
@@ -88,10 +83,31 @@ begin
     v_blocked := true;
   end;
   if not v_blocked then
-    raise exception 'FAIL: generic school_admin assignment was not blocked.';
+    raise exception 'FAIL: direct school_admin assignment by platform operator was not blocked.';
   end if;
 
-  -- Requester cannot approve their own appointment.
+  -- First two administrators are appointed with distinct platform requesters/approvers.
+  v_appointment := public.request_school_admin_appointment(
+    v_school, v_mem_a, 'Create the first synthetic school administrator.'
+  );
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_platform_b::text, 'role', 'authenticated')::text, true);
+  perform public.approve_school_admin_appointment(
+    v_appointment, 'Second platform operator approves first admin.'
+  );
+
+  v_appointment := public.request_school_admin_appointment(
+    v_school, v_mem_b, 'Create the second synthetic school administrator.'
+  );
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', v_platform_a::text, 'role', 'authenticated')::text, true);
+  perform public.approve_school_admin_appointment(
+    v_appointment, 'Different platform operator approves second admin.'
+  );
+
+  -- School admin A requests an appointment for C; A cannot approve their own request.
+  perform set_config('request.jwt.claims',
+    json_build_object('sub', 'aaaaaaaa-0000-4000-8000-000000000011', 'role', 'authenticated')::text, true);
   v_appointment := public.request_school_admin_appointment(
     v_school, v_mem_c, 'Synthetic test appointment request.'
   );
@@ -107,9 +123,9 @@ begin
     raise exception 'FAIL: requester approved their own appointment.';
   end if;
 
-  -- A different authorized admin can approve and assign the target.
+  -- A different authorized school administrator approves and assigns C.
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_user_b::text, 'role', 'authenticated')::text, true);
+    json_build_object('sub', 'aaaaaaaa-0000-4000-8000-000000000012', 'role', 'authenticated')::text, true);
   v_assignment := public.approve_school_admin_appointment(
     v_appointment, 'Second designated admin approved the appointment.'
   );
@@ -125,9 +141,9 @@ begin
     raise exception 'FAIL: approved appointment did not create the expected role assignment.';
   end if;
 
-  -- Platform fixture removes two of the three admins; removing the final one must fail.
+  -- Platform operator removes two of three admins; removal of the final one must fail.
   perform set_config('request.jwt.claims',
-    json_build_object('sub', v_platform::text, 'role', 'authenticated')::text, true);
+    json_build_object('sub', v_platform_a::text, 'role', 'authenticated')::text, true);
 
   update public.membership_roles
   set is_active = false
