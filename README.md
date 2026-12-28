@@ -125,7 +125,7 @@ educore/
     ├── features/
     │   ├── auth/                   # Supabase Auth context, schemas & protected routes (Phase 1D)
     │   ├── academic/               # Phase 2 types, Zod schemas, RLS-scoped service & 4 tab components
-    │   └── templates/              # Phase 3 Excel Template Lab types, schemas, service & report view
+    │   └── templates/              # Legacy Excel-template workflow; pending safe deprecation review
     └── pages/
         ├── OverviewPage.tsx        # Phase 0 workspace overview
         ├── ArchitecturePage.tsx    # Interactive trust-boundary diagram & inspector
@@ -133,7 +133,7 @@ educore/
         ├── PolicyModelPage.tsx     # Policy hierarchy & assessment approach switcher
         ├── RoadmapPage.tsx         # Phase 0–9 tracker & localStorage checklist
         ├── AcademicStructurePage.tsx # Phase 2 live/preview academic structure workspace
-        ├── TemplateLabPage.tsx     # Phase 3 Excel Template Lab & private storage uploader
+        ├── TemplateLabPage.tsx     # Legacy template screen; not the approved completed-ECR PDF workflow
         ├── LoginPage.tsx           # Staff sign-in page (Phase 1D)
         ├── ResetPasswordPage.tsx   # Password recovery page (Phase 1D)
         ├── AccountPage.tsx         # Profile, multi-school switcher & permissions (Phase 1D)
@@ -178,11 +178,14 @@ npm run lint
 npm run build
 ```
 
-### Database Security Updates
-Migration `0022_unpublished_academic_data_staff_only.sql` keeps raw assessment evidence and finalized-but-unpublished computed results staff-only. Students and guardians receive academic records through official immutable report snapshots only. Run SQL test `0015_unpublished_academic_data_staff_only_test.sql` after applying it. This closes the direct Supabase read path for pre-publication grades.
+### Historical Database Notes — Review Before Any Use
 
+The migrations and SQL tests below were created for an earlier grade-calculation/reporting direction. They are retained as historical repository artifacts and are **not** instructions to run migrations or tests against any database. The current product direction requires a separate schema and permission review before any database workflow is authorized.
 
-Migration `0012_trusted_academic_record_integrity.sql` adds an atomic `revise_computed_result(...)` RPC, blocks direct client inserts into revision and audit tables, and validates report snapshot actors, school references, checksums, and class-scoped publication permissions. Apply it only after Migrations `0001`–`0011`. Run SQL test `0005_trusted_academic_record_integrity_test.sql` after applying it. Existing test `0004_grading_and_results_rls_test.sql` verifies that client-forged audit events are rejected.
+- `0022_unpublished_academic_data_staff_only.sql` and its associated test concern unpublished assessment/computed-result access from the legacy grading workflow.
+- `0012_trusted_academic_record_integrity.sql` and related tests concern the earlier computed-result revision and report-snapshot model.
+
+Do not delete, rewrite, or apply historical migrations simply because the product direction changed. Review dependencies and existing data first, and use only a dedicated non-production environment with explicit authorization for any database test or migration.
 
 ## Environment Variables
 
