@@ -53,16 +53,11 @@ $$;
 revoke all on function private.is_ecr_subject_editor(uuid, uuid) from public, anon;
 grant execute on function private.is_ecr_subject_editor(uuid, uuid) to authenticated, service_role;
 
+-- ECR submission rows are created only by the trusted API after it validates the
+-- caller JWT and invokes assert_ecr_upload_access(). Do not allow clients to forge
+-- storage paths or intake metadata by inserting submission rows directly.
 drop policy if exists ecr_submissions_insert_assigned on public.ecr_submissions;
-create policy ecr_submissions_insert_assigned
-  on public.ecr_submissions for insert to authenticated
-  with check (
-    uploaded_by = auth.uid()
-    and (
-      private.is_ecr_subject_editor(school_id, class_offering_id)
-      or private.has_permission(school_id, 'results.revise')
-    )
-  );
+revoke insert on public.ecr_submissions from anon, authenticated;
 
 create or replace function public.revise_ecr_subject_grade_record(
   p_grade_record_id uuid,
