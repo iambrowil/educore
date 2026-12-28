@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
@@ -478,7 +479,7 @@ export function TeacherGradebookPage() {
   }, [items, students, matrixScores]);
 
   return (
-    <div className="space-y-6">
+    <PageContainer>
       <PageHeader
         kicker="Teacher Workspace"
         title="Class Gradebook"
@@ -622,6 +623,6 @@ export function TeacherGradebookPage() {
           </section>
         </>
       )}
-    </div>
+    </PageContainer>
   );
 }

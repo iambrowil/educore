@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import {
   useCallback,
   useEffect,
@@ -197,7 +198,7 @@ export function TemplateLabPage() {
     templates.find((t) => t.id === templateId)?.title ?? 'Template';
 
   return (
-    <div className="space-y-8">
+    <PageContainer spacing="loose">
       <PageHeader
         kicker="Template Lab · Phase 3"
         title="Excel Template Lab"
@@ -515,6 +516,6 @@ export function TemplateLabPage() {
           </div>
         )}
       </section>
-    </div>
+    </PageContainer>
   );
 }

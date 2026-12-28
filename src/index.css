@@ -82,6 +82,26 @@
   color-scheme: dark;
 }
 
+/* Branded school pages keep the appearance they had before the platform default became navy/teal.
+   Note: the presets below set --accent-*, which --color-* (resolved on :root) does not pick up. */
+[data-accent] {
+  --color-navy: #880a27;
+  --color-navy-hover: #6d071f;
+  --color-navy-soft: #f9eef1;
+  --color-gold: #b48b3b;
+}
+.dark [data-accent] {
+  --color-navy: #b83252;
+  --color-navy-hover: #9f2945;
+  --color-navy-soft: #31171f;
+  --color-gold: #d2ab5a;
+}
+
+/* The dark accent is a fill colour (white text on it); as text on dark surfaces it needs to be lighter. */
+.dark .text-navy:not([data-accent] *) {
+  color: #7fb0e6;
+}
+
 /* Tenant / site brand accent presets (light & dark) */
 [data-accent="crimson"] {
   --accent-primary: #880a27;

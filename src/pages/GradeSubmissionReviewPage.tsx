@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
@@ -210,7 +211,7 @@ export function GradeSubmissionReviewPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <PageContainer>
       <PageHeader kicker="Academic Administration" title="Grade Review & Publication" description="Review teacher-submitted class records, return corrections, approve results, and publish immutable official report snapshots." />
       {error && <div role="alert" className="rounded-lg border border-line px-4 py-3 text-sm text-blocked">{error}</div>}
       {notice && <div role="status" className="rounded-lg border border-line px-4 py-3 text-sm text-verified">{notice}</div>}
@@ -280,6 +281,6 @@ export function GradeSubmissionReviewPage() {
           )}
         </section>
       ))}
-    </div>
+    </PageContainer>
   );
 }

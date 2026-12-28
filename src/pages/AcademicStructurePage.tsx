@@ -1,3 +1,4 @@
+import { PageContainer } from '../components/ui/PageContainer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
@@ -141,7 +142,7 @@ export function AcademicStructurePage({ showSignOut = true }: {
   ) : undefined;
 
   return (
-    <div className="space-y-8">
+    <PageContainer spacing="loose">
       <PageHeader
         kicker="Academic Workspace · Phase 2"
         title="Academic Structure"
@@ -371,6 +372,6 @@ export function AcademicStructurePage({ showSignOut = true }: {
           />
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }
