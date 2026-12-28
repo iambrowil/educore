@@ -1,6 +1,6 @@
 # EduCore
 
-A configurable, DepEd-aligned school management platform foundation designed for Philippine basic education workflows (Elementary K–6, Junior High School 7–10, and Senior High School 11–12).
+A configurable school management system for Philippine basic education (Kindergarten–Grade 12), designed around centralized student records, school operations, completed-ECR PDF digitization, verified grade consolidation, reports, and secure records management.
 
 - **Official Repository**: https://github.com/iambrowil/educore
 - **Initial Rollout**: One school
@@ -8,35 +8,41 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ---
 
-## Current Implementation Status (December 24, 2026)
+## Product Direction & Implementation Status
 
-- **Active branch:** `feature/school-operations-workspace`; **open PR:** [#6](https://github.com/iambrowil/educore/pull/6). It has not been merged.
-- **Latest verified commit:** `b42571bdabfc49b69c633bbf52e786170667afc0`. GitHub Actions run [#219](https://github.com/iambrowil/educore/actions/runs/51519039123) passed dependency installation, automated tests, TypeScript checks, and the production frontend build.
-- **Database:** migrations `0001`–`0023` have been applied to the dedicated disposable non-production Supabase project. The manual workflow [#51517834959](https://github.com/iambrowil/educore/actions/runs/51517834959) passed SQL integrity tests `0015`–`0018`, including synthetic student/guardian report-access checks.
-- **Important limitation:** these checks do not constitute a full live multi-account acceptance test. Teacher assignment boundaries, reviewer/principal separation, grade return/resubmission, publication, invitation email delivery, and end-to-end school workflows still need dedicated test accounts and synthetic records.
-- **Production application:** the production staff workspace routes for academic structure, announcements, policies, grading configurations, templates, grade review, and teacher gradebook are wired to Supabase-backed identity/data paths. The student portal currently supports read-only access to the learner's own published academic snapshots. This is implementation status, not proof of full school-wide acceptance; invitation delivery and multi-account workflow tests remain outstanding.
-- **Preview hosting:** Render preview service is live on commit `fdaffdfcf61016dfd1cf7823b30b8c3ec3a2c6cc`, which is behind the current feature branch. Automatic deploys are disabled, so it does not automatically receive new commits. A previous preview startup attempt failed when `DEVELOPER_PASSCODE` was not configured; a later deploy started the server successfully.
-- **Production hosting:** the Render `educore` service tracks `main`. Its latest deploy attempt (`dep-dcm75hcs728c73a70lu0`) failed because `DEVELOPER_PASSCODE` is missing. A read-only environment-key audit also found that the service lacks both `VITE_SUPABASE_PUBLISHABLE_KEY` and the legacy `VITE_SUPABASE_ANON_KEY`; therefore the browser Supabase client would remain unconfigured even after fixing the passcode. Configure the required values as server-side/Render environment settings (public Supabase key is intended for the browser) before a controlled deploy, then verify the service is live.
-- **Release gate:** no successful production release of this feature branch has occurred. Review server-only secrets, complete the remaining staff data migration, and perform multi-account acceptance tests before rollout.
-- **Release controls:** PR #6 remains unmerged; no production database migration or successful production deployment has occurred. The non-production database workflow is manual-only.
+**Product direction updated: December 28, 2026.** EduCore is a school management system and records platform—not a grade calculator, spreadsheet grading engine, or replacement for teachers’ official ECR workflow.
 
-## Development Progress
+- Teachers continue using their official ECRs and complete all required grade computations themselves.
+- EduCore receives completed ECR PDFs, preserves the originals, extracts existing teacher-entered values, links evidence, and supports human verification.
+- Only verified teacher-issued values are consolidated. EduCore must never calculate, recalculate, convert, round, or transmute official grades.
+- Student identities and academic/enrollment histories persist across school years, promotion, retention, graduation, and transfer.
+- Bulk-paste roster intake is primary; optional PDF roster intake creates a reviewable draft and never enrolls learners automatically.
+- School-year exports are supported at school-year closing and during next-school-year preparation. Export, archival, and deletion remain separate operations.
 
-| Phase | Milestone | Status |
+**Repository caution:** Existing application code, database migrations, and historical documentation still contain legacy Excel-template and grade-calculation workflows. Those artifacts must be audited and safely deprecated or adapted; they are not approval to continue those workflows as EduCore’s product direction. Do not delete historical migrations or records simply because the product direction changed.
+
+**Latest product-blueprint work:** The open documentation/product-alignment work is in [PR #22](https://github.com/iambrowil/educore/pull/22). It is not merged. Changes on that branch are reviewable only and have not been deployed. No database migration or production deployment is authorized by these documentation updates.
+
+**Implementation/release status:** This README does not certify current CI, staging database, or hosting health. Re-check the relevant GitHub Actions, Supabase environment, and Render service before any release decision. The previous December 24 status snapshot is superseded and should not be used as a current release checklist.
+
+---
+
+## Product Delivery Sequence
+
+| Phase | Milestone | Scope |
 | :--- | :--- | :--- |
-| **Phase 0** | Architecture & Project Foundation | **Completed** |
-| **Phase 1A** | Database Architecture, ERD & RLS Design | **Completed** |
-| **Phase 1B** | Identity, RBAC & RLS Migrations (`0001`–`0003`) + Isolation Test | **Completed (SQL ready)** |
-| **Phase 1C** | Academic, Enrollment, LRN Isolation & RLS Migrations (`0004`–`0006`) + Test | **Completed (SQL ready)** |
-| **Phase 1D** | Supabase Auth Client Wiring & Protected Staff Routes | **Completed (Ready for keys)** |
-| **Phase 2** | Academic Structure UI (years, periods, sections, enrollments) | **Completed (Ready for keys / live DB)** |
-| **Phase 3** | Excel Template Lab (private `.xlsx` upload & read-only inspection) | **Completed (Inspection live; SQL ready)** |
-| **Phase 4** | Template Interpretation (deterministic mapping, confidence & overrides) | **Completed** |
-| **Phase 5** | Configuration Approval, Versioning & Policy Registry (`0008`) | **Completed (Sandbox live; SQL ready)** |
-| **Phase 6** | Deterministic Calculation Engine (15/15 QA Vitest suite) | **Completed & Verified** |
-| **Phase 7** | Dynamic Teacher Gradebook (`0009`–`0010`) | **Completed (Sandbox live; SQL ready)** |
-| **Phase 8** | Student Records & Reports (reproducibility, print, CSV/JSON export) | **Completed** |
-| **Phase 9** | Production Readiness, Security Checklist & Docs | **Core work implemented; rollout still gated** |
+| 0 | Foundation | Responsive app shell, architecture, repository and environment conventions |
+| 1 | Identity & Tenant Security | Authentication, school memberships, permissions, RLS and audit foundations |
+| 2 | Academic & School Structure | School years, periods, grade levels, curricula, sections and teacher assignments |
+| 3 | Student Records & Rosters | Persistent student identity, bulk paste, optional PDF intake, review and enrollment history |
+| 4 | Completed ECR PDF Digitization | Private source PDFs, extraction, page/row evidence and human review |
+| 5 | Verification & Grade Consolidation | Verified teacher-issued values, configurable consolidated templates, approvals and release |
+| 6 | Reports & Documents | Student histories, class lists, grading slips, reports and document retrieval |
+| 7 | Attendance & QR | Attendance workflows and privacy-preserving QR references |
+| 8 | School Portals & Communications | Role-specific workspaces, announcements, schedules and notifications |
+| 9 | Export, Retention & Release Readiness | School-year exports, archival, retention review, security and acceptance testing |
+
+This is the approved product sequence, not a claim that each milestone is already implemented. Individual phases require code review, automated checks, permission testing, and owner acceptance before being marked complete.
 
 ---
 
@@ -51,7 +57,8 @@ A configurable, DepEd-aligned school management platform foundation designed for
 | Auth & Validation | `@supabase/supabase-js` + `zod` (graceful unconfigured mode) | Active (Phase 1D) |
 | Icons | Lucide React | Active |
 | Backend API | Node.js + Express + Multer (memory-only uploads) | Active (Phase 3) |
-| Excel Inspection | ExcelJS (read-only, ZIP central-directory guard, no macro execution) | Active (Phase 3) |
+| PDF / OCR Processing | PDF validation, text/layout extraction, OCR and evidence review | Planned product workflow; verify implementation status before release |
+| Legacy Excel / Grade Calculation | Existing code and dependencies may remain during transition | Not part of approved product direction; deprecation requires dependency review |
 | Database / Auth / Storage | Supabase PostgreSQL, Auth, Storage & RLS (`0001`–`0023`) | Applied to disposable non-production project; production not migrated |
 | Testing | Vitest unit/workflow tests + SQL integrity tests | CI verified; non-production SQL checks through `0018` executed |
 
@@ -61,23 +68,26 @@ A configurable, DepEd-aligned school management platform foundation designed for
 
 ## Architecture Overview
 
-EduCore is planned as a **modular monolith** separated across four trust boundaries:
+EduCore is intended as a **school-scoped modular monolith** with clear trust boundaries:
 
-1. **Untrusted Zone (Browser & Tablet Client)**: React + TypeScript + Vite SPA. Handles layout, navigation, and user input feedback. Hiding buttons is never treated as security.
-2. **Trusted Server Zone (Node.js + Express API, Phase 1+)**: Verifies authentication tokens, checks school membership and role permissions, validates input with Zod, inspects `.xlsx` files read-only via ExcelJS, and executes deterministic grading calculations in pure TypeScript.
-3. **Data & Storage Zone (Supabase PostgreSQL + RLS + Private Storage, Phase 1+)**: Stores tenant-isolated data scoped by `school_id` and composite foreign keys, manages user sessions, and keeps uploaded `.xlsx` workbooks and official policy PDFs in private storage buckets.
-4. **Restricted External Boundary (Optional AI Assist, Phase 4)**: May suggest draft header mappings from blank, anonymized spreadsheet structures only—never receives identifiable student records (RA 10173), never approves rules, and never computes official grades.
+1. **Untrusted Client (Browser & Tablet):** Displays role-appropriate workflows and gathers input. Client-side hiding is never a security boundary.
+2. **Trusted School Workflow API:** Verifies identity, school membership, permissions, validates inputs, coordinates roster and PDF workflows, controls approvals/releases, and writes audit events.
+3. **PDF & Document Processing:** Preserves original teacher ECR PDFs and optional roster PDFs; extracts candidate data with page/row evidence. Extraction output remains unverified until human review.
+4. **Data & Storage:** PostgreSQL with RLS, authentication, private school-scoped source documents, generated reports, export packages, and audit metadata.
+5. **Optional External AI Boundary:** Disabled by default for identifiable learner information. Any school opt-in requires privacy review; AI suggestions never approve records or change grades.
 
-### Core Architectural Rules
+### Core Product Rules
 
-- Never hardcode academic periods (supports 3-term, 4-quarter, or custom calendars per school year).
-- Never hardcode grading formulas or transmutation tables.
-- Never execute arbitrary Excel formulas or macros from uploaded `.xlsx` workbooks.
-- Never allow AI to independently compute or finalize official student grades.
-- Published grading configurations and finalized grades are immutable; changes create new versioned records.
-- Use synthetic learner data exclusively during development and testing.
-
----
+- Teachers compute and finalize grades in their official ECR workflow; EduCore only extracts, verifies, and consolidates existing teacher-issued values.
+- Never calculate, recalculate, convert, round, or transmute official grades.
+- Preserve original source PDFs and link extracted values to source evidence.
+- Treat OCR, parsing, and AI output as untrusted drafts until authorized human review.
+- Advisers may view and flag/request corrections; they cannot directly revise subject-grade values unless a distinct, explicit permission is later approved. Grade revision remains with the responsible subject teacher or authorized administrator; administrators control approval and release.
+- Bulk roster paste is primary; optional PDF roster intake creates an editable draft and requires review before enrollment.
+- Preserve student identity and academic/enrollment history across school years and status changes.
+- Export does not mean deletion. Archival, retention review, and authorized deletion are separate workflows.
+- Enforce tenant isolation, least privilege, and auditable actions in the backend and database.
+- Use synthetic learner records in development and tests.
 
 ## Project File Structure
 
@@ -102,7 +112,7 @@ educore/
     │   ├── navigation.ts           # Sidebar groups & breadcrumb mappings
     │   ├── architectureData.ts     # Layers, trust zones & main data flow data
     │   ├── databaseData.ts         # 6-domain multi-tenant database strategy
-    │   ├── policyData.ts           # 5 policy authority tiers & 4 assessment models
+    │   ├── policyData.ts           # Policy authority, source evidence & record categories
     │   ├── roadmapData.ts          # Phases 0–9, Phase 0 checklist, env vars & accounts
     │   └── modulesData.ts          # Honest empty-state specs for planned modules
     ├── components/
@@ -137,7 +147,7 @@ educore/
 educore/
 ├── server/                         # Express REST API, Supabase JWT authorization & domain services
 ├── supabase/migrations/            # Numbered, incremental PostgreSQL + RLS migrations (Phase 1+)
-├── src/features/                   # Feature modules (auth, academic, templates, gradebook, reports)
+├── src/features/                   # Feature modules (auth, academic, PDF records, consolidation, reports)
 └── tests/                          # Vitest unit/integration & Playwright E2E tests (Phase 6 & 9)
 ```
 
@@ -158,7 +168,7 @@ npm install
 # Start the development server (port 3000)
 npm run dev
 
-# Run deterministic calculation engine QA tests
+# Run automated unit and workflow tests
 npm test
 
 # Type-check with TypeScript
@@ -184,7 +194,7 @@ Copy `.env.example` to `.env` when moving into Phase 1+. Never commit `.env` or 
 | `VITE_SUPABASE_ANON_KEY` | Client | Phase 1 | Public anon key constrained by RLS |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server Only | Phase 1 | Never prefix with `VITE_` or expose to browser |
 | `API_PORT` / `NODE_ENV` | Server Only | Phase 1 | Express server runtime config |
-| `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Used only for redacted template header mapping |
+| `GEMINI_API_KEY` | Server Only | Optional Phase 4 | Optional only after explicit school opt-in and privacy review; not required for core workflows |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | Client + Server verification | Production | Public key; server uses it only with a caller's verified JWT |
 | `DEVELOPER_PASSCODE` | Server Only | Production | Required server secret; production startup fails if it is missing |
 
