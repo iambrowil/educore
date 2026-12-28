@@ -252,11 +252,13 @@ export function TeacherEcrReviewPage() {
             <div className="space-y-3 rounded-xl border border-line bg-surface p-4">
               <h2 className="font-semibold">{selected.original_file_name}</h2>
               <p className="text-sm text-ink-secondary">{section} · {subject} · {period}</p>
-              <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+              <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3 lg:grid-cols-6">
                 <div><p className="text-ink-muted">Extracted rows</p><p className="mt-1 font-semibold">{String(summary.row_count ?? rows.length)}</p></div>
                 <div><p className="text-ink-muted">Matched</p><p className="mt-1 font-semibold">{String(summary.matched_count ?? 0)}</p></div>
                 <div><p className="text-ink-muted">Unresolved</p><p className="mt-1 font-semibold">{String(Number(summary.possible_match_count ?? 0) + Number(summary.unmatched_count ?? 0) + Number(summary.duplicate_count ?? 0))}</p></div>
                 <div><p className="text-ink-muted">Missing from ECR</p><p className="mt-1 font-semibold">{String(summary.missing_roster_count ?? 0)}</p></div>
+                <div><p className="text-ink-muted">Final grade missing</p><p className="mt-1 font-semibold">{String(summary.missing_final_grade_count ?? 0)}</p></div>
+                <div><p className="text-ink-muted">No grade values</p><p className="mt-1 font-semibold">{String(summary.missing_grade_count ?? 0)}</p></div>
               </div>
               {mismatchNames.length > 0 && <div className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><AlertTriangle className="h-4 w-4 shrink-0" />Metadata mismatch: {mismatchNames.join(', ')}. Administrator verification is required.</div>}
               {Number(summary.low_confidence_count ?? 0) > 0 && <p className="text-xs text-amber-700">{String(summary.low_confidence_count)} row(s) have confidence below 85%.</p>}
