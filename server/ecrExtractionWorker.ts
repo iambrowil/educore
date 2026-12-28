@@ -375,7 +375,7 @@ async function processJob(adminClient: SupabaseClient, job: EcrJob, apiKey: stri
     throw new EcrExtractionError('The stored source file is not a valid PDF.');
   }
 
-  const extraction = await extractPdf(apiKey, bytes, job.original_file_name);
+  const extraction = await extractPdf(apiKey, bytes, 'EduCore ECR ' + job.submission_id);
   const { offering, roster } = await loadOfferingAndRoster(adminClient, job.school_id, job.class_offering_id);
   const matchedRows = matchRows(extraction.rows, roster);
 
