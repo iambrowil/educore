@@ -6,7 +6,6 @@ begin;
 do $$
 declare
   v_definition text;
-  v_policy text;
 begin
   if to_regprocedure('private.is_ecr_subject_editor(uuid,uuid)') is null then
     raise exception 'The ECR subject-editor authorization helper is required.';
