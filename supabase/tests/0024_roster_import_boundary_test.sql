@@ -46,10 +46,17 @@ begin
     end if;
   end loop;
 
+  v_def := pg_get_functiondef(to_regprocedure('public.submit_roster_import(uuid)'));
+  if v_def not ilike '%source_kind%' or v_def not ilike '%roster_import_files%'
+     or v_def not ilike '%pdf%' then
+    raise exception 'FAIL: PDF roster drafts can be submitted without an attached original source.';
+  end if;
+
   v_def := pg_get_functiondef(to_regprocedure('public.approve_roster_import(uuid)'));
   if v_def not ilike '%academics.manage%' or v_def not ilike '%submitted%'
-     or v_def not ilike '%capacity%' or v_def not ilike '%for update%' then
-    raise exception 'FAIL: approval is missing authorization, state, capacity or locking guards.';
+     or v_def not ilike '%capacity%' or v_def not ilike '%for update%'
+     or v_def not ilike '%roster_import_files%' or v_def not ilike '%source_kind%' then
+    raise exception 'FAIL: approval is missing authorization, state, capacity, locking or PDF-source guards.';
   end if;
 
   v_def := pg_get_functiondef(to_regprocedure('private.can_edit_section_roster(uuid, uuid)'));
