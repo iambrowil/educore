@@ -26,7 +26,7 @@ interface ConsolidationRow {
   final_grade: unknown;
   remark: string | null;
   record_status: 'verified' | 'corrected' | 'superseded' | null;
-  grade_status: 'received' | 'missing' | 'not_enrolled';
+  grade_status: 'received' | 'missing' | 'missing_grade' | 'not_enrolled';
   verified_at: string | null;
 }
 
@@ -270,10 +270,16 @@ export function AdviserConsolidationPage() {
                       if (grade.grade_status === 'missing') {
                         return <td key={offeringId} className="px-3 py-3 text-xs font-medium text-amber-700">Awaiting ECR</td>;
                       }
+                      const quarterSummary = Object.entries(grade.quarterly_grades ?? {})
+                        .map(([label, value]) => label + ': ' + displayGrade(value))
+                        .join(' · ');
                       return (
                         <td key={offeringId} className="px-3 py-3 tabular-nums">
                           <span className="inline-flex items-center gap-2">
-                            <span>{displayGrade(grade.final_grade)}</span>
+                            <span className="min-w-0">
+                              <span className={grade.grade_status === 'missing_grade' ? 'block text-xs font-medium text-amber-700' : 'block'}>{grade.grade_status === 'missing_grade' ? 'Final grade missing' : displayGrade(grade.final_grade)}</span>
+                              {quarterSummary && <span className="mt-1 block whitespace-normal text-[11px] text-ink-muted">{quarterSummary}</span>}
+                            </span>
                             <button
                               type="button"
                               title="Request grade correction"
