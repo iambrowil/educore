@@ -124,6 +124,7 @@ begin
     case
       when se.enrollment_status is null then 'not_enrolled'
       when gr.id is null then 'missing'
+      when gr.final_grade is null then 'missing_grade'
       when gr.record_status in ('verified', 'corrected') then 'received'
       else 'missing'
     end as grade_status,
