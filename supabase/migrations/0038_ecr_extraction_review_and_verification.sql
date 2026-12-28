@@ -209,12 +209,64 @@ begin
     v_row.school_id, v_row.id, v_previous, v_next, btrim(p_reason), v_actor, v_actor_role
   ) returning id into v_revision_id;
 
+
+  select
+    count(*) filter (where er.match_status in ('matched', 'manually_matched')),
+    count(*) filter (where er.match_status = 'possible_match'),
+    count(*) filter (where er.match_status = 'unmatched'),
+    count(*) filter (where er.match_status = 'duplicate'),
+    count(*) filter (where er.match_status = 'excluded')
+  into v_matched_count, v_possible_count, v_unmatched_count, v_duplicate_count, v_excluded_count
+  from public.ecr_extracted_rows er
+  where er.school_id = v_submission.school_id
+    and er.submission_id = v_submission.id;
+
+  select s.school_year_id into v_section_year
+  from public.sections s
+  where s.school_id = v_offering.school_id
+    and s.id = v_offering.section_id;
+
+  select
+    count(*),
+    coalesce(jsonb_agg(jsonb_build_object(
+      'student_id', sp.id,
+      'student_number', sp.student_number,
+      'display_name', concat_ws(' ', sp.first_name, sp.middle_name, sp.last_name, sp.suffix)
+    )), '[]'::jsonb)
+  into v_missing_count, v_missing_students
+  from public.student_section_enrollments sse
+  join public.student_profiles sp
+    on sp.school_id = sse.school_id and sp.id = sse.student_id
+  where sse.school_id = v_submission.school_id
+    and sse.section_id = v_offering.section_id
+    and sse.school_year_id = v_section_year
+    and sse.enrollment_status = 'active'
+    and not exists (
+      select 1 from public.ecr_extracted_rows er
+      where er.school_id = v_submission.school_id
+        and er.submission_id = v_submission.id
+        and er.matched_student_id = sse.student_id
+        and er.match_status in ('matched', 'manually_matched')
+    );
+
+  update public.ecr_submissions
+  set extraction_summary = extraction_summary || jsonb_build_object(
+    'matched_count', v_matched_count,
+    'possible_match_count', v_possible_count,
+    'unmatched_count', v_unmatched_count,
+    'duplicate_count', v_duplicate_count,
+    'excluded_count', v_excluded_count,
+    'missing_roster_count', v_missing_count,
+    'missing_roster_students', v_missing_students
+  )
+  where school_id = v_submission.school_id and id = v_submission.id;
+
   return v_revision_id;
 end;
 $fn$;
 
-revoke all on function public.review_ecr_extracted_row(uuid, text, text, text, uuid, jsonb, jsonb, text, text) from public, anon;
-grant execute on function public.review_ecr_extracted_row(uuid, text, text, text, uuid, jsonb, jsonb, text, text) to authenticated;
+revoke all on function public.review_ecr_extracted_row(uuid, text, text, text, uuid, jsonb, jsonb, text, text, boolean) from public, anon;
+grant execute on function public.review_ecr_extracted_row(uuid, text, text, text, uuid, jsonb, jsonb, text, text, boolean) to authenticated;
 
 create or replace function public.verify_ecr_submission(
   p_submission_id uuid,
