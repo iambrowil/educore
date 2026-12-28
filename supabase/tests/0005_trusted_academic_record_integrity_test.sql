@@ -23,12 +23,13 @@ begin
     raise exception 'FAIL: a client-facing audit-log insert policy remains enabled.';
   end if;
 
-  if not has_function_privilege(
-    'authenticated',
+  -- Migration 0033 withdraws authenticated access; test 0027 covers that state.
+  if has_function_privilege(
+    'anon',
     'public.revise_computed_result(uuid, text, numeric, numeric, text, jsonb, jsonb, text, text)',
     'EXECUTE'
   ) then
-    raise exception 'FAIL: authenticated users cannot execute the controlled revision RPC.';
+    raise exception 'FAIL: anonymous callers can execute the revision RPC.';
   end if;
 
   select prosecdef

@@ -15,7 +15,8 @@ Do not merge PR #19 as-is and do not copy its migration history wholesale. Its b
 | `0001`–`0029` | Existing product-aligned schema history | Older shared ancestry | Preserve; do not rewrite historical migrations. |
 | `0030` | PR #28: protected role/permission boundary | `0030_grading_engine_version_enforcement.sql` | Keep PR #28's WP1 migration. Do not port the obsolete grading-engine enforcement migration. |
 | `0031` | Reserved for WP2 school-admin lifecycle | `0031_grading_engine_approval_publication_checks.sql` | Use for WP2 on the product-aligned line. Do not port the obsolete grading-engine migration. |
-| `0032`–`0041` | Reserved for selectively ported PDF ECR capabilities | PR #19 PDF ECR migrations | Preserve the sequence only after each migration is reviewed and adapted to the approved permission/state model. Do not assume the current SQL is safe to merge. |
+| `0032`–`0033` | Used by WP2: event-trigger grant (0032), RPC audit hardening (0033) | PR #19 files with these numbers | Renumber on port. |
+| `0034`–`0041` | Reserved for selectively ported PDF ECR capabilities | PR #19 PDF ECR migrations | Preserve the sequence only after each migration is reviewed and adapted to the approved permission/state model. Do not assume the current SQL is safe to merge. |
 | `0042+` | Future additive work | Not part of the selected product baseline | Allocate after the selective ECR port and schema inventory are finalized. |
 
 PR #19 migration files identified:
