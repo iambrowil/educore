@@ -23,7 +23,9 @@ begin
 
   if v_definition not ilike '%student_section_enrollments%'
      or v_definition not ilike '%cross join offerings%'
-     or v_definition not ilike '%grade_status%' then
+     or v_definition not ilike '%grade_status%'
+     or v_definition not ilike '%missing_grade%'
+     or v_definition not ilike '%gr.final_grade is null%' then
     raise exception 'Adviser consolidation must be roster-first and report missing subject grades.';
   end if;
 
