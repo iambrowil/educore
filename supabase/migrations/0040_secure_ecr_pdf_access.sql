@@ -91,6 +91,7 @@ begin
   if not (
     private.has_permission(p_school_id, 'results.read_school')
     or private.has_permission(p_school_id, 'results.finalize')
+    or private.has_permission(p_school_id, 'results.revise')
     or (
       private.has_permission(p_school_id, 'results.read_advisory')
       and private.is_section_adviser(p_school_id, p_section_id)
@@ -117,7 +118,7 @@ begin
     and co.section_id = p_section_id
     and co.academic_period_id = p_academic_period_id
     and es.review_status <> 'superseded'
-  order by la.title, es.verified_at desc;
+  order by la.title, es.created_at desc;
 end;
 $fn$;
 
