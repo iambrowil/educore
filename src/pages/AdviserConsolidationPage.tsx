@@ -133,7 +133,6 @@ export function AdviserConsolidationPage() {
 
   useEffect(() => { void loadOptions(); }, [loadOptions]);
   useEffect(() => { void loadRows(); }, [loadRows]);
-  useEffect(() => { void loadSourceFiles(); }, [loadSourceFiles]);
 
   const sectionOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -213,6 +212,8 @@ export function AdviserConsolidationPage() {
       setOpeningFileId('');
     }
   };
+
+  useEffect(() => { void loadSourceFiles(); }, [loadSourceFiles]);
 
   const submitCorrectionRequest = async () => {
     if (!supabase || !correctionTarget?.grade_record_id || correctionReason.trim().length < 5) return;
