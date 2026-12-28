@@ -4,6 +4,12 @@
 
 begin;
 
+alter table public.ecr_extracted_rows
+  drop constraint if exists ecr_extracted_rows_match_status_check;
+alter table public.ecr_extracted_rows
+  add constraint ecr_extracted_rows_match_status_check
+  check (match_status in ('matched', 'possible_match', 'unmatched', 'duplicate', 'manually_matched', 'excluded'));
+
 create table if not exists public.ecr_extraction_row_revisions (
   id uuid primary key default gen_random_uuid(),
   school_id uuid not null references public.schools(id) on delete restrict,
@@ -54,7 +60,8 @@ create or replace function public.review_ecr_extracted_row(
   p_quarterly_grades jsonb,
   p_final_grade jsonb,
   p_remark text,
-  p_reason text
+  p_reason text,
+  p_exclude boolean default false
 )
 returns uuid
 language plpgsql
@@ -72,6 +79,13 @@ declare
   v_next_status text;
   v_previous jsonb;
   v_next jsonb;
+  v_matched_count integer;
+  v_possible_count integer;
+  v_unmatched_count integer;
+  v_duplicate_count integer;
+  v_excluded_count integer;
+  v_missing_count integer;
+  v_missing_students jsonb;
 begin
   if v_actor is null then
     raise exception 'Authentication is required.' using errcode = '42501';
@@ -122,7 +136,13 @@ begin
     raise exception 'This ECR submission is not available for extraction review.' using errcode = '23514';
   end if;
 
-  if p_matched_student_id is not null then
+  if p_exclude and p_matched_student_id is not null then
+    raise exception 'An excluded extraction row cannot be linked to a learner.' using errcode = '22023';
+  end if;
+
+  if p_exclude then
+    v_next_status := 'excluded';
+  elsif p_matched_student_id is not null then
     select s.school_year_id into v_section_year
     from public.sections s
     where s.school_id = v_offering.school_id
@@ -210,6 +230,7 @@ declare
   v_offering public.class_offerings%rowtype;
   v_actor_role text;
   v_row_count integer;
+  v_promotable_count integer;
   v_conflict_count integer;
 begin
   if v_actor is null then
@@ -240,11 +261,12 @@ begin
     raise exception 'Only an extracted ECR awaiting review can be verified.' using errcode = '23514';
   end if;
 
-  if coalesce((v_submission.extraction_summary ->> 'missing_roster_count')::integer, 0) > 0
-     or coalesce((v_submission.extraction_summary -> 'metadata_mismatch' ->> 'subject')::boolean, false)
-     or coalesce((v_submission.extraction_summary -> 'metadata_mismatch' ->> 'section')::boolean, false)
-     or coalesce((v_submission.extraction_summary -> 'metadata_mismatch' ->> 'gradingPeriod')::boolean, false) then
-    raise exception 'Resolve missing learners and subject, section, or grading-period mismatches before verification.' using errcode = '23514';
+  if (
+    coalesce((v_submission.extraction_summary -> 'metadata_mismatch' ->> 'subject')::boolean, false)
+    or coalesce((v_submission.extraction_summary -> 'metadata_mismatch' ->> 'section')::boolean, false)
+    or coalesce((v_submission.extraction_summary -> 'metadata_mismatch' ->> 'gradingPeriod')::boolean, false)
+  ) and v_actor_role <> 'administrator' then
+    raise exception 'A subject, section, or grading-period mismatch requires administrator review.' using errcode = '23514';
   end if;
 
   select count(*) into v_row_count
@@ -262,14 +284,30 @@ begin
     where er.school_id = v_submission.school_id
       and er.submission_id = v_submission.id
       and (
-        er.match_status not in ('matched', 'manually_matched')
-        or er.matched_student_id is null
+        er.match_status not in ('matched', 'manually_matched', 'excluded')
         or er.reviewed_by is null
         or er.reviewed_at is null
-        or (er.final_grade is null and er.quarterly_grades = '{}'::jsonb)
+        or (
+          er.match_status in ('matched', 'manually_matched')
+          and (
+            er.matched_student_id is null
+            or (er.final_grade is null and er.quarterly_grades = '{}'::jsonb)
+          )
+        )
+        or (er.match_status = 'excluded' and er.matched_student_id is not null)
       )
   ) then
-    raise exception 'Review every learner row, resolve every roster match, and provide at least one grade value before verification.' using errcode = '23514';
+    raise exception 'Review every extracted row. Resolve learner matches or explicitly exclude non-learner rows; matched rows need at least one grade value.' using errcode = '23514';
+  end if;
+
+  select count(*) into v_promotable_count
+  from public.ecr_extracted_rows er
+  where er.school_id = v_submission.school_id
+    and er.submission_id = v_submission.id
+    and er.match_status in ('matched', 'manually_matched');
+
+  if v_promotable_count = 0 then
+    raise exception 'There are no matched learner grade rows to verify.' using errcode = '23514';
   end if;
 
   select count(*) into v_conflict_count
@@ -280,7 +318,8 @@ begin
    and gr.student_id = er.matched_student_id
    and gr.record_status in ('verified', 'corrected')
   where er.school_id = v_submission.school_id
-    and er.submission_id = v_submission.id;
+    and er.submission_id = v_submission.id
+    and er.match_status in ('matched', 'manually_matched');
 
   if v_conflict_count > 0 then
     raise exception 'One or more learners already have a current verified grade for this subject offering. Resolve the existing submission before replacing it.' using errcode = '23514';
@@ -303,7 +342,8 @@ begin
     er.quarterly_grades, er.final_grade, er.remark, 'verified', 'pdf_ecr', v_actor, now()
   from public.ecr_extracted_rows er
   where er.school_id = v_submission.school_id
-    and er.submission_id = v_submission.id;
+    and er.submission_id = v_submission.id
+    and er.match_status in ('matched', 'manually_matched');
 
   insert into public.ecr_grade_record_revisions (
     school_id, grade_record_id, previous_values, new_values, reason, actor_profile_id, actor_role
@@ -334,7 +374,7 @@ begin
   where school_id = v_submission.school_id
     and id = v_submission.id;
 
-  return v_row_count;
+  return v_promotable_count;
 end;
 $fn$;
 
