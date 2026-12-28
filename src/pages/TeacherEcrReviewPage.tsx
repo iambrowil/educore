@@ -78,6 +78,7 @@ export function TeacherEcrReviewPage() {
   const [reason, setReason] = useState('');
   const [exclude, setExclude] = useState(false);
   const [verifyReason, setVerifyReason] = useState('');
+  const [replaceExisting, setReplaceExisting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [verifying, setVerifying] = useState(false);
@@ -106,6 +107,7 @@ export function TeacherEcrReviewPage() {
       const next = (data ?? []) as unknown as Submission[];
       setSubmissions(next);
       setSubmissionId((current) => next.some((item) => item.id === current) ? current : next.find((item) => item.review_status === 'needs_review')?.id ?? next[0]?.id ?? '');
+    setReplaceExisting(false);
     }
     setLoading(false);
   }, [schoolId, canReview]);
@@ -196,6 +198,7 @@ export function TeacherEcrReviewPage() {
     const { data, error: verifyError } = await supabase.rpc('verify_ecr_submission', {
       p_submission_id: selected.id,
       p_reason: verifyReason.trim(),
+      p_replace_existing: replaceExisting,
     });
     setVerifying(false);
     if (verifyError) {
@@ -204,6 +207,7 @@ export function TeacherEcrReviewPage() {
     }
     setNotice(String(data) + ' learner grade rows were verified. Missing roster learners remain visible as awaiting grades.');
     setVerifyReason('');
+    setReplaceExisting(false);
     await Promise.all([loadDetail(), loadSubmissions()]);
   };
 
@@ -294,8 +298,12 @@ export function TeacherEcrReviewPage() {
             {selected.review_status === 'needs_review' && <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
               <div className="flex items-center gap-2 font-semibold"><ShieldCheck className="h-4 w-4" />Verify reviewed submission</div>
               <p className="text-sm text-ink-secondary">Every extracted row must be reviewed, matched to a learner, or explicitly excluded. Missing roster learners remain visible as awaiting grades.</p>
+              {hasPermission('results.revise') && <label className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+                <input type="checkbox" checked={replaceExisting} onChange={(event) => setReplaceExisting(event.target.checked)} className="mt-1" />
+                <span><strong>Replace existing verified grades for this subject offering.</strong> This administrator-only action supersedes all current verified/corrected subject records for this offering and preserves their audit history. Use only for a complete replacement ECR.</span>
+              </label>}
               <label className="block text-xs font-semibold text-ink-secondary">Verification reason<textarea value={verifyReason} onChange={(event) => setVerifyReason(event.target.value)} rows={2} minLength={5} maxLength={1000} className="mt-1 w-full rounded-md border border-line bg-canvas p-3 text-sm font-normal text-ink" /></label>
-              <button type="button" onClick={() => void verify()} disabled={verifying || !canVerify || verifyReason.trim().length < 5} className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-navy px-4 text-sm font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-4 w-4" />{verifying ? 'Verifying…' : 'Verify subject ECR'}</button>
+              <button type="button" onClick={() => void verify()} disabled={verifying || !canVerify || verifyReason.trim().length < 5} className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-navy px-4 text-sm font-semibold text-white disabled:opacity-50"><CheckCircle2 className="h-4 w-4" />{verifying ? 'Verifying…' : replaceExisting ? 'Verify and replace current grades' : 'Verify subject ECR'}</button>
               {!canVerify && <p className="text-xs text-ink-muted">Review and save every row before verification is enabled.</p>}
             </section>}
           </>}
