@@ -268,6 +268,80 @@ $fn$;
 revoke all on function public.review_ecr_extracted_row(uuid, text, text, text, uuid, jsonb, jsonb, text, text, boolean) from public, anon;
 grant execute on function public.review_ecr_extracted_row(uuid, text, text, text, uuid, jsonb, jsonb, text, text, boolean) to authenticated;
 
+
+create or replace function public.get_ecr_review_roster(
+  p_submission_id uuid
+)
+returns table (
+  student_id uuid,
+  student_number text,
+  first_name text,
+  middle_name text,
+  last_name text,
+  suffix text
+)
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $fn$
+declare
+  v_submission public.ecr_submissions%rowtype;
+  v_offering public.class_offerings%rowtype;
+  v_school_year_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication is required.' using errcode = '42501';
+  end if;
+
+  select * into v_submission
+  from public.ecr_submissions
+  where id = p_submission_id;
+
+  if not found then
+    raise exception 'ECR submission was not found.' using errcode = 'P0002';
+  end if;
+
+  if not (
+    private.has_permission(v_submission.school_id, 'results.revise')
+    or private.is_ecr_subject_editor(v_submission.school_id, v_submission.class_offering_id)
+  ) then
+    raise exception 'Only the assigned subject teacher or an authorized administrator may access this roster.' using errcode = '42501';
+  end if;
+
+  select * into v_offering
+  from public.class_offerings
+  where school_id = v_submission.school_id
+    and id = v_submission.class_offering_id;
+
+  select s.school_year_id into v_school_year_id
+  from public.sections s
+  where s.school_id = v_offering.school_id
+    and s.id = v_offering.section_id;
+
+  return query
+  select
+    sp.id,
+    sp.student_number,
+    sp.first_name,
+    sp.middle_name,
+    sp.last_name,
+    sp.suffix
+  from public.student_section_enrollments sse
+  join public.student_profiles sp
+    on sp.school_id = sse.school_id and sp.id = sse.student_id
+  where sse.school_id = v_submission.school_id
+    and sse.section_id = v_offering.section_id
+    and sse.school_year_id = v_school_year_id
+    and sse.enrollment_status = 'active'
+    and sp.status = 'active'
+  order by sp.last_name, sp.first_name, sp.student_number;
+end;
+$fn$;
+
+revoke all on function public.get_ecr_review_roster(uuid) from public, anon;
+grant execute on function public.get_ecr_review_roster(uuid) to authenticated;
+
 create or replace function public.verify_ecr_submission(
   p_submission_id uuid,
   p_reason text
