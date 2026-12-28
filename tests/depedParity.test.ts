@@ -114,7 +114,8 @@ describe('versioned DepEd TLE 2024-25 calculation profile', () => {
   });
 
   it('uses the previous lower bound for a value in a table gap', () => {
-    expect(applyConversionScale(59.998, bands, 'lower_bound')?.value).toBe(75);
+    expect(applyConversionScale(59.998, bands, 'lower_bound')?.value).toBe(74);
+    expect(applyConversionScale(60, bands, 'lower_bound')?.value).toBe(75);
     expect(applyConversionScale(59.998, bands)).toBeNull();
   });
 
