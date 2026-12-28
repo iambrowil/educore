@@ -173,7 +173,7 @@ export function TeacherEcrUploadPage() {
             <div><dt className="text-ink-muted">Extraction state</dt><dd>{result.extractionStatus}</dd></div>
             <div><dt className="text-ink-muted">Review state</dt><dd>{result.reviewStatus}</dd></div>
           </dl>
-          <p className="text-xs text-ink-muted">The server-side extraction worker processes queued PDFs only when the school has explicitly enabled external Gemini processing and the required server secrets are configured. Teacher review and verified-grade promotion are still being built, so this upload does not yet populate the class consolidation.</p>
+          <p className="text-xs text-ink-muted">The extraction worker processes queued PDFs only when the school has explicitly enabled external Gemini processing and the required server secrets are configured. Next, open <a href="/teacher/ecr-review" className="font-semibold text-navy underline underline-offset-2">Review ECR</a> to match extracted rows against the enrolled class roster, correct any extraction errors, and submit the ECR for verification. Grades do not enter class consolidation until an authorized reviewer verifies them.</p>
         </section>
       )}
 
