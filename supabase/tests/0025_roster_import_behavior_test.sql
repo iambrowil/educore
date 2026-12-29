@@ -119,8 +119,8 @@ begin
 
   perform set_config('request.jwt.claim.sub', v_admin::text, true);
   select * into v_visible_row
-  from public.get_roster_import_rows(v_batch)
-  where id = v_row;
+  from public.get_roster_import_rows(v_batch) as rr
+  where rr.id = v_row;
   if v_visible_row.student_number is null then
     raise exception 'FAIL: administrator did not receive the resolved student number.';
   end if;
