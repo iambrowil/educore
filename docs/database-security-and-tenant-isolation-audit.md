@@ -16,7 +16,7 @@ Cross-school isolation held in the tests run. The weaknesses are **inside** a sc
 | F4 | P2 | Confirmed, fixed (0043) | Membership and role changes wrote no audit entry. |
 | F5 | P1 | Confirmed by code (PR #19), open | No independent verification: the assigned teacher can verify their own ECR submission. |
 | F6 | P1 | Confirmed by code (PR #19), open | External AI: the whole ECR PDF can be sent to Google Gemini under one server-wide flag (`ECR_GEMINI_EXTRACTION_ENABLED`, default false). No per-school opt-in, approver, terms version or revocation. **Keep it off.** |
-| F7 | P2 | Confirmed by code (PR #19), open | Every section adviser can open original subject ECR PDFs; product rule says only when specifically permitted. No download audit entry was found. |
+| F7 | P2 | Confirmed by code (PR #19), open | Every section adviser can open original subject ECR PDFs. `product-scope-pdf-records.md` allows this; a later brief says only when specifically permitted. Owner decision. No download audit entry was found. |
 | F8 | P2 | Confirmed by code (PR #19), open | No release/publish step for ECR grades; `revise_ecr_subject_grade_record` changes a verified value and re-marks it verified by the reviser, with no reapproval. Revision history is kept. |
 | F9 | P3 | Local only, verify hosted | `anon` keeps table privileges on the `ecr_*` tables under default grants (RLS still returns no rows). PR #19 tests 0027 and 0036 fail for this reason. Fix: explicit `revoke`. |
 
