@@ -46,6 +46,22 @@ begin
     end if;
   end loop;
 
+  if has_table_privilege('authenticated', 'public.roster_import_rows', 'SELECT') then
+    raise exception 'FAIL: authenticated clients can directly select roster identity columns.';
+  end if;
+
+  v_fn := to_regprocedure('public.get_roster_import_rows(uuid)');
+  if v_fn is null or has_function_privilege('anon', v_fn, 'EXECUTE')
+     or not has_function_privilege('authenticated', v_fn, 'EXECUTE') then
+    raise exception 'FAIL: role-aware roster row read RPC has incorrect existence or grants.';
+  end if;
+  v_def := pg_get_functiondef(v_fn);
+  if v_def not ilike '%case when v_admin then r.student_number else null%'
+     or v_def not ilike '%case when v_admin then r.existing_student_id else null%'
+     or v_def not ilike '%case when v_admin then r.match_override_reason else null%' then
+    raise exception 'FAIL: roster identity fields are not redacted for advisers.';
+  end if;
+
   v_def := pg_get_functiondef(to_regprocedure('public.submit_roster_import(uuid)'));
   if v_def not ilike '%source_kind%' or v_def not ilike '%roster_import_files%'
      or v_def not ilike '%pdf%' then
