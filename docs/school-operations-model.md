@@ -1,5 +1,7 @@
 # EduCore School Operations Model
 
+> **Partly superseded (2026-12-28).** Grade calculation and Excel-template content here is historical. See [product-scope-pdf-records.md](product-scope-pdf-records.md).
+
 Status: implementation guide for the first Manila-school deployment
 Target operating scale: approximately 200 learners, multiple grade levels/sections, and multiple teachers
 Architecture: one school initially; every operational record remains school-scoped for future multi-school use.

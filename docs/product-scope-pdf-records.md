@@ -1,5 +1,6 @@
 # EduCore Product Scope: PDF Records, Roster Intake & School Identity
 
+**This is the single authoritative product-scope reference.** Where another document differs, this one applies.  
 **Status:** Product-owner-approved direction (2026-12-28)  
 **Applies to:** New implementation work and review of existing ECR work  
 **Supersedes:** Excel-template-driven grading roadmap and manual-first student enrollment assumptions
