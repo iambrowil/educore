@@ -10,6 +10,8 @@ import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
   EnrollmentType,
+  GradeLevelRecord,
+  SchoolYearRecord,
   LearningAreaRecord,
   SectionRecord,
   StudentRecord,
@@ -27,6 +29,8 @@ interface StudentsTabProps {
   students: StudentRecord[];
   offerings: ClassOfferingRecord[];
   sections: SectionRecord[];
+  schoolYears: SchoolYearRecord[];
+  gradeLevels: GradeLevelRecord[];
   academicPeriods: AcademicPeriodRecord[];
   learningAreas: LearningAreaRecord[];
   subjectEnrollments: SubjectEnrollmentRecord[];
@@ -44,6 +48,8 @@ export function StudentsTab({
   students,
   offerings,
   sections,
+  schoolYears,
+  gradeLevels,
   academicPeriods,
   learningAreas,
   subjectEnrollments,
@@ -258,7 +264,16 @@ export function StudentsTab({
 
   return (
     <div className="space-y-8">
-      <RosterImportPanel students={students} canManage={!isLive || canManage} />
+      <RosterImportPanel
+        schoolId={schoolId}
+        isLive={isLive}
+        canManage={canManage}
+        students={students}
+        schoolYears={schoolYears}
+        gradeLevels={gradeLevels}
+        sections={sections}
+        onRefresh={onRefresh}
+      />
       {isLive && canManage && (
         <section className="rounded-lg border border-line bg-surface p-5">
           <h2 className="text-sm font-semibold text-ink">Invite a student to the portal</h2>
