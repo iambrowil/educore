@@ -61,30 +61,40 @@ export function RosterDraftReview({ batch, canManage, students, onChanged }: Ros
     setError(null);
     const failed: string[] = [];
     const unsaved = new Set<string>();
-    for (const row of rows.filter((candidate) => dirty.has(candidate.id))) {
-      const result = await updateRosterRow(row);
-      if (result.ok === false) {
-        unsaved.add(row.id);
-        failed.push(`Line ${row.line_number}: ${result.error}`);
+    try {
+      for (const row of rows.filter((candidate) => dirty.has(candidate.id))) {
+        const result = await updateRosterRow(row);
+        if (result.ok === false) {
+          unsaved.add(row.id);
+          failed.push(`Line ${row.line_number}: ${result.error}`);
+        }
       }
+      if (failed.length === 0) await load();
+      else {
+        // Keep failed edits on screen. Saved rows advance to their new version.
+        setRows((current) => current.map((row) => dirty.has(row.id) && !unsaved.has(row.id) ? { ...row, version: row.version + 1 } : row));
+        setDirty(unsaved);
+        setError(failed.join(' '));
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save roster corrections. Check your connection and retry.');
+    } finally {
+      setBusy(false);
     }
-    if (failed.length === 0) await load();
-    else {
-      // Keep failed edits on screen. Saved rows advance to their new version.
-      setRows((current) => current.map((row) => dirty.has(row.id) && !unsaved.has(row.id) ? { ...row, version: row.version + 1 } : row));
-      setDirty(unsaved);
-      setError(failed.join(' '));
-    }
-    setBusy(false);
   };
 
   const run = async (action: () => Promise<RosterResult<unknown>>) => {
     setBusy(true);
     setError(null);
-    const result = await action();
-    if (result.ok === false) setError(result.error);
-    else { await load(); await onChanged(); }
-    setBusy(false);
+    try {
+      const result = await action();
+      if (result.ok === false) setError(result.error);
+      else { await load(); await onChanged(); }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'The roster action failed. Check your connection and retry.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const approve = () => {
@@ -101,9 +111,13 @@ export function RosterDraftReview({ batch, canManage, students, onChanged }: Ros
 
   const viewFile = async () => {
     if (!filePath) return;
-    const result = await createRosterFileUrl(filePath);
-    if (result.ok === true) window.open(result.data, '_blank', 'noopener');
-    else setError(result.error);
+    try {
+      const result = await createRosterFileUrl(filePath);
+      if (result.ok === true) window.open(result.data, '_blank', 'noopener');
+      else setError(result.error);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not open the original PDF. Check your connection and retry.');
+    }
   };
 
   return (
