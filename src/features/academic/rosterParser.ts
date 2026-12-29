@@ -87,6 +87,5 @@ export function parseRosterText(text: string, format: RosterNameFormat): ParsedR
 export function rosterNameKey(row: Pick<ParsedRosterRow, 'firstName' | 'middleName' | 'lastName' | 'suffix'>): string {
   return [row.lastName, row.firstName, row.middleName, row.suffix]
     .map((part) => clean(part).toLocaleLowerCase())
-    .filter(Boolean)
     .join('|');
 }
