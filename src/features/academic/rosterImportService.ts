@@ -159,12 +159,13 @@ export async function fetchRosterDraft(batchId: string): Promise<RosterResult<{
     supabase.from('roster_import_events').select('id, row_id, action, reason, created_at').eq('batch_id', batchId).order('id'),
     supabase.from('roster_import_files').select('storage_path, original_filename').eq('batch_id', batchId).limit(1),
   ]);
-  const error = rows.ok === false ? { message: rows.error } : matches.error ?? events.error ?? files.error;
-  if (error) return failure(error as DbError);
+  if (rows.ok === false) return rows;
+  const error = matches.error ?? events.error ?? files.error;
+  if (error) return failure(error);
   return {
     ok: true,
     data: {
-      rows: rows.ok ? rows.data : [],
+      rows: rows.data,
       matches: (matches.data ?? []) as RosterMatch[],
       events: (events.data ?? []) as RosterEvent[],
       file: files.data?.[0] ?? null,
