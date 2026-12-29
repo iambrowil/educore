@@ -141,6 +141,9 @@ export async function fetchRosterBatches(schoolId: string): Promise<RosterResult
   return error ? failure(error) : { ok: true, data: (data ?? []) as RosterBatch[] };
 }
 
+export const fetchRosterRows = (batchId: string) =>
+  rpc<RosterDraftRow[]>('get_roster_import_rows', { p_batch_id: batchId });
+
 export async function fetchRosterDraft(batchId: string): Promise<RosterResult<{
   rows: RosterDraftRow[];
   matches: RosterMatch[];
@@ -151,17 +154,17 @@ export async function fetchRosterDraft(batchId: string): Promise<RosterResult<{
   const [rows, matches, events, files] = await Promise.all([
     // Identity columns are redacted by PostgreSQL for advisers. Never select
     // roster_import_rows directly from the client.
-    supabase.rpc('get_roster_import_rows', { p_batch_id: batchId }),
+    fetchRosterRows(batchId),
     supabase.rpc('roster_import_matches', { p_batch_id: batchId }),
     supabase.from('roster_import_events').select('id, row_id, action, reason, created_at').eq('batch_id', batchId).order('id'),
     supabase.from('roster_import_files').select('storage_path, original_filename').eq('batch_id', batchId).limit(1),
   ]);
-  const error = rows.error ?? matches.error ?? events.error ?? files.error;
-  if (error) return failure(error);
+  const error = rows.ok === false ? { message: rows.error } : matches.error ?? events.error ?? files.error;
+  if (error) return failure(error as DbError);
   return {
     ok: true,
     data: {
-      rows: (rows.data ?? []) as RosterDraftRow[],
+      rows: rows.ok ? rows.data : [],
       matches: (matches.data ?? []) as RosterMatch[],
       events: (events.data ?? []) as RosterEvent[],
       file: files.data?.[0] ?? null,
