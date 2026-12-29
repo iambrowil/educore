@@ -21,6 +21,7 @@ declare
   v_row_a uuid;
   v_row_b uuid;
   v_student uuid;
+  v_visible_row record;
   v_before_students integer;
   v_before_enrollments integer;
   v_added integer;
@@ -103,6 +104,26 @@ begin
   perform public.update_roster_import_row(
     v_row, 2, 'Ana', '', 'Dela Cruz', '', true, 'create_new', 'TEST-' || v_code, null, null
   );
+
+  -- The adviser may see workflow state but must not receive administrator
+  -- identity-resolution fields in the actual database response.
+  perform set_config('request.jwt.claim.sub', v_adviser::text, true);
+  select * into v_visible_row
+  from public.get_roster_import_rows(v_batch)
+  where id = v_row;
+  if v_visible_row.student_number is not null
+     or v_visible_row.existing_student_id is not null
+     or v_visible_row.match_override_reason is not null then
+    raise exception 'FAIL: adviser received a protected identity-resolution field.';
+  end if;
+
+  perform set_config('request.jwt.claim.sub', v_admin::text, true);
+  select * into v_visible_row
+  from public.get_roster_import_rows(v_batch)
+  where id = v_row;
+  if v_visible_row.student_number is null then
+    raise exception 'FAIL: administrator did not receive the resolved student number.';
+  end if;
 
   perform set_config('request.jwt.claim.sub', v_adviser::text, true);
   begin
