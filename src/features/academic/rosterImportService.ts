@@ -149,7 +149,9 @@ export async function fetchRosterDraft(batchId: string): Promise<RosterResult<{
 }>> {
   if (!supabase) return { ok: false, error: NOT_CONFIGURED };
   const [rows, matches, events, files] = await Promise.all([
-    supabase.from('roster_import_rows').select('*').eq('batch_id', batchId).order('line_number'),
+    // Identity columns are redacted by PostgreSQL for advisers. Never select
+    // roster_import_rows directly from the client.
+    supabase.rpc('get_roster_import_rows', { p_batch_id: batchId }),
     supabase.rpc('roster_import_matches', { p_batch_id: batchId }),
     supabase.from('roster_import_events').select('id, row_id, action, reason, created_at').eq('batch_id', batchId).order('id'),
     supabase.from('roster_import_files').select('storage_path, original_filename').eq('batch_id', batchId).limit(1),
