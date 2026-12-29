@@ -241,13 +241,6 @@ export function TemplateLabPage() {
           ))}
         </ol>
         <div className="flex flex-wrap items-center gap-3">
-          <Link
-            to="/grading-configurations"
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover"
-          >
-            Continue to grading configurations
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
           <Link to="/admin" className="text-xs font-medium text-navy underline underline-offset-2">Back to school workspace</Link>
         </div>
       </section>

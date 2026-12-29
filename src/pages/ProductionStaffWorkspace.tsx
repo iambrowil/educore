@@ -8,7 +8,6 @@ import {
   FileSpreadsheet,
   GraduationCap,
   Landmark,
-  Settings2,
   ShieldCheck,
   Users,
 } from 'lucide-react';
@@ -19,10 +18,8 @@ import { useAuth } from '../features/auth/AuthContext';
 import { AcademicStructurePage } from './AcademicStructurePage';
 import { GradeSubmissionReviewPage } from './GradeSubmissionReviewPage';
 import { TemplateLabPage } from './TemplateLabPage';
-import { TeacherGradebookPage } from './TeacherGradebookPage';
 import { ProductionAnnouncementsPage } from './ProductionAnnouncementsPage';
 import { ProductionPoliciesPage } from './ProductionPoliciesPage';
-import { ProductionGradingConfigurationsPage } from './ProductionGradingConfigurationsPage';
 
 function AccessDenied({ message }: { message: string }) {
   return (
@@ -85,10 +82,8 @@ function WorkspaceHome() {
   const displayName = profile?.display_name?.trim().split(/\s+/)[0] || 'there';
 
   const workspaceLinks: WorkspaceLink[] = [
-    { to: '/teacher/gradebook', title: 'My gradebooks', detail: 'Open assigned classes, enter assessment results, and prepare grades for submission.', permission: STAFF_ROUTE_PERMISSIONS['/teacher/gradebook'], icon: BookOpen, category: 'teaching', action: 'Open gradebook' },
     { to: '/grade-review', title: 'Grade review & publishing', detail: 'Review submitted class results, return work for correction, approve, and publish official records.', permission: STAFF_ROUTE_PERMISSIONS['/grade-review'], icon: ClipboardCheck, category: 'teaching', action: 'Review submissions' },
     { to: '/templates', title: 'ECR Template Lab', detail: 'Inspect macro-free Excel ECR files, review detected structure, and manage saved template versions.', permission: STAFF_ROUTE_PERMISSIONS['/templates'], icon: FileSpreadsheet, category: 'teaching', action: 'Open Template Lab' },
-    { to: '/grading-configurations', title: 'Grading rules', detail: 'Configure assessment approaches, weights, conversion scales, and approval versions.', permission: STAFF_ROUTE_PERMISSIONS['/grading-configurations'], icon: Settings2, category: 'teaching', action: 'Manage grading rules' },
     { to: '/academic', title: 'School operations', detail: 'Manage school years, curricula, subjects, sections, student records, teachers, and class offerings.', permission: STAFF_ROUTE_PERMISSIONS['/academic'], icon: Landmark, category: 'school', action: 'Open operations' },
     { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-wide announcements stored in the school workspace.', permission: STAFF_ROUTE_PERMISSIONS['/announcements'], icon: Bell, category: 'school', action: 'View announcements' },
     { to: '/policies', title: 'Policy registry', detail: 'Review policy references and maintain school-scoped policy drafts.', permission: STAFF_ROUTE_PERMISSIONS['/policies'], icon: ShieldCheck, category: 'school', action: 'Open policies' },
@@ -141,7 +136,7 @@ function WorkspaceHome() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">Teaching & assessment</p>
               <h2 className="mt-1 text-xl font-semibold">Your academic workspace</h2>
-              <p className="mt-1 text-sm text-ink-secondary">Grade entry, ECR setup, and academic review in one place.</p>
+              <p className="mt-1 text-sm text-ink-secondary">ECR setup and academic review in one place.</p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -167,7 +162,7 @@ function WorkspaceHome() {
         <section className="rounded-xl border border-line bg-surface p-6">
           <GraduationCap className="h-7 w-7 text-navy" aria-hidden="true" />
           <h2 className="mt-3 font-semibold">Your workspace is being prepared</h2>
-          <p className="mt-1 text-sm text-ink-secondary">Your account is connected, but no workspace modules are currently assigned to your role. Ask your school administrator to review your permissions.</p>
+          <p className="mt-1 text-sm text-ink-secondary">No modules are available for your role yet. Completed ECR upload is still being built. If you expected something here, ask your school administrator.</p>
         </section>
       )}
 
@@ -188,10 +183,8 @@ export function ProductionStaffWorkspace() {
         <Route path="/academic" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/academic'][0]}><AcademicStructurePage showSignOut={false} /></PermissionRoute>} />
         <Route path="/announcements" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/announcements']}><ProductionAnnouncementsPage /></PermissionAnyRoute>} />
         <Route path="/policies" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/policies'][0]}><ProductionPoliciesPage /></PermissionRoute>} />
-        <Route path="/grading-configurations" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/grading-configurations']}><ProductionGradingConfigurationsPage /></PermissionAnyRoute>} />
         <Route path="/templates" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/templates'][0]}><TemplateLabPage /></PermissionRoute>} />
         <Route path="/grade-review" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/grade-review'][0]}><GradeSubmissionReviewPage /></PermissionRoute>} />
-        <Route path="/teacher/gradebook" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/teacher/gradebook'][0]}><TeacherGradebookPage /></PermissionRoute>} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>
     </Routes>

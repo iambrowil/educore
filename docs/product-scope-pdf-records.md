@@ -73,6 +73,16 @@ The system must:
 - The responsible subject teacher or an authorized administrator may revise subject-grade values, subject to authorization and auditable change history.
 - Permissions must be enforced by server/API and database RLS/RPC boundaries, not only by hiding UI controls.
 
+### Account model (owner decision 2026-12-29; not implemented)
+
+- Schools see two account types: **Admin** (registrar, principal, school head, coordinator) and **Teacher**. Class adviser is an assignment on a teacher, not a third type.
+- An **Owner** (the school's owner) grants and removes admin privilege and can remove anyone's access, including an admin's.
+- A teacher with admin privilege switches between Teacher and Admin views. The switch changes what is shown; the database checks the granted permissions.
+- The **developer** super admin is separate, hidden from schools, and held only by the developer.
+- Advisers may download subject ECR PDFs. They may not change grades or other entries made by others without a specific permission.
+- Nobody verifies their own submission, admins and the Owner included.
+- First pilot: roster intake and ECR PDF filing, values typed manually, checked by a second person, no external AI.
+
 ## 6. School appearance designer
 
 Provide a school-scoped appearance/identity area for authorized administrators.

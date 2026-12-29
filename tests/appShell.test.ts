@@ -15,18 +15,19 @@ describe('production staff navigation', () => {
     expect(paths(buildNavigation(STAFF_NAV_ITEMS, can()))).toEqual(['/admin']);
   });
 
-  it('gives a teacher gradebooks but no review or management entries', () => {
-    expect(paths(buildNavigation(STAFF_NAV_ITEMS, can('assessments.manage_assigned')))).toEqual(['/admin', '/teacher/gradebook']);
+  it('offers no score entry or grading-rule screens, whatever the permissions', () => {
+    const all = paths(buildNavigation(STAFF_NAV_ITEMS, () => true));
+    expect(all).not.toContain('/teacher/gradebook');
+    expect(all).not.toContain('/grading-configurations');
   });
 
   it('combines multiple responsibilities', () => {
-    const groups = buildNavigation(STAFF_NAV_ITEMS, can('assessments.manage_assigned', 'results.finalize', 'templates.manage'));
+    const groups = buildNavigation(STAFF_NAV_ITEMS, can('results.finalize', 'templates.manage'));
     expect(groups.map((g) => g.heading)).toEqual(['My Workspace', 'ECR Digitization', 'Academic Records']);
-    expect(paths(groups)).toEqual(['/admin', '/templates', '/teacher/gradebook', '/grade-review']);
+    expect(paths(groups)).toEqual(['/admin', '/templates', '/grade-review']);
   });
 
   it('accepts any one of several permissions, like the route guard', () => {
-    expect(paths(buildNavigation(STAFF_NAV_ITEMS, can('grading.approve')))).toContain('/grading-configurations');
     expect(paths(buildNavigation(STAFF_NAV_ITEMS, can('school.manage')))).toContain('/announcements');
   });
 
@@ -41,10 +42,8 @@ describe('production staff navigation', () => {
       '/academic': ['academics.read'],
       '/announcements': ['academics.read', 'school.manage'],
       '/policies': ['policies.read'],
-      '/grading-configurations': ['grading.draft', 'grading.approve', 'policies.read'],
       '/templates': ['templates.manage'],
       '/grade-review': ['results.finalize'],
-      '/teacher/gradebook': ['assessments.manage_assigned'],
     });
   });
 

@@ -61,10 +61,8 @@ export const STAFF_ROUTE_PERMISSIONS = {
   '/academic': ['academics.read'],
   '/announcements': ['academics.read', 'school.manage'],
   '/policies': ['policies.read'],
-  '/grading-configurations': ['grading.draft', 'grading.approve', 'policies.read'],
   '/templates': ['templates.manage'],
   '/grade-review': ['results.finalize'],
-  '/teacher/gradebook': ['assessments.manage_assigned'],
 } as const satisfies Record<string, readonly string[]>;
 
 const staff = STAFF_ROUTE_PERMISSIONS;
@@ -75,9 +73,7 @@ export const STAFF_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Announcements', to: '/announcements', group: 'workspace', icon: Bell, anyPermission: staff['/announcements'] },
   { label: 'School Operations', to: '/academic', group: 'students', icon: GraduationCap, anyPermission: staff['/academic'] },
   { label: 'ECR Template Lab', to: '/templates', group: 'ecr', icon: FileSpreadsheet, anyPermission: staff['/templates'] },
-  { label: 'My Gradebooks', to: '/teacher/gradebook', group: 'academic', icon: BookOpenCheck, anyPermission: staff['/teacher/gradebook'] },
   { label: 'Grade Review', to: '/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: staff['/grade-review'] },
-  { label: 'Grading Rules', to: '/grading-configurations', group: 'management', icon: Settings2, anyPermission: staff['/grading-configurations'] },
   { label: 'Policy Registry', to: '/policies', group: 'management', icon: ShieldCheck, anyPermission: staff['/policies'] },
 ];
 
