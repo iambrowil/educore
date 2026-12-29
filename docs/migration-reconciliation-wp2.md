@@ -58,3 +58,8 @@ PR #19 migration files identified:
 - Use synthetic identities and records in all tests.
 - Keep migration authoring, non-production application, SQL/RLS execution, PR merge, and deployment as separate steps.
 - Production data and production deployment are not authorized by this work.
+
+
+## Update 2026-12-29
+
+`0043_hide_platform_owner_and_audit_role_changes.sql` and test `0037` are used by WP2 (0034-0041 ECR port, 0042 roster intake remain reserved).
