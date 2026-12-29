@@ -7,7 +7,7 @@ vi.mock('../../lib/supabase', () => ({
 }));
 
 import { parseRosterText } from './rosterParser';
-import { approveRosterImport, ROSTER_NOT_INSTALLED, saveRosterDraft } from './rosterImportService';
+import { approveRosterImport, fetchRosterRows, ROSTER_NOT_INSTALLED, saveRosterDraft } from './rosterImportService';
 
 const source = 'Dela Cruz, Juan D.';
 const draft = {
@@ -36,6 +36,13 @@ describe('roster import service', () => {
     const result = await saveRosterDraft({ ...draft, pdf: { name: 'r.pdf', data: new ArrayBuffer(4), sha256: 'a'.repeat(64) } });
     expect(result).toEqual({ ok: true, data: { id: 'batch', fileError: 'denied' } });
     expect(upload.mock.calls[0][0]).toBe(`school/batch/${'a'.repeat(64)}.pdf`);
+  });
+
+  it('loads roster rows through the role-aware redaction RPC', async () => {
+    const rows = [{ id: 'row', student_number: null, existing_student_id: null }];
+    rpc.mockResolvedValue({ data: rows, error: null });
+    expect(await fetchRosterRows('batch')).toEqual({ ok: true, data: rows });
+    expect(rpc.mock.calls[0]).toEqual(['get_roster_import_rows', { p_batch_id: 'batch' }]);
   });
 
   it('explains a missing migration instead of leaking a database error', async () => {
