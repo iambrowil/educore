@@ -109,8 +109,8 @@ begin
   -- identity-resolution fields in the actual database response.
   perform set_config('request.jwt.claim.sub', v_adviser::text, true);
   select * into v_visible_row
-  from public.get_roster_import_rows(v_batch)
-  where id = v_row;
+  from public.get_roster_import_rows(v_batch) as rr
+  where rr.id = v_row;
   if v_visible_row.student_number is not null
      or v_visible_row.existing_student_id is not null
      or v_visible_row.match_override_reason is not null then
