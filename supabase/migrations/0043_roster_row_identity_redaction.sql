@@ -28,9 +28,9 @@ declare
   v_batch public.roster_import_batches%rowtype;
   v_admin boolean;
 begin
-  select * into v_batch
-  from public.roster_import_batches
-  where id = p_batch_id;
+  select b.* into v_batch
+  from public.roster_import_batches b
+  where b.id = p_batch_id;
 
   if not found or auth.uid() is null
      or not private.can_edit_section_roster(v_batch.school_id, v_batch.section_id) then
