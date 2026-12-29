@@ -70,7 +70,8 @@ The system must:
 - Adviser roster-edit permission is independent from subject-grade editing permission and does not grant authority to approve school-wide identity changes or revise subject grades.
 - Class advisers may view live/partial/final consolidated grades, download subject-teacher ECR PDFs, generate/download approved documents and grading slips, and flag/request corrections.
 - Class advisers cannot directly revise subject-grade values.
-- The responsible subject teacher or an authorized administrator may revise subject-grade values, subject to authorization and auditable change history.
+- Only the assigned subject teacher may revise subject-grade values, with auditable change history (owner decision 2026-12-29; this replaces "or an authorized administrator").
+- If that teacher leaves, the school removes their access and assigns the class to a replacement or a temporary acting teacher, who then holds this right. The assignment records who made it, why, and its start and end dates. Admins get no standing right to edit grades.
 - Permissions must be enforced by server/API and database RLS/RPC boundaries, not only by hiding UI controls.
 
 ### Account model (owner decision 2026-12-29; not implemented)
