@@ -4,6 +4,7 @@ project_id = "educore-local-ci"
 port = 54322
 shadow_port = 54320
 major_version = 17
+password = "postgres"
 
 [db.seed]
 enabled = false
