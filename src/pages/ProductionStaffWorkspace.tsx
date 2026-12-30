@@ -19,6 +19,7 @@ import { AcademicStructurePage } from './AcademicStructurePage';
 import { GradeSubmissionReviewPage } from './GradeSubmissionReviewPage';
 import { TemplateLabPage } from './TemplateLabPage';
 import { ProductionAnnouncementsPage } from './ProductionAnnouncementsPage';
+import { StaffPage } from './StaffPage';
 import { ProductionPoliciesPage } from './ProductionPoliciesPage';
 
 function AccessDenied({ message }: { message: string }) {
@@ -82,6 +83,7 @@ function WorkspaceHome() {
   const displayName = profile?.display_name?.trim().split(/\s+/)[0] || 'there';
 
   const workspaceLinks: WorkspaceLink[] = [
+    { to: '/staff', title: 'Staff', detail: 'Remove a departed teacher\u2019s access and reassign their classes and advisories.', permission: STAFF_ROUTE_PERMISSIONS['/staff'], icon: Users, category: 'school', action: 'Manage staff' },
     { to: '/grade-review', title: 'Grade review & publishing', detail: 'Review submitted class results, return work for correction, approve, and publish official records.', permission: STAFF_ROUTE_PERMISSIONS['/grade-review'], icon: ClipboardCheck, category: 'teaching', action: 'Review submissions' },
     { to: '/templates', title: 'ECR Template Lab', detail: 'Inspect macro-free Excel ECR files, review detected structure, and manage saved template versions.', permission: STAFF_ROUTE_PERMISSIONS['/templates'], icon: FileSpreadsheet, category: 'teaching', action: 'Open Template Lab' },
     { to: '/academic', title: 'School operations', detail: 'Manage school years, curricula, subjects, sections, student records, teachers, and class offerings.', permission: STAFF_ROUTE_PERMISSIONS['/academic'], icon: Landmark, category: 'school', action: 'Open operations' },
@@ -184,6 +186,7 @@ export function ProductionStaffWorkspace() {
         <Route path="/announcements" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/announcements']}><ProductionAnnouncementsPage /></PermissionAnyRoute>} />
         <Route path="/policies" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/policies'][0]}><ProductionPoliciesPage /></PermissionRoute>} />
         <Route path="/templates" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/templates'][0]}><TemplateLabPage /></PermissionRoute>} />
+        <Route path="/staff" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/staff'][0]}><StaffPage /></PermissionRoute>} />
         <Route path="/grade-review" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/grade-review'][0]}><GradeSubmissionReviewPage /></PermissionRoute>} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>

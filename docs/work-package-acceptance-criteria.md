@@ -2,7 +2,7 @@
 
 Date: 2026-12-29. Companion to `master-implementation-roadmap.md`. A package is done only if it also meets the shared Definition of Done there.
 
-Each entry: **Problem / Now / Change / Touches / Depends / Accept / Not in scope.** Migration numbers are assigned when the branch is cut (next free: 0045). Completion evidence for all: PR link, CI run, SQL test output from `educore-preview`, screenshots for UI.
+Each entry: **Problem / Now / Change / Touches / Depends / Accept / Not in scope.** Migration numbers are assigned when the branch is cut (next free: 0046). Completion evidence for all: PR link, CI run, SQL test output from `educore-preview`, screenshots for UI.
 
 ## A. Foundation (S-M)
 - Problem: no lockfile, forked migrations, no SQL CI, auto-deploy.
@@ -29,6 +29,8 @@ Each entry: **Problem / Now / Change / Touches / Depends / Accept / Not in scope
 - Depends: B.
 - Accept: a suspended user's next request returns no school data; appointment needs two different people; each change appears in the viewer with actor.
 - Not: parent accounts.
+- Partly done (branch `feature/staff-offboarding`, migration 0045, test 0039): Staff screen to remove/restore a non-administrator's access and reassign classes and advisories, each with a required reason and audit entry. Tested on a local database and against a mocked backend only.
+- Still open: appointing accounts, Owner role and admin privilege (replaces the two-person rule above), removing administrators, staff without a teacher profile, audit viewer, decision on admins assigning classes to themselves.
 
 ## D. Roster intake and student records (M)
 - Problem: no approved import; no learner correction.

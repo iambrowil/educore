@@ -44,6 +44,7 @@ describe('production staff navigation', () => {
       '/policies': ['policies.read'],
       '/templates': ['templates.manage'],
       '/grade-review': ['results.finalize'],
+      '/staff': ['memberships.manage'],
     });
   });
 

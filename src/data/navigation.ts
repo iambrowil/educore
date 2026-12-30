@@ -6,7 +6,7 @@ import {
   FileSpreadsheet,
   FolderKanban,
   GraduationCap,
-  LayoutGrid,
+  LayoutGrid, Users,
   MessageSquareText,
   Settings2,
   ShieldCheck,
@@ -63,6 +63,7 @@ export const STAFF_ROUTE_PERMISSIONS = {
   '/policies': ['policies.read'],
   '/templates': ['templates.manage'],
   '/grade-review': ['results.finalize'],
+  '/staff': ['memberships.manage'],
 } as const satisfies Record<string, readonly string[]>;
 
 const staff = STAFF_ROUTE_PERMISSIONS;
@@ -74,6 +75,7 @@ export const STAFF_NAV_ITEMS: readonly NavItem[] = [
   { label: 'School Operations', to: '/academic', group: 'students', icon: GraduationCap, anyPermission: staff['/academic'] },
   { label: 'ECR Template Lab', to: '/templates', group: 'ecr', icon: FileSpreadsheet, anyPermission: staff['/templates'] },
   { label: 'Grade Review', to: '/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: staff['/grade-review'] },
+  { label: 'Staff', to: '/staff', group: 'management', icon: Users, anyPermission: staff['/staff'] },
   { label: 'Policy Registry', to: '/policies', group: 'management', icon: ShieldCheck, anyPermission: staff['/policies'] },
 ];
 
@@ -95,6 +97,7 @@ export function devNavItems(options: { enableTemplates: boolean; unreadAnnouncem
 }
 
 export const ROUTE_TITLES: Record<string, string> = {
+  '/staff': 'Staff',
   '/': 'Dashboard',
   '/gradebook': 'Gradebook Sandbox',
   '/teacher/gradebook': 'Class Gradebook',
