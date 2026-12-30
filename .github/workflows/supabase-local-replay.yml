@@ -1,0 +1,205 @@
+name: Supabase Disposable Local Replay
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+      - "feature/**"
+      - "fix/**"
+      - "test/**"
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-local-replay.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/**"
+      - ".github/workflows/supabase-local-replay.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-local-replay-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    name: Fresh local migration replay and SQL tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SUPABASE_TELEMETRY_DISABLED: "true"
+      LOCAL_DB_URL: postgresql://postgres:postgres@127.0.0.1:54322/postgres
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Install pinned Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: 3.8.0
+
+      - name: Start an empty local Supabase stack
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          # Supabase CLI startup can apply project migrations. Park this repository's
+          # migration directory while the disposable local services are initialized,
+          # then restore it before applying each migration explicitly at its test checkpoint.
+          parked_dir="$RUNNER_TEMP/educore-migrations"
+          test -d supabase/migrations
+          test ! -e "$parked_dir"
+
+          mv supabase/migrations "$parked_dir"
+          mkdir -p supabase/migrations
+
+          restore_migrations() {
+            rmdir supabase/migrations 2>/dev/null || true
+            mv "$parked_dir" supabase/migrations
+          }
+          trap restore_migrations EXIT
+
+          supabase start --exclude studio,mailpit,edge-runtime,logflare,vector,supavisor,kong,postgrest,postgres-meta,realtime
+
+          restore_migrations
+          trap - EXIT
+
+      - name: Apply migrations and run SQL integrity tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          run_sql() {
+            local file="$1"
+            echo "::group::$file"
+            psql "$LOCAL_DB_URL" --no-psqlrc --set ON_ERROR_STOP=1 --file "$file"
+            echo "::endgroup::"
+          }
+
+          # Identity foundation
+          run_sql supabase/migrations/0001_extensions_and_private_security.sql
+          run_sql supabase/migrations/0002_identity_schools_and_rbac.sql
+          run_sql supabase/migrations/0003_rls_helpers_and_identity_policies.sql
+          run_sql supabase/tests/0001_identity_rls_isolation_test.sql
+
+          # Academic structure and tenant-scoped roster
+          run_sql supabase/migrations/0004_academic_calendar_and_curriculum.sql
+          run_sql supabase/migrations/0005_people_assignments_and_enrollments.sql
+          run_sql supabase/migrations/0006_academic_rls_and_lrn_policies.sql
+          run_sql supabase/tests/0002_academic_rls_isolation_test.sql
+
+          # Template lab, grading engine, and trusted results
+          run_sql supabase/migrations/0007_excel_template_lab_and_storage.sql
+          run_sql supabase/tests/0003_template_lab_rls_test.sql
+          run_sql supabase/migrations/0008_policies_and_grading_configs.sql
+          run_sql supabase/migrations/0009_hybrid_assessments.sql
+          run_sql supabase/migrations/0010_results_revisions_and_audit.sql
+          run_sql supabase/migrations/0011_school_hub_chat_announcements.sql
+          run_sql supabase/migrations/0012_trusted_academic_record_integrity.sql
+          run_sql supabase/tests/0004_grading_and_results_rls_test.sql
+          run_sql supabase/tests/0005_trusted_academic_record_integrity_test.sql
+
+          # Grade submission and publication workflow
+          run_sql supabase/migrations/0013_teacher_grade_submission_review.sql
+          run_sql supabase/tests/0006_grade_submission_review_integrity_test.sql
+          run_sql supabase/migrations/0014_published_report_portal_metadata.sql
+          run_sql supabase/tests/0007_published_report_portal_metadata_test.sql
+          run_sql supabase/migrations/0015_grade_reviewer_role_boundary.sql
+          run_sql supabase/tests/0008_grade_reviewer_role_boundary_test.sql
+          run_sql supabase/migrations/0016_grading_config_review_workflow.sql
+          run_sql supabase/tests/0009_grading_config_review_workflow_test.sql
+          run_sql supabase/migrations/0017_template_mapping_identity.sql
+          run_sql supabase/tests/0010_template_mapping_cell_uniqueness_test.sql
+          run_sql supabase/migrations/0018_template_mapping_reviewer_attribution.sql
+          run_sql supabase/tests/0011_template_mapping_reviewer_attribution_test.sql
+          run_sql supabase/migrations/0019_grading_config_submission_integrity.sql
+          run_sql supabase/tests/0012_grading_config_submission_integrity_test.sql
+          run_sql supabase/migrations/0020_announcement_author_attribution.sql
+          run_sql supabase/tests/0013_announcement_author_attribution_test.sql
+          run_sql supabase/migrations/0021_report_snapshot_draft_insert_boundary.sql
+          run_sql supabase/tests/0014_report_snapshot_draft_insert_boundary_test.sql
+
+          # Student-data visibility and progression
+          run_sql supabase/migrations/0022_unpublished_academic_data_staff_only.sql
+          run_sql supabase/tests/0015_unpublished_academic_data_staff_only_test.sql
+          run_sql supabase/migrations/0023_report_snapshot_pgcrypto_schema_fix.sql
+          run_sql supabase/migrations/0024_student_progression_decisions.sql
+          run_sql supabase/migrations/0025_student_progression_decision_privileges.sql
+          run_sql supabase/migrations/0026_atomic_student_enrollment.sql
+          run_sql supabase/tests/0016_student_guardian_report_snapshot_rls_runtime_test.sql
+          run_sql supabase/tests/0017_grade_submission_reviewer_publication_guardrails_test.sql
+          run_sql supabase/tests/0018_grade_workflow_state_machine_test.sql
+          run_sql supabase/tests/0019_student_progression_decisions_test.sql
+          run_sql supabase/tests/0020_atomic_student_enrollment_test.sql
+
+          # Existing-student placement, section transfer, and bulk progression
+          run_sql supabase/migrations/0027_existing_student_section_placement.sql
+          run_sql supabase/tests/0021_existing_student_section_placement_test.sql
+          run_sql supabase/migrations/0028_atomic_student_section_transfer.sql
+          run_sql supabase/tests/0022_atomic_student_section_transfer_test.sql
+          run_sql supabase/migrations/0029_atomic_bulk_student_progression.sql
+          run_sql supabase/tests/0023_atomic_bulk_student_progression_test.sql
+
+      - name: Assert final schema and critical RLS boundaries
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          psql "$LOCAL_DB_URL" --no-psqlrc --set ON_ERROR_STOP=1 <<'SQL'
+          do $$
+          declare
+            required_table text;
+          begin
+            foreach required_table in array array[
+              'public.schools',
+              'public.grade_submission_batches',
+              'public.report_snapshots',
+              'public.student_progression_decisions'
+            ]
+            loop
+              if to_regclass(required_table) is null then
+                raise exception 'Required table missing after replay: %', required_table;
+              end if;
+            end loop;
+
+            if not (
+              select c.relrowsecurity
+              from pg_class c
+              where c.oid = 'public.schools'::regclass
+            ) then
+              raise exception 'RLS is not enabled on public.schools';
+            end if;
+
+            if not (
+              select c.relrowsecurity
+              from pg_class c
+              where c.oid = 'public.grade_submission_batches'::regclass
+            ) then
+              raise exception 'RLS is not enabled on public.grade_submission_batches';
+            end if;
+
+            if not (
+              select c.relrowsecurity
+              from pg_class c
+              where c.oid = 'public.student_progression_decisions'::regclass
+            ) then
+              raise exception 'RLS is not enabled on public.student_progression_decisions';
+            end if;
+          end
+          $$;
+          SQL
+
+      - name: Stop disposable local Supabase stack
+        if: always()
+        shell: bash
+        run: supabase stop --no-backup
