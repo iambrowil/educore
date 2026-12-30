@@ -2,7 +2,7 @@
 
 Date: 2026-12-29. Companion to `master-implementation-roadmap.md`. A package is done only if it also meets the shared Definition of Done there.
 
-Each entry: **Problem / Now / Change / Touches / Depends / Accept / Not in scope.** Migration numbers are assigned when the branch is cut (next free: 0044). Completion evidence for all: PR link, CI run, SQL test output from `educore-preview`, screenshots for UI.
+Each entry: **Problem / Now / Change / Touches / Depends / Accept / Not in scope.** Migration numbers are assigned when the branch is cut (next free: 0045). Completion evidence for all: PR link, CI run, SQL test output from `educore-preview`, screenshots for UI.
 
 ## A. Foundation (S-M)
 - Problem: no lockfile, forked migrations, no SQL CI, auto-deploy.

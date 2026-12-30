@@ -75,7 +75,7 @@ A, B, C, D, E, F, G, H, J. Deferred: parent portal, analytics, external AI, atte
 
 ## 8. Decisions (2026-12-29)
 
-- D1 Hide score entry and grading rules: **yes** (production screens hidden; endpoint and database writes still accept calls, package F).
+- D1 Hide score entry and grading rules: **yes** (production screens hidden; submit endpoint returns 410 and migration 0044 blocks score, result and grading-rule writes; not applied to any hosted database).
 - D2 Protected roles: **the Owner grants admin privilege**. Package C must implement this; it replaces the two-person appointment in WP2, so decide before PR #29 merges.
 - D3 Advisers download subject ECR PDFs: **yes**; no changes to others' entries without permission. Audit item F7 is closed; download auditing remains.
 - D4 External AI extraction: open, not needed for the pilot. Keep off.

@@ -32,9 +32,10 @@ begin
     raise exception 'FAIL: assigned-teacher preflight authorization is not executable by authenticated callers.';
   end if;
 
-  if not has_function_privilege('authenticated', 'public.submit_grade_batch(uuid, uuid, jsonb)', 'EXECUTE')
+  -- submit_grade_batch was retired by 0044; review of earlier batches remains.
+  if has_function_privilege('authenticated', 'public.submit_grade_batch(uuid, uuid, jsonb)', 'EXECUTE')
      or not has_function_privilege('authenticated', 'public.review_grade_submission(uuid, text, text)', 'EXECUTE') then
-    raise exception 'FAIL: authenticated users cannot execute the controlled submission/review RPCs.';
+    raise exception 'FAIL: submission must be retired and review must stay executable.';
   end if;
 
   select prosecdef into v_preflight_definer
