@@ -7,6 +7,11 @@
 --   - Do NOT run in a shared production schema without verifying Migrations 0001–0006 first.
 
 begin;
+-- Migration 0030 onwards forbids assigning school_admin directly. This fixture
+-- needs a ready-made admin, so the guard is switched off only inside this
+-- rolled-back transaction. The guard itself is tested in 0024 and 0025.
+alter table public.membership_roles disable trigger trg_membership_roles_protect_school_admin;
+
 
 do $$
 declare
