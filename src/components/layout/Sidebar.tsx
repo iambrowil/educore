@@ -9,6 +9,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   UserRound,
+  Users,
   X,
 } from 'lucide-react';
 import { NAVIGATION_GROUPS, type NavItemConfig } from '../../data/navigation';
@@ -36,6 +37,8 @@ function renderNavIcon(iconKey: NavItemConfig['iconKey']) {
       return <FileSpreadsheet className={iconClass} aria-hidden="true" />;
     case 'account':
       return <UserRound className={iconClass} aria-hidden="true" />;
+    case 'roster':
+      return <Users className={iconClass} aria-hidden="true" />;
   }
 }
 
