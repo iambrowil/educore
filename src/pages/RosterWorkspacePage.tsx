@@ -14,6 +14,7 @@ const SAMPLE_NAMES = ['Dela Cruz, Andrea M.','Santos, Miguel R.','Reyes, Sofia L
 const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 const parseName = (value: string) => value.replace(/^\s*\d+[.)]\s*/, '').trim();
 const isValidNameFormat = (value: string) => /^[^,]+,\s*[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*)*(?:\s+[\p{L}]\.)?$/u.test(value.trim());
+const csvCell = (value: string) => { const safeValue = /^[\\s]*[=+@-]/.test(value) ? "'" + value : value; return '\"' + safeValue.replace(/\"/g, '\"\"') + '\"'; };
 
 export function RosterWorkspacePage() {
   const { isAdmin, settings } = useSchool();
@@ -37,7 +38,7 @@ export function RosterWorkspacePage() {
   const issueCount = issueIds.size;
   const readyCount = rows.length - issueCount;
   const updateRow = (id: string, name: string) => {
-    setRows((current) => current.map((row) => row.id === id ? { ...row, name, status: 'draft' } : row));
+    setRows((current) => current.map((row) => row.id === id ? { ...row, name, status: 'draft' } : { ...row, status: 'draft' }));
     setApproved(false);
     setNotice('');
   };
@@ -45,18 +46,18 @@ export function RosterWorkspacePage() {
     event.preventDefault();
     const names = bulkText.split(/\r?\n/).map(parseName).filter(Boolean);
     if (!names.length) { setNotice('Paste at least one learner name, one per line.'); return; }
-    setRows((current) => [...current, ...names.map((name) => ({ id: crypto.randomUUID(), name, status: 'draft' as const, sourceLine: name }))]);
+    setRows((current) => [...current.map((row) => ({ ...row, status: 'draft' as const })), ...names.map((name) => ({ id: crypto.randomUUID(), name, status: 'draft' as const, sourceLine: name }))]);
     setBulkText('');
     setApproved(false);
     setNotice(`Added ${names.length} draft learner record(s). Review duplicates before approval.`);
   };
   const addOne = () => {
-    setRows((current) => [...current, { id: crypto.randomUUID(), name: '', status: 'needs_review', sourceLine: '' }]);
+    setRows((current) => [...current.map((row) => ({ ...row, status: 'draft' as const })), { id: crypto.randomUUID(), name: '', status: 'needs_review', sourceLine: '' }]);
     setApproved(false);
     setNotice('A blank draft row was added. Enter the learner name before approval.');
   };
   const removeRow = (id: string) => {
-    setRows((current) => current.filter((row) => row.id !== id));
+    setRows((current) => current.filter((row) => row.id !== id).map((row) => ({ ...row, status: 'draft' as const })));
     setApproved(false);
   };
   const approveDraft = () => {
@@ -69,7 +70,7 @@ export function RosterWorkspacePage() {
     setNotice('Demo approval completed in this browser session only. No school roster was saved or uploaded.');
   };
   const downloadCsv = () => {
-    const csv = ['School Year,Grade,Section,Learner Name,Status', ...rows.map((row) => [schoolYear, grade, section, row.name, row.status].map((value) => `"${String(value).replace(/"/g, '""')}"`).join(','))].join('\n');
+    const csv = ['School Year,Grade,Section,Learner Name,Status', ...rows.map((row) => [schoolYear, grade, section, row.name, row.status].map((value) => csvCell(String(value))).join(','))].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -96,9 +97,9 @@ export function RosterWorkspacePage() {
       <section className="rounded-xl border border-line bg-surface p-5">
         <div className="mb-4 flex items-center gap-2"><ClipboardList className="h-5 w-5 text-navy" /><h2 className="text-base font-semibold text-ink">Class details</h2></div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-xs font-semibold text-ink-secondary">School year<select value={schoolYear} onChange={(event) => { setSchoolYear(event.target.value); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{SCHOOL_YEARS.map((year) => <option key={year}>{year}</option>)}</select></label>
-          <label className="text-xs font-semibold text-ink-secondary">Grade level<select value={grade} onChange={(event) => { setGrade(event.target.value as GradeLevel); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{GRADE_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
-          <label className="text-xs font-semibold text-ink-secondary">Section<select value={section} onChange={(event) => { setSection(event.target.value); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{SECTIONS.map((name) => <option key={name}>{name}</option>)}</select></label>
+          <label className="text-xs font-semibold text-ink-secondary">School year<select value={schoolYear} onChange={(event) => { setSchoolYear(event.target.value); setRows((current) => current.map((row) => ({ ...row, status: 'draft' }))); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{SCHOOL_YEARS.map((year) => <option key={year}>{year}</option>)}</select></label>
+          <label className="text-xs font-semibold text-ink-secondary">Grade level<select value={grade} onChange={(event) => { setGrade(event.target.value as GradeLevel); setRows((current) => current.map((row) => ({ ...row, status: 'draft' }))); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{GRADE_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
+          <label className="text-xs font-semibold text-ink-secondary">Section<select value={section} onChange={(event) => { setSection(event.target.value); setRows((current) => current.map((row) => ({ ...row, status: 'draft' }))); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{SECTIONS.map((name) => <option key={name}>{name}</option>)}</select></label>
         </div>
       </section>
 
