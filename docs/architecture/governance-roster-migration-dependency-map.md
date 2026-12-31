@@ -383,3 +383,31 @@ The preview has integrity triggers that are independent of the rejected grade en
 ### 13.5 Last-Admin trigger
 
 private.guard_last_school_admin() currently protects against removing/deactivating the last active school_admin membership/role. This is not the chosen Owner lifecycle model. Retain the general anti-lockout invariant but replace the authority model so the school has exactly one active Owner and a defined recovery route; do not blindly carry the last-Admin trigger forward as the Owner guard.
+
+
+## 14. Local replay workflow coverage gap
+
+The checked-in workflow at .github/workflows/supabase-local-replay.yml on test/supabase-local-replay:
+- starts a disposable Supabase stack;
+- explicitly applies only migrations 0001–0029;
+- runs 23 SQL tests interleaved with the base migrations;
+- asserts a small final set of base tables and RLS enabled on schools, grade_submission_batches, and student_progression_decisions.
+
+It does **not** apply or test:
+- WP1 0030 protected role boundaries;
+- WP2 0031–0033 Admin lifecycle and hardening;
+- ECR 0030–0041;
+- Staff 0044–0045;
+- Roster 0042–0043;
+- the proposed governance/Owner/license/recovery/support model.
+
+Therefore the earlier passing local replay proves the base 0001–0029 chain only. It cannot be used as a preview-equivalent schema snapshot and does not test the branch-collision resolution.
+
+### Required test-workflow evolution (design only)
+
+Before G1 is considered safe:
+1. Establish one canonical, non-colliding migration sequence that starts from the exact baseline and preserves the already-applied preview migrations.
+2. Add a disposable replay profile for the proposed combined chain; do not merge branch migration directories wholesale.
+3. Add catalog assertions for table/default/function/sequence grants, RLS policies, SECURITY DEFINER EXECUTE, trigger presence, Storage policies, and license enforcement.
+4. Add negative SQL tests for the Owner lifecycle, no super-admin bypass, Admin self-assignment, protected permission escalation, Teacher-role-only revocation, roster delegation, three-person grade correction, verified-grade immutability, and suspended-license denial.
+5. Keep frontend CI, base SQL replay, and combined governance security replay as separate named checks so a green app build is not mistaken for a green authorization model.
