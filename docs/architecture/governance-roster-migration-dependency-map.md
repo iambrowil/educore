@@ -199,3 +199,31 @@ The preview has enough real schema state to prove that the next task is not simp
 - differences between preview and clean local replay.
 
 **No G1 SQL is ready yet.** The table privilege issue and current roster SECURITY DEFINER authority must be handled in the design and negative tests before any write migration is drafted.
+
+
+## 9. Additional preview grade-workflow findings (2026-12-31)
+
+The preview contains the legacy computed-grade submission workflow, not the proposed ECR record tables:
+
+- Present: `grade_submission_batches` and `grade_submission_events`.
+- Absent: the five `ecr_*` tables listed in section 8.1.
+- Preview's global role-permission rows show `principal` has both `results.finalize` and `results.revise`. `teacher` has `assessments.manage_assigned` but not `results.finalize` in the inspected preview role map. This differs from the untouched base 0002 seed and demonstrates that preview's applied WP1 changes matter.
+- The active `membership_roles_insert_admin` policy still allows a `memberships.manage` holder to assign any non-`school_admin`, non-platform role in scope; it does not exclude `principal`. This means the special grade permissions can still be reached by assigning the Principal role through the generic membership role path.
+
+### Authenticated SECURITY DEFINER grade RPCs still present
+
+The following public functions are owned by `postgres`, SECURITY DEFINER, configured with `search_path=public, pg_temp`, and have authenticated EXECUTE grants in preview:
+
+- `submit_grade_batch(uuid,uuid,jsonb)`: requires `assessments.manage_assigned` and an assigned teacher relationship, then creates a legacy computed-grade submission batch and events.
+- `review_grade_submission(uuid,text,text)`: requires `results.finalize` and prevents the original submitter from reviewing their own batch, but the inspected body does not additionally require the reviewer to be assigned to that class offering.
+- `publish_grade_submission(uuid)`: requires `results.finalize`, but the inspected body does not additionally require the publisher to be assigned to that class offering.
+- `revise_computed_result(uuid,text,numeric,numeric,text,jsonb,jsonb,text,text)`: requires `results.revise` and allows a revision of finalized/revised computed results with a reason and snapshot.
+
+Implications:
+- The preview has not applied the Staff 0044 direct-grade-write freeze: authenticated execution of `submit_grade_batch` remains present.
+- The preview has not applied WP2 0033's revoke of authenticated execution on `revise_computed_result`: authenticated execution remains present.
+- The legacy submission/review/publish/revision path is not the selected pilot workflow. It must be frozen or replaced deliberately, not silently inherited into the ECR/manual-already-calculated-grade model.
+- The generic role assignment path plus the Principal permission map means a school membership manager can assign a role that carries grade finalization and revision powers. This must be blocked by the Owner-only grant model.
+- The functions' SECURITY DEFINER status and explicit EXECUTE grants make their internal checks the effective security boundary. No RPC was invoked during this audit.
+
+**Required G0/G2 action:** record these exact function signatures and grants in the migration test plan. Do not blindly replay Staff 0044 or WP2 0033; design the replacement against the chosen manual grade-entry / three-person correction / controlled-release model and test every old RPC after hardening.
