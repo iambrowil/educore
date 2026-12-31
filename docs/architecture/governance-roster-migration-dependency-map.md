@@ -227,3 +227,12 @@ Implications:
 - The functions' SECURITY DEFINER status and explicit EXECUTE grants make their internal checks the effective security boundary. No RPC was invoked during this audit.
 
 **Required G0/G2 action:** record these exact function signatures and grants in the migration test plan. Do not blindly replay Staff 0044 or WP2 0033; design the replacement against the chosen manual grade-entry / three-person correction / controlled-release model and test every old RPC after hardening.
+
+
+### 8.5 Sequence privileges
+
+Effective privilege checks also show both `anon` and `authenticated` have `USAGE`, `SELECT`, and `UPDATE` on:
+- `public.roster_import_events_id_seq`
+- `public.school_admin_appointment_events_id_seq`
+
+These sequence grants should be reviewed and revoked from client roles unless a specific approved RPC contract requires them. Sequence grants are separate from table RLS. The final G0 privilege inventory must include sequences and inherited/PUBLIC ACLs, not just tables.
