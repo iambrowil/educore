@@ -113,7 +113,37 @@ The WP2 0031 migration also grants the legacy `memberships.admin_appoint` permis
 - `private.prepare_report_snapshot()`: verifies authenticated actor matches `generated_by`, validates school consistency for school-year/period/student/offering, computes server-side SHA-256 payload checksum, and timestamps the snapshot. **Retain as an integrity pattern**, but ensure insert authorization requires the proper report/release capability and license state; current earlier policy allowed broad school readers to insert non-official snapshots.
 - `private.prevent_mutation()`: shared append-only trigger helper used by audit/revision/event records. **Retain** and keep trigger-only / non-callable from ordinary clients.
 
-## 10. Remaining G0 work
+
+## 11. Student enrollment, transfer, and progression RPCs — source: Staff 0024–0029
+
+These functions are present in the older Staff branch and are relevant because roster approval and class reassignment depend on their semantics. Their use of `academics.manage` is not automatically wrong for routine school-admin operations, but the helper currently inherits the platform-super-admin bypass and none of these functions centrally checks school license status.
+
+| Function | Current source behavior | Decision |
+|---|---|---|
+| `public.create_student_enrollment(...)` | Creates learner identity, optional LRN and optional homeroom enrollment atomically; requires `academics.manage`, and `students.manage_lrn` for LRN; locks section for capacity. | **Retain concept, rewrite authorization.** Keep atomicity and capacity locking. Require active licensed school and explicit school-scoped enrollment permission; validate school year/section and audit identity creation plus placement. LRN remains separately permissioned. |
+| `public.assign_existing_student_to_section(uuid,uuid,uuid)` | Requires `academics.manage`; verifies same-school active student/section, no existing active enrollment in that year, capacity lock, then creates enrollment. | **Retain concept, rewrite.** Add license and reasoned/audited placement. Confirm no stale or duplicate active enrollment under concurrency. |
+| `public.transfer_student_section(uuid,uuid,uuid)` | Requires `academics.manage`; locks target and source, closes source placement and creates destination placement, preserving history. | **Retain concept, rewrite.** User approved learner transfer as a distinct audited workflow. Require reason, actor, active license, same-school constraints, source/destination validity and a consistent lock order; audit before/after section IDs. |
+| `public.record_student_progression(...)` | Requires `academics.manage`; validates source/target school years and grade-level progression, capacity and duplicate target enrollment; writes decision and updates enrollment/student status. | **Retain concept, rewrite.** Add license and explicit progression permission, required reasons for exceptional decisions, immutable decision audit, idempotency/concurrency handling, and no cross-school IDs. |
+| `public.record_student_progression_batch(uuid,uuid,jsonb)` | SECURITY INVOKER wrapper validates 1–500 JSON items and unique source enrollment IDs, then calls the single-student RPC in one transaction. | **Retain only after review.** Validate all keys/types/lengths and duplicate student IDs, preserve all-or-nothing semantics, and ensure invoker table/function grants do not create an unintended direct-write path. |
+
+The single progression function is SECURITY DEFINER; the batch wrapper is SECURITY INVOKER. Do not classify every RPC as SECURITY DEFINER solely because it appears in a privileged workflow.
+
+### Legacy grade submission RPCs — source: Staff 0013
+
+- `public.assert_teacher_offering_submission(uuid,uuid)`: checks authenticated caller, `assessments.manage_assigned`, assigned-teacher relationship and no pending submission. **Retire from pilot grade flow.** The pilot is not a computed-grade engine; no legacy submission RPC should become a substitute for ECR filing/manual already-calculated grades.
+- `public.submit_grade_batch(uuid,uuid,jsonb)`: requires assigned-teacher permission and validates active offering, one published grading configuration, full learner coverage, unique result IDs and draft results before creating a batch. **Keep authenticated EXECUTE revoked** in the final pilot API. This accepts IDs for computed-result batches, not ECR PDF filing.
+- `public.review_grade_submission(uuid,text,text)`: legacy independent review transition. Preview inspection found it requires `results.finalize` and blocks the original submitter, but does not verify reviewer assignment to the offering. **Retire/replace** with the ECR review/three-actor process; never treat `results.finalize` alone as sufficient.
+- `public.publish_grade_submission(uuid)`: legacy publication transition. Preview inspection found `results.finalize` is checked but publisher is not additionally required to be assigned to the class offering. **Retire/replace** with explicit Owner-granted grade-release permission and release-scope checks.
+- `private.prevent_submitted_grade_evidence_change()`, `private.prevent_submitted_enrollment_change()`, `private.prevent_submitted_configuration_assignment_change()`, and `private.prevent_submitted_result_change()`: lock legacy assessment/configuration/enrollment/computed-result inputs while a batch is submitted. **Keep during compatibility/freeze.** Map all callers before retiring; they do not implement the ECR three-person correction lock.
+
+### Additional negative tests
+
+13. Enrollment, placement, transfer and progression RPCs reject suspended/unlicensed schools and cross-school identifiers.
+14. Teacher/class reassignment and learner transfer require reasoned immutable before/after audit records; no direct table update bypass.
+15. Bulk progression rejects duplicate learner/source enrollment, malformed JSON, over-capacity and stale concurrent state atomically.
+16. Legacy `submit_grade_batch`, `review_grade_submission`, and `publish_grade_submission` are unavailable to ordinary authenticated clients after the pilot freeze; grade release is handled only by the new explicit release capability.
+
+## 12. Remaining G0 work
 
 This review now covers the roster RPC family, Owner/Admin appointment lifecycle, ECR review/edit/verify/file access, and the legacy computed-grade revision/report integrity functions. It still does not complete the preview's 21-function public SECURITY DEFINER inventory. Still required:
 - Review student enrollment/progression and legacy grade submit/review/publish RPC definitions and their app call sites.
