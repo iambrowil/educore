@@ -95,10 +95,28 @@ SECURITY DEFINER is not itself a vulnerability. These functions execute with own
 11. Roster approval: duplicate student, active enrollment in another section, capacity race, concurrent approval and stale batch state all fail atomically.
 12. Legacy grade engine: authenticated callers cannot invoke revoked computed-grade submission/revision/publish paths outside the approved new workflow.
 
-## 8. Remaining G0 work
+## 8. Owner/Admin appointment source review — WP2 0031
 
-This tranche does not complete the 21-function inventory. Still required:
-- Review remaining public SECURITY DEFINER RPCs: Owner appointment request/approval, student enrollment/progression, legacy grade submit/review/publish, and any other public endpoints in the preview catalog.
+- `public.request_school_admin_appointment(uuid,uuid,text)`: requires `memberships.admin_appoint`, active school and active target membership, reason, and writes request/event. **Retire as an active workflow; preserve existing rows/events.** The two-person requester/approver model is superseded by the approved single-Owner grant lifecycle. Replace with Owner-only Admin appointment RPCs, single-use invitation semantics where applicable, and auditable grant/revoke/suspend.
+- `public.approve_school_admin_appointment(uuid,text)`: prevents self-approval, locks appointment/school/target membership, checks expiry/status, and assigns the global `school_admin` role. **Do not reuse unchanged.** Owner is the only authority for Admin appointments; this legacy two-person flow must not be repurposed or left callable as a parallel route.
+- `private.prevent_generic_school_admin_assignment()`: trigger blocks generic assignment of the protected `school_admin` role unless tied to a valid approved appointment; permits pure deactivation. **Preserve the protected-role invariant, rewrite its source of authority.** Future guard must require an Owner-authorized grant record and prohibit generic Admin assignment; keep history immutable.
+- `private.guard_last_school_admin()`: serializes removal decisions on the school row and prevents removal of the last active school_admin. **Replace with Owner anti-lockout invariant.** Exactly one active Owner must exist, and Owner cannot be suspended/demoted/deleted while owner. Recovery is platform-owner/delegated developer only. Preserve locking/anti-lockout intent but do not equate Owner with school_admin.
+- `private.prevent_school_membership_identity_change()`: prevents changing the profile identity attached to a membership. **Retain.** It protects historical identity linkage and is consistent with ending an old membership and creating a new one instead of transferring its identity.
+- `private.prevent_school_admin_appointment_event_mutation()`: append-only appointment event trigger. **Retain pattern** for legacy history and future governance events; ensure trigger function is not callable as an ordinary RPC.
+
+The WP2 0031 migration also grants the legacy `memberships.admin_appoint` permission to global `school_admin` and `super_admin` roles. This is incompatible with the Owner-only rule. The preview's existing `school_admin_appointments` and event rows must remain as historical records; retire the old request/approval RPCs and remove their active grants only in a reviewed additive migration after app callers are updated.
+
+## 9. Legacy computed-grade and report functions — base 0010/0012
+
+- `public.revise_computed_result(...)`: writes a caller-supplied score, final grade, descriptor, competency summary, snapshot, checksum, and engine version to a finalized computed result, with reason/revision/audit records. The trigger checks a matching revision snapshot. **Keep client EXECUTE revoked** and retire from the selected pilot API. This is the old computed/transmutation engine, not the approved already-calculated ECR workflow.
+- `private.protect_finalized_result()`: protects finalized computed results by requiring `results.revise` and a matching immutable `result_revisions` row. **Retain only during legacy compatibility.** It is not a substitute for the new three-person ECR correction guard; replace after all legacy paths are frozen and dependency-tested.
+- `private.prepare_report_snapshot()`: verifies authenticated actor matches `generated_by`, validates school consistency for school-year/period/student/offering, computes server-side SHA-256 payload checksum, and timestamps the snapshot. **Retain as an integrity pattern**, but ensure insert authorization requires the proper report/release capability and license state; current earlier policy allowed broad school readers to insert non-official snapshots.
+- `private.prevent_mutation()`: shared append-only trigger helper used by audit/revision/event records. **Retain** and keep trigger-only / non-callable from ordinary clients.
+
+## 10. Remaining G0 work
+
+This review now covers the roster RPC family, Owner/Admin appointment lifecycle, ECR review/edit/verify/file access, and the legacy computed-grade revision/report integrity functions. It still does not complete the preview's 21-function public SECURITY DEFINER inventory. Still required:
+- Review student enrollment/progression and legacy grade submit/review/publish RPC definitions and their app call sites.
 - Export exact function ACLs (including PUBLIC/inherited grants), owner, language, volatility, security mode, config/search_path and definition into a reviewable matrix.
 - Build trigger-to-function dependency graph and classify each trigger as audit, integrity, workflow, or legacy grade engine.
 - Reconcile all Storage policy helper definitions and application/API call sites.
