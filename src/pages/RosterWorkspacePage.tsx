@@ -8,6 +8,8 @@ type RowStatus = 'draft' | 'approved' | 'needs_review';
 interface RosterRow { id: string; name: string; status: RowStatus; sourceLine: string; }
 
 const GRADE_LEVELS: GradeLevel[] = ['Kinder','Grade 1','Grade 2','Grade 3','Grade 4','Grade 5','Grade 6','Grade 7','Grade 8','Grade 9','Grade 10','Grade 11','Grade 12'];
+const SCHOOL_YEARS = ['SY 2025–2026', 'SY 2026–2027', 'SY 2027–2028'];
+const SECTIONS = ['Mabini', 'Rizal', 'Bonifacio', 'Luna'];
 const SAMPLE_NAMES = ['Dela Cruz, Andrea M.','Santos, Miguel R.','Reyes, Sofia L.','Garcia, Noah P.','Mendoza, Isla C.'];
 const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 const parseName = (value: string) => value.replace(/^\s*\d+[.)]\s*/, '').trim();
@@ -91,9 +93,9 @@ export function RosterWorkspacePage() {
       <section className="rounded-xl border border-line bg-surface p-5">
         <div className="mb-4 flex items-center gap-2"><ClipboardList className="h-5 w-5 text-navy" /><h2 className="text-base font-semibold text-ink">Class details</h2></div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <label className="text-xs font-semibold text-ink-secondary">School year<input value={schoolYear} onChange={(event) => { setSchoolYear(event.target.value); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink" /></label>
+          <label className="text-xs font-semibold text-ink-secondary">School year<select value={schoolYear} onChange={(event) => { setSchoolYear(event.target.value); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{SCHOOL_YEARS.map((year) => <option key={year}>{year}</option>)}</select></label>
           <label className="text-xs font-semibold text-ink-secondary">Grade level<select value={grade} onChange={(event) => { setGrade(event.target.value as GradeLevel); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{GRADE_LEVELS.map((level) => <option key={level}>{level}</option>)}</select></label>
-          <label className="text-xs font-semibold text-ink-secondary">Section<input value={section} onChange={(event) => { setSection(event.target.value); setApproved(false); }} placeholder="e.g. Mabini" className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink" /></label>
+          <label className="text-xs font-semibold text-ink-secondary">Section<select value={section} onChange={(event) => { setSection(event.target.value); setApproved(false); }} className="mt-1 min-h-11 w-full rounded-lg border border-line-strong bg-canvas px-3 text-sm font-normal text-ink">{SECTIONS.map((name) => <option key={name}>{name}</option>)}</select></label>
         </div>
       </section>
 
@@ -128,7 +130,7 @@ export function RosterWorkspacePage() {
               return <tr key={row.id} className={duplicate || empty ? 'bg-amber-50/60 dark:bg-amber-950/15' : ''}>
                 <td className="px-4 py-3 text-xs text-ink-muted">{index + 1}</td>
                 <td className="px-4 py-2"><input value={row.name} onChange={(event) => updateRow(row.id, event.target.value)} aria-label={`Learner name ${index + 1}`} className="min-h-10 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm text-ink" placeholder="Surname, Given M." /></td>
-                <td className="px-4 py-3">{duplicate ? <span className="text-xs font-semibold text-review">Possible duplicate</span> : empty ? <span className="text-xs font-semibold text-blocked">Name required</span> : row.status === 'approved' ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-verified"><Check className="h-3.5 w-3.5" /> Demo approved</span> : <span className="text-xs text-ink-secondary">Draft</span>}</td>
+                <td className="px-4 py-3">{duplicate ? <span className="text-xs font-semibold text-review">Possible duplicate</span> : empty ? <span className="text-xs font-semibold text-blocked">Name required</span> : invalidFormat ? <span className="text-xs font-semibold text-review">Use Surname, Given M.</span> : row.status === 'approved' ? <span className="inline-flex items-center gap-1 text-xs font-semibold text-verified"><Check className="h-3.5 w-3.5" /> Demo approved</span> : <span className="text-xs text-ink-secondary">Draft</span>}</td>
                 <td className="px-4 py-3 text-right"><button type="button" onClick={() => removeRow(row.id)} aria-label={`Remove learner row ${index + 1}`} className="inline-flex h-9 w-9 items-center justify-center rounded-md text-ink-muted hover:bg-surface-muted hover:text-blocked"><X className="h-4 w-4" /></button></td>
               </tr>;
             })}</tbody>
