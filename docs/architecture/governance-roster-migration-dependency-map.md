@@ -308,3 +308,40 @@ The catalog inventory is now substantially more complete, but it is not yet a fu
 - Trigger functions and their bodies need classification as integrity, audit, or legacy grade-engine behavior.
 - Local replay comparison still needs a live disposable local database/catalog snapshot. The current Supabase connector only inspects the hosted preview; it does not establish local-vs-preview parity.
 - A non-sensitive, aggregate-only inventory of active membership/role assignments and any legacy grade data dependencies is still needed before migration planning.
+
+
+## 12. Default ACL root cause and active role inventory (2026-12-31)
+
+### 12.1 Default privileges explain the broad grants
+
+The preview's pg_default_acl catalog shows these defaults for objects created by postgres in public:
+- Tables: anon and authenticated receive ALL table privileges by default.
+- Sequences: anon and authenticated receive USAGE, SELECT, and UPDATE by default.
+- Functions: anon and authenticated receive EXECUTE by default.
+
+The same broad public defaults are also present for objects created by supabase_admin in public. This explains why newly created tables/sequences/functions can inherit overly broad access unless each migration explicitly revokes or narrows it.
+
+Important nuance: the existing roster migrations do explicitly narrow some table grants (for example, roster_import_rows is not client-readable and roster_import_batches/files/events are read-only to authenticated), so actual per-object ACLs are not identical. But the default ACL remains a dangerous baseline for future objects.
+
+**Required G2 remediation:** define a deliberate least-privilege default ACL for application-owned objects, then explicitly grant only the intended client access. Review both postgres and supabase_admin owner defaults. Do not change Supabase-managed schemas' defaults as part of a public-schema hardening task.
+
+### 12.2 Current membership-role aggregate
+
+The preview currently reports:
+- active school_admin role assignments: 3, across 3 memberships;
+- active super_admin role assignments: 2, across 2 memberships;
+- no other role keys were returned by the aggregate query.
+
+This is an aggregate count only; no names, emails, profile IDs, or school IDs were exported. The two active super_admin assignments need classification as platform support identities vs. legacy school membership rows before any conversion. They must not retain a bypass into school-scoped authorization.
+
+### 12.3 Sequence ACL detail
+
+Both existing public sequences, roster_import_events_id_seq and school_admin_appointment_events_id_seq, have postgres owner plus anon/authenticated/service_role USAGE, SELECT, UPDATE. Their defaults also grant those privileges. Client roles should not directly advance audit/event sequences; writes should occur only through approved RPC/trigger execution paths.
+
+### 12.4 Migration consequence
+
+A future hardening migration must address both:
+1. existing object ACLs (tables, sequences, functions); and
+2. default ACLs for future objects.
+
+Revoking only existing table grants would leave newly created objects exposed. Changing defaults without auditing current ACLs would leave today's objects exposed. Both layers and the migration owner must be tested on a disposable replay.
