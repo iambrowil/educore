@@ -14,7 +14,7 @@ const SAMPLE_NAMES = ['Dela Cruz, Andrea M.','Santos, Miguel R.','Reyes, Sofia L
 const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 const parseName = (value: string) => value.replace(/^\s*\d+[.)]\s*/, '').trim();
 const isValidNameFormat = (value: string) => /^[^,]+,\s*[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*)*(?:\s+[\p{L}]\.)?$/u.test(value.trim());
-const csvCell = (value: string) => { const safeValue = /^[=+\\-@]/.test(value.trimStart()) ? "'" + value : value; return '\"' + safeValue.replace(/\"/g, '\"\"') + '\"'; };
+const csvCell = (value: string) => { const safeValue = /^[=+@-]/.test(value.trimStart()) ? "'" + value : value; return '\"' + safeValue.replace(/\"/g, '\"\"') + '\"'; };
 
 export function RosterWorkspacePage() {
   const { isAdmin, settings } = useSchool();
