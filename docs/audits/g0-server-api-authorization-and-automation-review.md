@@ -138,3 +138,10 @@ No scheduled or background job caller for the reviewed RPC families was identifi
 ## 5. No-change statement
 
 This is a source-level audit only. No code or workflow was changed; no workflow was dispatched; no secrets or environment variables were read or changed; no SQL was run; no hosted database or deployment was modified.
+
+
+## 6. Existing test confirms the platform bypass is intentional in current code
+
+The current tests/serverAuth.test.ts contains a test named "allows an active platform role without a school permission mapping". It constructs a platform role with an empty role_permissions array and expects membershipHasPermission(..., 'templates.manage') to return true.
+
+This is not merely an untested edge case; the current test suite explicitly locks in the behavior that conflicts with approved governance. When implementation is authorized, replace this expectation with a negative test. Add separate tests for a legitimate school capability, platform operator with no school capability, case-bound support access, and suspended/revoked license.
