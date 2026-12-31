@@ -278,3 +278,33 @@ Roster object policies call `private.can_access_roster_object(name)`; template p
 - Audit `PUBLIC` and inherited role grants, default privileges, sequences, function EXECUTE, views/materialized views, and Storage policies before generating the final revocation migration.
 - Because 18 policies and helper functions still contain platform-super-admin bypass logic, removing the bypass from a helper alone may not be enough; update the policy expressions and SECURITY DEFINER call graph in a coordinated additive change.
 - The previous section 8.2's nine-table list was only an initial sample. This full count supersedes it.
+
+
+## 11. Function, view, and Storage authorization inventory (2026-12-31)
+
+### 11.1 SECURITY DEFINER counts and effective EXECUTE
+
+- public: 23 functions total; 22 SECURITY DEFINER. Of those, 21 are executable by authenticated; none are executable by anon.
+- private: 44 functions total; 13 SECURITY DEFINER. Of those, 13 are executable by authenticated. Two private SECURITY DEFINER trigger functions also report EXECUTE for anon, but anon has no USAGE on the private schema, so direct invocation is not available through normal schema resolution. Their unnecessary execute ACLs should still be tightened.
+- The 21 authenticated-callable public SECURITY DEFINER functions include roster creation/update/submit/approve/read, Owner-appointment request/approval, student enrollment/progression, and legacy grade submission/review/publish/revision RPCs. This is the effective privileged API surface; each function needs a caller authorization review and a deliberate allow/deny decision in the final access matrix.
+- All observed public SECURITY DEFINER functions have a pinned search_path setting, but this does not compensate for missing authorization checks, overly broad authority, or absent license enforcement.
+
+### 11.2 View inventory
+
+- One public view was found: public.student_profiles_with_lrn.
+- It has security_invoker=true, so it is configured to use invoker permissions rather than bypassing RLS by default. Keep this property and verify the view's underlying grants and RLS path when identity access is redesigned.
+
+### 11.3 Function ACL hardening
+
+- Reconcile function EXECUTE privileges with schema USAGE. In particular, remove unnecessary EXECUTE grants to PUBLIC/client roles on private trigger functions and ensure only explicitly approved public RPCs are callable by authenticated users.
+- For every SECURITY DEFINER function, test: unauthenticated call, wrong-school UUID, inactive membership, suspended license, missing role, missing assignment, stale role, self-approval, and cross-school object reference.
+- Keep trigger-only functions non-callable as ordinary RPCs. Do not grant private schema USAGE to anon.
+
+### 11.4 G0 evidence still outstanding
+
+The catalog inventory is now substantially more complete, but it is not yet a fully reconciled preview-vs-local snapshot:
+- Exact pg_default_acl entries and pg_class.relacl origin for broad table grants remain to be established.
+- Full sequence ACL inventory and all function ACLs need an exportable, reviewable table.
+- Trigger functions and their bodies need classification as integrity, audit, or legacy grade-engine behavior.
+- Local replay comparison still needs a live disposable local database/catalog snapshot. The current Supabase connector only inspects the hosted preview; it does not establish local-vs-preview parity.
+- A non-sensitive, aggregate-only inventory of active membership/role assignments and any legacy grade data dependencies is still needed before migration planning.
