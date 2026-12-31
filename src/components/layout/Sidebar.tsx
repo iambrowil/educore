@@ -126,7 +126,7 @@ function SidebarNavContent({
   onToggleCollapse: () => void;
 }) {
   const showLabels = !collapsed || isMobile;
-  const { settings, currentUser, unreadAnnouncementsCount, signOutSchool } = useSchool();
+  const { settings, currentUser, isAdmin, unreadAnnouncementsCount, signOutSchool } = useSchool();
 
   return (
     <div className="flex flex-1 flex-col overflow-y-auto px-3 py-4">
@@ -134,6 +134,7 @@ function SidebarNavContent({
         {NAVIGATION_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
             if (item.to === '/templates' && !settings.enableTemplates) return false;
+            if (item.to === '/roster' && !isAdmin) return false;
             return true;
           });
           if (visibleItems.length === 0) return null;
