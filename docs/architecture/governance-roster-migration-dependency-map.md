@@ -345,3 +345,41 @@ A future hardening migration must address both:
 2. default ACLs for future objects.
 
 Revoking only existing table grants would leave newly created objects exposed. Changing defaults without auditing current ACLs would leave today's objects exposed. Both layers and the migration owner must be tested on a disposable replay.
+
+
+## 13. Existing-object ACL, role aggregate, and trigger behavior
+
+### 13.1 Per-object ACL confirms the default grant pattern
+
+Direct pg_class.relacl inspection confirms the broad grants are present on many existing public tables and both public sequences, not merely implied by information_schema. The roster migrations are an exception: several roster tables explicitly narrowed client privileges. This confirms that the original broad default ACL was selectively overridden in later migrations.
+
+Examples of the current broad ACL pattern include schools, profiles, school_memberships, membership_roles, role_definitions, role_permissions, sections, class_offerings, assessment tables, grading configuration tables, and student identity/enrollment tables. The full inventory must be exported before drafting a table-by-table revoke matrix.
+
+### 13.2 Legacy active role assignments
+
+The aggregate membership-role query returned:
+- 3 active school_admin assignments across 3 memberships.
+- 2 active super_admin assignments across 2 memberships.
+- No other active role keys in the returned aggregate.
+
+This is not a complete identity migration plan. Before G1, classify the two super_admin rows and determine whether they are platform operators, legacy school memberships, or test fixtures. Do not export personal identifiers into this document.
+
+### 13.3 Existing integrity triggers worth preserving
+
+The preview has integrity triggers that are independent of the rejected grade engine and should be reviewed for retention:
+- School-ID immutability triggers on academic, assessment, class-offering, curriculum, grade-level, and related school-scoped records.
+- Academic period bounds and class-offering school-year validation.
+- Assessment score bounds validation.
+- Audit log and grade-submission event immutability via private.prevent_mutation().
+- Report snapshot preparation validates actor and school consistency and computes a payload checksum.
+- Submitted assessment evidence and computed results are locked while a grade submission is under review.
+
+### 13.4 Legacy grade-engine triggers to retire or replace carefully
+
+- private.protect_finalized_result() requires results.revise and a matching result_revisions row before changing finalized/revised computed results. This is tied to the old computed-result workflow and cannot substitute for the new three-person ECR correction rule.
+- private.prevent_submitted_grade_evidence_change() and private.prevent_submitted_result_change() lock old assessment/computed-result inputs while a grade_submission_batch is submitted. They reference the legacy grade-submission tables and may become dead code only after the replacement ECR/manual grade workflow is proven.
+- Do not drop these triggers or their functions until no active app/RPC/test path relies on the legacy grade tables. Prefer a controlled freeze and compatibility period, then retire in a later migration after dependency checks.
+
+### 13.5 Last-Admin trigger
+
+private.guard_last_school_admin() currently protects against removing/deactivating the last active school_admin membership/role. This is not the chosen Owner lifecycle model. Retain the general anti-lockout invariant but replace the authority model so the school has exactly one active Owner and a defined recovery route; do not blindly carry the last-Admin trigger forward as the Owner guard.
