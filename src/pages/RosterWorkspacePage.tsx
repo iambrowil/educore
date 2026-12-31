@@ -13,6 +13,7 @@ const SECTIONS = ['Mabini', 'Rizal', 'Bonifacio', 'Luna'];
 const SAMPLE_NAMES = ['Dela Cruz, Andrea M.','Santos, Miguel R.','Reyes, Sofia L.','Garcia, Noah P.','Mendoza, Isla C.'];
 const normalize = (value: string) => value.trim().toLocaleLowerCase().replace(/\s+/g, ' ');
 const parseName = (value: string) => value.replace(/^\s*\d+[.)]\s*/, '').trim();
+const isValidNameFormat = (value: string) => /^[^,]+,\s*[\p{L}][\p{L}'’.-]*(?:\s+[\p{L}][\p{L}'’.-]*)*(?:\s+[\p{L}]\.)?$/u.test(value.trim());
 
 export function RosterWorkspacePage() {
   const { isAdmin, settings } = useSchool();
@@ -30,8 +31,10 @@ export function RosterWorkspacePage() {
     rows.forEach((row) => counts.set(normalize(row.name), (counts.get(normalize(row.name)) ?? 0) + 1));
     return new Set(rows.filter((row) => normalize(row.name) && (counts.get(normalize(row.name)) ?? 0) > 1).map((row) => row.id));
   }, [rows]);
+  const invalidFormatIds = new Set(rows.filter((row) => row.name.trim() && !isValidNameFormat(row.name)).map((row) => row.id));
+  const issueIds = new Set([...duplicateIds, ...invalidFormatIds, ...rows.filter((row) => !row.name.trim()).map((row) => row.id)]);
   const visibleRows = rows.filter((row) => row.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()));
-  const issueCount = rows.filter((row) => !row.name.trim()).length + duplicateIds.size;
+  const issueCount = issueIds.size;
   const readyCount = rows.length - issueCount;
   const updateRow = (id: string, name: string) => {
     setRows((current) => current.map((row) => row.id === id ? { ...row, name, status: 'draft' } : row));
@@ -127,6 +130,7 @@ export function RosterWorkspacePage() {
             <tbody className="divide-y divide-line">{visibleRows.map((row, index) => {
               const duplicate = duplicateIds.has(row.id);
               const empty = !row.name.trim();
+              const invalidFormat = invalidFormatIds.has(row.id);
               return <tr key={row.id} className={duplicate || empty ? 'bg-amber-50/60 dark:bg-amber-950/15' : ''}>
                 <td className="px-4 py-3 text-xs text-ink-muted">{index + 1}</td>
                 <td className="px-4 py-2"><input value={row.name} onChange={(event) => updateRow(row.id, event.target.value)} aria-label={`Learner name ${index + 1}`} className="min-h-10 w-full rounded-md border border-line-strong bg-canvas px-3 text-sm text-ink" placeholder="Surname, Given M." /></td>
