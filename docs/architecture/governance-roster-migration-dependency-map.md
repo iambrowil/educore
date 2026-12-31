@@ -1,0 +1,154 @@
+# Governance and roster migration dependency map
+
+**Status:** read-only source inventory and proposed sequencing. This document does not authorize or contain executable SQL.
+**Reviewed:** 2026-12-31
+**Repository:** `iambrowil/educore`
+**Working branch:** `feature/roster-persistence-foundation`
+
+## 1. Non-negotiable deployment facts
+
+- The preview migration history supplied by the user contains applied entries for `0030_protected_role_and_permission_boundaries`, `0031_school_admin_appointment_lifecycle`, `0032_restrict_rls_event_trigger_execution`, `0042_roster_import_drafts_and_approval`, and `roster_row_identity_redaction`.
+- The preview also has schema objects confirmed by the earlier read-only inspection: roster import tables/RPCs, `school_admin_appointments`, `audit_logs`, and grade submission objects.
+- Migration history does not prove that no additional SQL was run manually. Before any preview write, compare catalog state as well as migration history.
+- Never edit, rename, or replay an applied migration. Future changes must be additive and must preserve existing records.
+- The branch migrations listed below are source candidates, not a safe combined migration chain. Several branches fork from different histories and reuse version numbers.
+- No hosted SQL, migration, merge, or deployment is performed by this map.
+
+## 2. Canonical dependency spine
+
+| Layer | Existing source | Reuse decision | Dependency / constraint |
+|---|---|---|---|
+| Tenant and identity | Base 0002: `schools`, `profiles`, `school_memberships`, `permissions`, `role_definitions`, `role_permissions`, `membership_roles` | Retain tables and tenant keys; harden policies and write paths additively | Most governance objects reference `schools`, `profiles`, and memberships. Do not replace the tenant identity model in the first governance migration. |
+| RLS helpers | Base 0003: `private.is_super_admin()`, `private.has_school_membership(uuid)`, `private.has_permission(uuid,text)` | Replace authorization semantics, not table identity | Current membership/permission helpers include platform-super-admin bypass. New school RPCs must not inherit this bypass. Audit all callers before changing helper definitions. |
+| Academic structure | Base 0004–0006: school years, periods, grade levels, sections, teacher profiles, offerings, assignments, student profiles/enrollments | Retain; harden role/assignment boundaries | Roster and ECR depend on these identifiers. `teacher_assignments`, `class_offerings`, `sections`, and `student_section_enrollments` are critical foreign-key targets. |
+| Audit | Existing `audit_logs` and event-writing patterns | Retain existing history; add governance-specific events/append-only rules | Do not assume all old RPCs emit sufficient events. Actor, school, target, reason, and before/after data must be explicit. |
+| ECR source/evidence | ECR 0032: `ecr_submissions`, `ecr_extracted_rows`, `ecr_subject_grade_records`, `ecr_grade_correction_requests`, `ecr_grade_record_revisions` | Retain evidence/revision concepts; replace unsafe write/verify RPCs | Depends on academic assignments, student/enrollment identities, audit, and new correction authorization. |
+| Roster intake | Roster 0042: `section_roster_editors`, `roster_import_batches`, `roster_import_rows`, `roster_import_files`, `roster_import_events`, bucket `educore-rosters`; roster 0043: `get_roster_import_rows(uuid)` | Retain workflow/source/evidence concepts; replace permission predicates and approval boundary | Depends on sections, school years, grade levels, student profiles, enrollments, Storage, audit, and license gating. |
+
+## 3. Object-level retain / replace / retire inventory
+
+### 3.1 Identity and role authorization
+
+**Retain as data foundations**
+- `public.schools`
+- `public.profiles`
+- `public.school_memberships`
+- `public.permissions`
+- `public.role_definitions`
+- `public.role_permissions`
+- `public.membership_roles`
+
+**Replace or harden**
+- `private.is_super_admin()`: remove its use as a school-scoped authorization shortcut. Platform support must use a separate, case-bound access path.
+- `private.has_school_membership(uuid)` and `private.has_permission(uuid,text)`: re-specify active membership, license state, Owner/role grants, and explicit school scope. Avoid silently preserving super-admin OR branches.
+- Policies created in 0003, especially `school_memberships_insert_admin`, `school_memberships_update_admin`, `membership_roles_insert_admin`, `membership_roles_update_admin`, `role_permissions_insert_scoped`, and `role_permissions_delete_scoped`: replace broad direct writes with narrowly scoped RPCs and deny direct authenticated mutation.
+- Base 0002 role-permission seeds: treat legacy permission assignments as data requiring reconciliation. In particular, `principal` has `results.revise`, `teacher` has `results.finalize`, and `school_admin` has broad `academics.manage` / membership capabilities. These do not match the approved Owner-granted special-permission model.
+- Base 0006 `teacher_assignments_manage_admin`: replace broad admin/self-assignment path with reasoned, audited assignment changes and no self-assignment.
+
+**Do not adopt unchanged**
+- WP1 0030 protects special permission codes, but its role-assignment policy still allows assignment of other privileged role definitions (including Principal) by a school-level manager. It is an incomplete hardening layer.
+- WP2 0031 `school_admin_appointments`, `school_admin_appointment_events`, `request_school_admin_appointment`, and `approve_school_admin_appointment`: this two-person request/approval lifecycle conflicts with the approved single-Owner appointment authority. Preserve historical records if already present; retire these RPCs from active use through additive replacement/revocation.
+- WP2 0033 `private.audit_section_enrollment()` may be reusable after confirming its exact event payload and trigger behavior. Its `REVOKE EXECUTE` on `public.revise_computed_result` is a useful restriction, but must be reconciled with all grade-write functions and grants.
+
+### 3.2 Teacher revocation and assignment changes
+
+**Do not adopt Staff 0045 as-is**
+- `public.remove_staff_access(uuid,text)` suspends a whole `school_memberships` record, not merely an ordinary Teacher role assignment.
+- `public.restore_staff_access(uuid,text)` restores membership-level access, which is not the selected group-delegated Teacher-role revocation model.
+- Preserve the useful reason-validation and teaching-change audit concepts only after review.
+- Candidate reusable operations: `public.reassign_class(uuid,uuid,text,date)`, `public.reassign_advisory(uuid,uuid,text)`, and `private.audit_teaching_change()`. Rework them to enforce the approved Owner/delegation rules, role eligibility, no self-assignment, effective dates, and reasoned audit.
+- Existing triggers on `class_offerings`, `sections`, and `teacher_assignments` must be checked for duplicate audit writes before adding replacement triggers.
+
+**Staff 0044**
+- `0044_freeze_score_entry_and_grading_rules.sql` revokes direct writes to assessment/computed-result/grading-rule tables and revokes authenticated execution of `submit_grade_batch(uuid,uuid,jsonb)`.
+- The direction aligns with the decision to stop score-entry/transmutation, but the replacement must still support authorized manual entry of already-calculated grades. Do not simply restore broad writes or the old batch submission RPC.
+
+### 3.3 ECR and grade integrity
+
+**Retain as evidence model**
+- `ecr_submissions`: original submitted ECR/source metadata.
+- `ecr_extracted_rows`: extracted evidence requiring review.
+- `ecr_subject_grade_records`: subject-grade records for consolidation.
+- `ecr_grade_record_revisions`: immutable revision history.
+- `ecr_grade_correction_requests`: can be retained only if its state/authorization model is reconciled with the three-person correction rule.
+
+**Replace before production use**
+- ECR 0032 `request_ecr_grade_correction`, `revise_ecr_subject_grade_record`, and `create_manual_ecr_grade_record`: old permission model permits broad revise paths and/or self-verification.
+- ECR 0033 `private.is_ecr_subject_editor`: assignment-only check must also verify active Teacher role and the correct subject assignment.
+- ECR 0038 `review_ecr_extracted_row` and `verify_ecr_submission`: verification must not be performed by the submitting/editor/authorizer.
+- ECR 0039 replacement `verify_ecr_submission`: its administrator override must be redesigned; an Admin is not automatically a grade verifier.
+- ECR 0040 `get_ecr_submission_file_access` and `get_adviser_ecr_submission_files`: add central license enforcement, support-case scoping where applicable, access logging, and exact school/assignment scope.
+- All ECR SECURITY DEFINER functions need function-body authorization, pinned safe search_path, schema-qualified references, and explicit EXECUTE grants. SECURITY DEFINER alone is not proof of safety.
+
+**Required target invariant**
+- Correction authorization, grade editing, and independent verification are three distinct actors.
+- No actor may authorize and edit the same correction, edit and verify it, or authorize and verify it.
+- Verified grades are locked against later direct table updates, RPCs, and platform-super-admin bypasses.
+- Owner can act in a grade workflow only when separately granted the relevant permission and never in two roles in the same correction.
+
+### 3.4 Roster
+
+**Retain, subject to policy/RPC replacement**
+- `section_roster_editors`
+- `roster_import_batches`
+- `roster_import_rows`
+- `roster_import_files`
+- `roster_import_events`
+- Private Storage bucket `educore-rosters`
+- `get_roster_import_rows(uuid)` redaction concept from roster 0043.
+
+**Replace or harden**
+- `private.can_edit_section_roster(uuid,uuid)`: replace broad `academics.manage` / adviser checks with explicit Owner-issued roster-edit delegation and license-aware scope.
+- `public.set_section_roster_editor(uuid,uuid,boolean)`: Owner-only grant/revoke; do not let Admins self-delegate or issue the permission.
+- `public.create_roster_import`, `attach_roster_import_file`, `update_roster_import_row`, `roster_import_matches`, `submit_roster_import`, `cancel_roster_import`, and `get_roster_import_rows`: preserve validated draft and redaction behavior while switching to the new capability helpers.
+- `public.approve_roster_import(uuid)`: approval must not create identities/enrollments until the separately approved workflow, transfer conflict handling, and audit requirements are fully tested. Keep review/approval as a controlled transition, not a blind import.
+- Storage policies `educore_rosters_storage_select` and `educore_rosters_storage_insert`: add central license gate, verify path-to-batch school consistency, preserve private immutable source behavior, and ensure access is logged where required.
+- Adviser views must never receive student numbers, identity IDs, or override notes unless an explicitly approved permission allows it.
+
+## 4. Branch collision and preview compatibility
+
+| Source | Relevant migrations | Collision / disposition |
+|---|---|---|
+| Main baseline | 0001–0029 | Canonical foundation candidate. Preview history indicates these were previously applied in the expected base sequence, but confirm full catalog state before replay. |
+| WP1 | 0030 protected role boundaries | Preview reports this exact migration as applied. Do not replay or edit. Its role assignment policy is incomplete; supersede additively. |
+| WP2 | 0031 Admin appointment lifecycle; 0032 RLS event-trigger restriction; 0033 RPC hardening/enrollment audit | Preview reports 0031 and 0032 applied. 0033 is absent from supplied history. 0031 schema/history must be preserved while its request/approval RPCs are retired. |
+| ECR | 0030 grading-engine version enforcement; 0031 engine approval/publication checks; 0032 PDF ECR consolidation; 0033 subject editor permissions; 0038–0040 later workflows | ECR 0030/0031 conflict with the pilot and with Staff 0044 grants; exclude. ECR 0032–0040 are design/source material only until their schema and functions are rebased onto canonical governance. |
+| Staff | 0044 score-entry freeze; 0045 staff offboarding/reassignment | 0044 aligns in principle but requires a manual already-calculated-grade replacement path. 0045 whole-membership revocation conflicts with selected Teacher-role-only revocation. |
+| Roster | 0042 roster import; 0043 identity redaction | Preview reports both roster functions as applied (0043 appears under migration name `roster_row_identity_redaction`). Preserve their data and source history; harden through additive replacement. |
+
+Do not combine entire branch migration directories. They have divergent migration histories and overlapping numeric versions. The preview's applied migration list is authoritative for what must not be replayed, while the live schema catalog is authoritative for what objects actually exist.
+
+## 5. Proposed additive implementation sequence (not yet executable SQL)
+
+1. **G0 — Compatibility and inventory gate.** Capture a read-only schema snapshot for preview and local baseline: columns, constraints, indexes, RLS enabled/forced flags, policies, triggers, function definitions, function owners, SECURITY DEFINER flags, search_path settings, EXECUTE grants, table grants, and Storage policies. Reconcile manually executed SQL with migration history. No data mutation.
+2. **G1 — Governance primitives.** Add canonical Owner identity/ownership, invitation, Admin grant lifecycle, permission delegation, Teacher revocation delegation, and license records. Add only tables/constraints/indexes/events first; no old RPCs redirected yet. Preserve WP2 appointment history as legacy.
+3. **G2 — Authorization core.** Add license-aware, school-scoped helper functions and RPC-only identity/role mutation. Remove super-admin bypass from school-scoped paths. Revoke unsafe direct grants only after replacement RPCs and app call sites are ready.
+4. **G3 — Role and assignment boundaries.** Reconcile role seeds and protected permission assignment, prohibit Admin self-assignment, implement Owner-issued special permissions, Teacher-only revocation, and reasoned class/adviser reassignment.
+5. **G4 — Roster compatibility.** Retarget roster RPCs, RLS, and Storage policies to G2/G3 helpers. Keep source files and row history. Add conflict/transfer checks and avoid enrollment side effects until tests pass.
+6. **G5 — ECR and grade correction.** Reconcile ECR tables and evidence; implement three-actor correction authorization/edit/verify; lock verified grades; gate release and file access by license and audit.
+7. **G6 — Recovery and support.** Add platform-owner/delegated developer recovery and case-bound, read-only, scoped support grants with expiry and audit.
+8. **G7 — Full negative security test suite.** Test direct table writes, RPC calls, storage access, license suspension, cross-school IDs, stale JWTs, inactive memberships, self-assignment, role escalation, owner lifecycle, teacher revocation, transfer/reassignment, three-actor correction, and verified-grade immutability.
+
+## 6. G0 evidence checklist
+
+Before drafting any executable governance migration, collect and retain the following outputs for the preview project and a clean local replay:
+
+- `supabase_migrations.schema_migrations` rows and names.
+- Table columns, nullability, defaults, constraints, and foreign keys for identity, membership, academic, roster, ECR, audit, and grade tables.
+- All RLS policies (including permissive/restrictive mode, command, roles, USING, WITH CHECK) on those tables.
+- Table and sequence privileges for `anon`, `authenticated`, `service_role`, and `PUBLIC`.
+- Function signatures, definitions, owners, SECURITY DEFINER/INVOKER, configured search_path, and EXECUTE privileges for every referenced helper/RPC.
+- Triggers and trigger functions on memberships, membership roles, profiles, teacher assignments, offerings, sections, roster events/files, ECR revisions, and grade records.
+- Storage bucket configuration and all `storage.objects` policies for roster/ECR buckets.
+- Existing data counts and orphan checks for any legacy governance tables before planning state conversion. Counts only; no personal data export.
+- A diff between preview catalog and the canonical local replay. Any unexplained difference blocks G1.
+
+## 7. Current stop conditions
+
+- Do not write G1/G2 SQL until G0 catalog evidence is complete.
+- Do not run SQL in `educore-preview` or production as part of this audit.
+- Do not rename or rewrite migrations already recorded in preview.
+- Do not merge WP1/WP2/Staff/ECR/Roster branches wholesale.
+- Do not drop old appointment, roster, ECR, audit, or grade history tables merely because their workflow is superseded.
+- Do not restore old grade-engine or broad grade-write privileges to compensate for Staff 0044.
+- Do not treat CI success on an individual branch as proof of combined RLS/security correctness.
