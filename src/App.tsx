@@ -22,6 +22,7 @@ import { PoliciesApprovalsPage } from './pages/PoliciesApprovalsPage';
 import { PolicyModelPage } from './pages/PolicyModelPage';
 import { PortalGatewayPage } from './pages/PortalGatewayPage';
 import { ReadinessPage } from './pages/ReadinessPage';
+import { RosterWorkspacePage } from './pages/RosterWorkspacePage';
 import { RecordsReportsPage } from './pages/RecordsReportsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { RoadmapPage } from './pages/RoadmapPage';
@@ -170,6 +171,7 @@ function AppRoutes() {
         <Route path="templates" element={<TemplateLabPage />} />
         <Route path="modules/template-lab" element={<Navigate to="/templates" replace />} />
         <Route path="account" element={<AccountPage />} />
+        <Route path="roster" element={<RosterWorkspacePage />} />
         <Route path="academic" element={<AcademicStructurePage />} />
         <Route path="modules/academic-structure" element={<Navigate to="/academic" replace />} />
         <Route path="policies" element={<PoliciesApprovalsPage />} />
