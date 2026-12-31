@@ -152,3 +152,50 @@ Before drafting any executable governance migration, collect and retain the foll
 - Do not drop old appointment, roster, ECR, audit, or grade history tables merely because their workflow is superseded.
 - Do not restore old grade-engine or broad grade-write privileges to compensate for Staff 0044.
 - Do not treat CI success on an individual branch as proof of combined RLS/security correctness.
+
+
+## 8. Read-only preview catalog findings (2026-12-31)
+
+**Project checked:** `educore-preview` (`jhtltjzucpzkxjzmozmn`). The following were obtained through read-only catalog/list queries. No SQL writes were issued.
+
+### 8.1 Actual object presence
+
+- Present: `grade_submission_batches`, `grade_submission_events`, roster import tables, `school_admin_appointments`, and `school_admin_appointment_events`.
+- Absent in the current preview catalog: `ecr_submissions`, `ecr_extracted_rows`, `ecr_subject_grade_records`, `ecr_grade_correction_requests`, and `ecr_grade_record_revisions`.
+- Also absent: `school_ownership` and `school_licenses`.
+- This confirms the ECR branch migrations are not represented in the preview schema under those table names. Do not assume the ECR branch is already integrated into preview.
+- Row counts (not personal data): `school_admin_appointments` = 2; `school_admin_appointment_events` = 6; `section_roster_editors` = 0; `roster_import_batches`, `roster_import_rows`, `roster_import_files`, and `roster_import_events` = 0.
+- Storage buckets: `educore-rosters` is private, 10 MiB limit, PDF-only; `educore-templates` is private, 10 MiB limit, XLSX-only.
+
+### 8.2 Confirmed table-privilege issue
+
+Catalog privilege checks confirm both `anon` and `authenticated` currently have the following table-level privileges on each of these public tables: `schools`, `profiles`, `school_memberships`, `membership_roles`, `role_definitions`, `role_permissions`, `sections`, `class_offerings`, and `teacher_assignments`:
+
+- `INSERT`, `UPDATE`, `DELETE`, and `TRUNCATE` (as well as SELECT, REFERENCES, and TRIGGER).
+- RLS is enabled on these tables but `FORCE ROW LEVEL SECURITY` is false.
+- Direct row operations may still be constrained by RLS policies, but `TRUNCATE` is not governed by RLS. The explicit TRUNCATE privilege is therefore a confirmed privilege-hardening defect and must be revoked from `anon` and `authenticated` in the eventual additive hardening migration.
+- This is a privilege finding, not evidence that an attacker has already truncated data. No destructive test was attempted.
+
+Roster tables are different: the checked `anon` and `authenticated` roles do not have INSERT or TRUNCATE on `roster_import_batches`, `roster_import_rows`, or `school_admin_appointments`. Preserve the existing narrower grants while reviewing all other roster table grants.
+
+### 8.3 Confirmed authorization behavior in preview
+
+- `private.has_school_membership(uuid)` and `private.has_permission(uuid,text)` are SECURITY DEFINER functions owned by `postgres`; both call `private.is_super_admin()` as an OR bypass. Their configured search paths are pinned, but the authorization semantics conflict with the approved no-super-admin-bypass model.
+- `private.can_edit_section_roster(uuid,uuid)` is SECURITY DEFINER and returns true for any holder of `academics.manage`, or for an active section adviser with a `section_roster_editors` grant. It does not currently require the explicit Owner-issued roster-edit capability.
+- `public.set_section_roster_editor(uuid,uuid,boolean)` is SECURITY DEFINER and permits any `academics.manage` holder to grant/revoke the section adviser editor row. It writes an audit row, but the authority check is too broad: this must become Owner-only.
+- `public.approve_roster_import(uuid)` is SECURITY DEFINER and permits any `academics.manage` holder to approve. It creates learner identities and enrollments in the same transaction. This is not compatible with the current pilot boundary until the distinct approval authority, transfer workflow, and enrollment side effects are approved and tested.
+- `public.get_roster_import_rows(uuid)` is SECURITY DEFINER and uses the redaction pattern from roster 0043, but the Admin test is `academics.manage`; the eventual read model must use the explicit permission model and continue withholding identity fields from ordinary advisers.
+- The above public RPCs have authenticated EXECUTE grants. Their SECURITY DEFINER bodies therefore form privileged API boundaries and must be replaced/hardened before pilot use. The private helper functions are also SECURITY DEFINER; keep them non-exposed and grant only the minimum required EXECUTE access.
+- Preview's existing `school_admin_appointments` and event history contain 2 and 6 rows respectively. Preserve these records as legacy audit/history; do not repurpose or delete them when moving to Owner-only Admin appointments.
+
+### 8.4 Immediate G0 blocker
+
+The preview has enough real schema state to prove that the next task is not simply “create governance tables.” Before G1, G0 must produce a complete, reviewable catalog snapshot including:
+- all privileges (including inherited/PUBLIC grants) and sequence/function EXECUTE grants;
+- all triggers and RLS policies on relevant objects;
+- all SECURITY DEFINER definitions, owners, settings, and callers;
+- current membership/role assignments in aggregate only, without exporting personal data;
+- exact grade-submission schema and functions, since the ECR tables are absent;
+- differences between preview and clean local replay.
+
+**No G1 SQL is ready yet.** The table privilege issue and current roster SECURITY DEFINER authority must be handled in the design and negative tests before any write migration is drafted.
