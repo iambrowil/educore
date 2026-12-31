@@ -236,3 +236,45 @@ Effective privilege checks also show both `anon` and `authenticated` have `USAGE
 - `public.school_admin_appointment_events_id_seq`
 
 These sequence grants should be reviewed and revoked from client roles unless a specific approved RPC contract requires them. Sequence grants are separate from table RLS. The final G0 privilege inventory must include sequences and inherited/PUBLIC ACLs, not just tables.
+
+
+## 10. Full preview catalog coverage and privilege correction (2026-12-31)
+
+A broader catalog query corrected the earlier narrow sample in section 8.2. The issue is **not limited to nine core tables**.
+
+### 10.1 Public schema coverage
+
+- Public ordinary tables: **52**.
+- RLS enabled: **52 / 52**.
+- FORCE ROW LEVEL SECURITY: **0 / 52**.
+- Policies in public: **117**.
+- Policies whose `USING` or `WITH CHECK` expression references `private.is_super_admin()`: **18**.
+- Triggers: **129** trigger-event rows across **43** public tables.
+
+### 10.2 Effective table grants (information_schema.role_table_grants)
+
+| Grantee | SELECT | INSERT | UPDATE | DELETE | TRUNCATE | REFERENCES | TRIGGER |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| anon | 45 | 40 | 42 | 42 | 45 | 45 | 45 |
+| authenticated | 52 | 40 | 42 | 42 | 45 | 45 | 45 |
+
+These are counts of table/grantee/privilege rows, not user-accessible row counts. RLS may constrain row-level operations, but it does not neutralize TRUNCATE, REFERENCES, or TRIGGER privileges. The blanket grant pattern must be reviewed at schema level, including default privileges and PUBLIC grants, before any client access is restored.
+
+### 10.3 Storage policy inventory
+
+The current `storage.objects` policies are:
+- `educore_rosters_storage_insert`
+- `educore_rosters_storage_select`
+- `educore_templates_storage_insert`
+- `educore_templates_storage_select`
+
+Roster object policies call `private.can_access_roster_object(name)`; template policies call `private.storage_path_school_id(name)` and `private.has_permission(...)`. None of these policy expressions visibly includes a central license check. This must be addressed in the shared authorization helper, with school/bucket/path consistency and support-case constraints included where relevant.
+
+### 10.4 Updated interpretation and remediation order
+
+- Keep RLS enabled on all exposed tables, but do not mistake that for sufficient hardening.
+- Revoke `TRUNCATE`, `TRIGGER`, and unnecessary `REFERENCES` from `anon` and `authenticated`; remove broad INSERT/UPDATE/DELETE from tables that are meant to be RPC-only.
+- Avoid blanket grants. Build a table-by-table access matrix: public read, authenticated scoped read, RPC-only writes, internal-only, and service-role-only.
+- Audit `PUBLIC` and inherited role grants, default privileges, sequences, function EXECUTE, views/materialized views, and Storage policies before generating the final revocation migration.
+- Because 18 policies and helper functions still contain platform-super-admin bypass logic, removing the bypass from a helper alone may not be enough; update the policy expressions and SECURITY DEFINER call graph in a coordinated additive change.
+- The previous section 8.2's nine-table list was only an initial sample. This full count supersedes it.
