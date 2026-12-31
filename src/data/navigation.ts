@@ -7,7 +7,8 @@ export interface NavItemConfig {
     | 'records'
     | 'community'
     | 'templates'
-    | 'account';
+    | 'account'
+    | 'roster';
 }
 
 export interface NavGroupConfig {
@@ -22,6 +23,7 @@ export const NAVIGATION_GROUPS: NavGroupConfig[] = [
     heading: 'Workspace',
     items: [
       { label: 'Dashboard', to: '/', iconKey: 'overview' },
+      { label: 'Roster Intake', to: '/roster', iconKey: 'roster' },
       { label: 'Gradebook', to: '/gradebook', iconKey: 'gradebook' },
       { label: 'Reports & Exports', to: '/records', iconKey: 'records' },
       { label: 'School Hub', to: '/community', iconKey: 'community' },
@@ -47,6 +49,7 @@ export const ROUTE_BREADCRUMBS: Record<string, { section: string; page: string }
   '/templates': { section: 'Workspace', page: 'Templates' },
   '/modules/template-lab': { section: 'Workspace', page: 'Templates' },
   '/account': { section: 'Personal', page: 'Account & Settings' },
+  '/roster': { section: 'School Operations', page: 'Roster Intake' },
   '/academic': { section: 'School Setup', page: 'Academic Structure' },
   '/modules/academic-structure': { section: 'School Setup', page: 'Academic Structure' },
   '/policies': { section: 'School Setup', page: 'Policies & Approvals' },
