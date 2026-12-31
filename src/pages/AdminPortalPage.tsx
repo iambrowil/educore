@@ -337,6 +337,13 @@ export function AdminPortalPage() {
 
           <div className="flex shrink-0 items-center gap-2">
             <Link
+              to="/roster"
+              className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md bg-navy px-3 text-xs font-semibold text-white transition-colors hover:bg-navy-hover"
+            >
+              <Users className="h-4 w-4" aria-hidden="true" />
+              <span>Roster Intake</span>
+            </Link>
+            <Link
               to="/"
               className="inline-flex min-h-[40px] items-center gap-1.5 whitespace-nowrap rounded-md border border-navy/35 bg-navy-soft/70 px-3 text-xs font-semibold text-navy transition-colors hover:border-navy hover:bg-navy hover:text-white"
             >
