@@ -411,3 +411,15 @@ Before G1 is considered safe:
 3. Add catalog assertions for table/default/function/sequence grants, RLS policies, SECURITY DEFINER EXECUTE, trigger presence, Storage policies, and license enforcement.
 4. Add negative SQL tests for the Owner lifecycle, no super-admin bypass, Admin self-assignment, protected permission escalation, Teacher-role-only revocation, roster delegation, three-person grade correction, verified-grade immutability, and suspended-license denial.
 5. Keep frontend CI, base SQL replay, and combined governance security replay as separate named checks so a green app build is not mistaken for a green authorization model.
+
+
+## 15. Supabase Security Advisor confirmation (2026-12-31)
+
+A read-only Supabase project security check completed and independently reported:
+- 21 authenticated-executable SECURITY DEFINER functions in public, matching the catalog count.
+- The flagged function list includes roster approval and editor delegation, Admin appointment request/approval, student enrollment/progression, and legacy grade submission/review/publish/revision.
+- Leaked password protection is disabled in Supabase Auth (one warning).
+
+The function warning is not a claim that every function is exploitable. It identifies privileged RPC endpoints requiring code-level authorization review and explicit EXECUTE policy. The project-wide finding should remain open until each endpoint is either intentionally exposed with complete internal checks or revoked/replaced. Leaked password protection is an Auth configuration item, separate from the migration work; no Auth setting was changed.
+
+Reference: https://supabase.com/docs/guides/database/database-linter#authenticated-security-definer-function-executable
