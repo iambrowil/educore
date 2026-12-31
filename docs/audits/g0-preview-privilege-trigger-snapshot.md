@@ -173,7 +173,48 @@ The legacy grade triggers are still attached to `computed_results`, assessment e
 9. Trigger-only audit and integrity triggers still execute when legitimate transactions occur after EXECUTE revocation.
 10. Existing membership/Owner anti-lockout, audit immutability, report checksum and legacy grade freeze tests continue to pass.
 
-## 6. G0 conclusions and next gate
+
+## 7. Storage policies and application integration
+
+### Preview Storage policy catalog
+
+The preview has four authenticated-only policies on `storage.objects`:
+
+| Policy | Operation | Current check | Required disposition |
+|---|---|---|---|
+| `educore_rosters_storage_insert` | INSERT | Bucket = `educore-rosters`; `private.can_access_roster_object(name)`; matching batch must be draft and source_kind=pdf. | Rewrite with central license check, uploader/object ownership validation, exact path validation and explicit roster delegation. |
+| `educore_rosters_storage_select` | SELECT | Bucket = `educore-rosters`; `private.can_access_roster_object(name)`. | Rewrite with license check and explicit section/batch access; consider whether a current adviser editor grant should confer access to historical PDFs after the roster is approved. |
+| `educore_templates_storage_insert` | INSERT | Bucket = `educore-templates`; first path segment parses as school UUID; `templates.manage`. | Add license and Owner-approved template-management scope; validate expected path structure and uploader. |
+| `educore_templates_storage_select` | SELECT | Bucket/path school match plus `templates.manage`, `grading.approve`, or `policies.read`. | Add license; confirm least-privilege read roles and school scoping. |
+
+### Helper implementation findings
+
+- `private.can_access_roster_object(text)` is SECURITY DEFINER. It parses school ID from path segment 1, batch ID from segment 2, matches a roster batch, then calls `private.can_edit_section_roster` for the batch section.
+- It does not check central school license state, and it does not check batch status for SELECT. The INSERT policy adds a separate draft/PDF check. Decide whether historic approved/cancelled source PDFs remain readable by a currently delegated editor, and express that decision explicitly.
+- `private.storage_path_school_id(text)` only parses a UUID from the first path segment. It is not authorization; the policy's `has_permission` is the authorization check.
+- `private.has_permission` and `private.has_school_membership` both OR in `private.is_super_admin()`. This is incompatible with the approved model where platform support has no standing school-scoped access and must use a case-bound support grant.
+- The roster object helper is directly callable by authenticated because of private schema USAGE and its EXECUTE grant. It should not remain a client-facing boolean oracle after schema hardening.
+
+### Bucket metadata and app integration
+
+Previously inspected bucket metadata:
+- `educore-rosters`: private, 10 MiB file limit, PDF-only.
+- `educore-templates`: private, 10 MiB file limit, XLSX-only.
+
+The roster persistence branch contains the database RPC/storage design, but the current Admin roster pilot PR is explicitly in-memory and does not yet call these RPCs or persist roster files. The existing ECR template helper in `src/features/school/ecrTemplateStorage.ts` uses browser `localStorage` for template assignment metadata and data URLs; it is not a Supabase Storage integration. Therefore, the SQL policies cannot be considered end-to-end tested against a live app upload/download flow yet.
+
+**Integration gate:** before enabling roster persistence, implement and test the client upload path, then call the attachment RPC only after successful upload; handle failed RPC cleanup safely; generate signed download URLs server-side or through an authorized Storage client request; and test the same user flows against license suspension and revoked section delegation. Never put service-role keys in the browser.
+
+### Additional negative tests
+
+11. Roster PDF upload and download fail immediately when the school is suspended, even if the user retains an old section-editor row.
+12. A path with a mismatched school ID, batch ID, bucket, or source kind is denied.
+13. A caller cannot attach another user's object by submitting a guessed path or client-provided checksum.
+14. A former adviser loses access when delegation is revoked, including previously approved batches, unless an explicit archival-read permission exists.
+15. Template upload/download is blocked for suspended schools and for actors without the specific template permission.
+16. The browser app cannot invoke service-role credentials; all signed URL and storage access follows authenticated user policies.
+
+## 8. G0 conclusions and next gate
 
 The catalog confirms that the preview is not yet a secure pilot baseline. The most urgent issues are:
 1. authenticated access to `private` schema and direct EXECUTE on private SECURITY DEFINER helpers;
