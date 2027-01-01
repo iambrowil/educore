@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import ExcelJS from 'exceljs';
 import { studentSchema, extractFieldErrors } from '../academicSchemas';
+import { buildEnrollmentIssuesCsv } from '../enrollmentIssuesCsv';
 import { createStudentEnrollment } from '../academicService';
 import type { SectionEnrollmentRecord, SectionRecord, SchoolYearRecord, StudentRecord } from '../academicTypes';
 
@@ -205,15 +206,7 @@ export function EnrollmentTab({
   const downloadImportIssues = () => {
     const rows = importRows.filter((row) => row.errors.length > 0);
     if (!rows.length) return;
-    const cell = (value: unknown) => {
-      const text = String(value ?? '');
-      const safe = /^[=+@]/.test(text) || text.startsWith('-') || text.startsWith('\t') || text.startsWith('\r') ? `'${text}` : text;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-    const csv = [
-      ['Excel row', 'Student number', 'First name', 'Middle name', 'Last name', 'Suffix', 'Validation issue'],
-      ...rows.map((row) => [row.rowNumber, row.student_number, row.first_name, row.middle_name, row.last_name, row.suffix, row.errors.join(' ')]),
-    ].map((row) => row.map(cell).join(',')).join('\r\n');
+    const csv = buildEnrollmentIssuesCsv(rows);
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const anchor = document.createElement('a');
     anchor.href = url;
