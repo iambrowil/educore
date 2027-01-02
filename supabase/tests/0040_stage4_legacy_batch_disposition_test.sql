@@ -71,6 +71,20 @@ insert into public.class_offerings (id, school_id, academic_period_id, section_i
 insert into public.grading_configurations (id, school_id, config_code, title, assessment_approach) values ('47000000-0000-4000-8000-000000000081','47000000-0000-4000-8000-000000000001','T47CFG','T47 config','numerical');
 insert into public.grading_configuration_versions (id, school_id, configuration_id, version_number, definition_json)
   values ('47000000-0000-4000-8000-000000000082','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000081',1,'{}');
+-- Additional offerings and batch states used to verify disposition, atomicity, and locks.
+insert into public.academic_periods (
+  id, school_id, school_year_id, code, label, period_type, sequence_no, start_date, end_date
+) values (
+  '47000000-0000-4000-8000-000000000078',
+  '47000000-0000-4000-8000-000000000001',
+  '47000000-0000-4000-8000-000000000031',
+  'T2', 'Term 2', 'term', 2, '2026-10-01', '2027-01-31'
+);
+insert into public.class_offerings (id, school_id, academic_period_id, section_id, learning_area_id, primary_teacher_id)
+  values
+  ('47000000-0000-4000-8000-000000000076','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000074','47000000-0000-4000-8000-000000000052','47000000-0000-4000-8000-000000000073','47000000-0000-4000-8000-000000000091'),
+  ('47000000-0000-4000-8000-000000000077','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000078','47000000-0000-4000-8000-000000000052','47000000-0000-4000-8000-000000000073','47000000-0000-4000-8000-000000000091');
+
 insert into public.computed_results (id, school_id, class_offering_id, student_id, config_version_id, engine_version,
   result_status, final_numeric_grade, input_snapshot_json, snapshot_checksum) values
   ('47000000-0000-4000-8000-000000000084','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000075','47000000-0000-4000-8000-000000000061','47000000-0000-4000-8000-000000000082','t37','finalized',80,'{}',repeat('0',64)),
@@ -91,21 +105,6 @@ insert into public.computed_results (
 insert into public.grade_submission_batches (id, school_id, class_offering_id, config_version_id, submitted_by, status, result_ids)
   values ('47000000-0000-4000-8000-000000000086','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000075','47000000-0000-4000-8000-000000000082','47000000-0000-4000-8000-000000000015','submitted', jsonb_build_array('47000000-0000-4000-8000-000000000085'::text));
 
-
-
--- Additional offerings and batch states used to verify disposition, atomicity, and locks.
-insert into public.academic_periods (
-  id, school_id, school_year_id, code, label, period_type, sequence_no, start_date, end_date
-) values (
-  '47000000-0000-4000-8000-000000000078',
-  '47000000-0000-4000-8000-000000000001',
-  '47000000-0000-4000-8000-000000000031',
-  'T2', 'Term 2', 'term', 2, '2026-10-01', '2027-01-31'
-);
-insert into public.class_offerings (id, school_id, academic_period_id, section_id, learning_area_id, primary_teacher_id)
-  values
-  ('47000000-0000-4000-8000-000000000076','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000074','47000000-0000-4000-8000-000000000052','47000000-0000-4000-8000-000000000073','47000000-0000-4000-8000-000000000091'),
-  ('47000000-0000-4000-8000-000000000077','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000078','47000000-0000-4000-8000-000000000052','47000000-0000-4000-8000-000000000073','47000000-0000-4000-8000-000000000091');
 insert into public.grade_submission_batches (id, school_id, class_offering_id, config_version_id, submitted_by, status, result_ids)
 values
  ('47000000-0000-4000-8000-000000000087','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000075','47000000-0000-4000-8000-000000000082','47000000-0000-4000-8000-000000000015','submitted',jsonb_build_array('47000000-0000-4000-8000-000000000085')),
@@ -119,6 +118,8 @@ alter table public.grading_configurations enable always trigger trg_legacy_grade
 alter table public.grading_configuration_versions enable always trigger trg_legacy_grade_write_freeze_20270102;
 alter table public.computed_results enable always trigger trg_legacy_grade_write_freeze_20270102;
 alter table public.grade_submission_batches enable always trigger trg_legacy_grade_write_freeze_20270102;
+
+
 
 -- Platform owner fixture (user 16 in school A) and a school_admin (user 15) via the appointment guard.
 insert into public.school_memberships (id, school_id, profile_id, status) values ('47000000-0000-4000-8000-000000000027','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000016','active');
