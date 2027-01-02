@@ -91,6 +91,21 @@ In addition, `private.has_permission()` and `private.has_school_membership()` ea
 
 No additional public/private function body was found to call it directly in the current scan. Its direct policy use remains material (8 policies), and it has an internal dependency on `is_super_admin()`.
 
+
+### 3.4 Caller execution attributes
+
+A second catalog query captured ownership, SECURITY DEFINER status, fixed search_path, and API-role EXECUTE privileges for all 26 direct caller functions listed above.
+
+- All 26 are owned by `postgres`.
+- All 26 have an explicit fixed search_path.
+- 20 are SECURITY DEFINER; 6 are invoker-security trigger/RPC functions.
+- All 26 have authenticated EXECUTE according to the catalog privilege check.
+- The five private trigger functions that are invoker-security (`enforce_grading_config_approval_separation`, `enforce_grading_config_submission_integrity`, `prevent_submitted_result_change`, `protect_finalized_result`, and `protect_profile_admin_fields`) also report anon EXECUTE. They are trigger-returning functions and cannot be called as ordinary scalar RPCs, but their unnecessary default API-role EXECUTE grants should still be included in the function-ACL review.
+- The remaining 21 direct callers report no anon EXECUTE.
+
+The SECURITY DEFINER status does not by itself establish safe authorization. Each routine must be reviewed for its own actor checks, school/record scope, caller role, trusted write path, and whether it should remain callable by authenticated at all. In particular, the legacy grade RPCs and two-person Admin appointment RPCs are already marked for retirement/replacement under the approved governance plan.
+
+
 ## 4. Policy dependency surface
 
 ### 4.1 Direct `has_permission()` policies
