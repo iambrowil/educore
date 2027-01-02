@@ -96,7 +96,7 @@ export function RecordsReportsPage() {
     const schoolId = activeMembership?.school_id;
     if (!supabase || !schoolId) {
       setSnapshots([]);
-      setErrorNotice('Sign in with an active school account to view published academic records.');
+      setErrorNotice('Sign in with an active school account to view retained historical snapshots.');
       setLoading(false);
       return;
     }
@@ -113,7 +113,7 @@ export function RecordsReportsPage() {
       .order('created_at', { ascending: false });
     if (error) {
       setSnapshots([]);
-      setErrorNotice('Could not load official report snapshots. Check report_snapshots RLS and migrations 0010–0014.');
+      setErrorNotice('Could not load retained historical snapshots. Check report_snapshots access policies and migration state.');
       setLoading(false);
       return;
     }
@@ -228,7 +228,7 @@ export function RecordsReportsPage() {
                   <th className="px-5 py-3">Subject / Section</th>
                   <th className="px-5 py-3">Status</th>
                   <th className="px-5 py-3">Result</th>
-                  <th className="px-5 py-3">Published</th>
+                  <th className="px-5 py-3">Archived date</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -258,7 +258,7 @@ export function RecordsReportsPage() {
                           ? 'Draft'
                           : snap.result_status === 'revised'
                             ? 'Revised'
-                            : 'Published'}
+                            : 'Historical'}
                       </span>
                     </td>
                     <td className="px-5 py-3.5">
