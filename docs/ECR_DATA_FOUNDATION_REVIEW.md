@@ -435,3 +435,50 @@ This is a divergent lineage, not a simple "preview is behind" case. The nonnumer
 7. Apply to preview only after explicit approval; production remains separately gated.
 
 No hosted database or repository migration files were changed by this inspection.
+
+
+## 19. Live Owner, Admin appointment, and license-governance gap (2027-01-02)
+
+A read-only catalog review examined schools, memberships, membership_roles, role_definitions, permissions, school-admin appointment tables, policies, and owner/license-named objects.
+
+### Confirmed current schema
+
+- schools has status but no ownership reference.
+- school_memberships and membership_roles represent membership and role assignments; membership_roles has admin_appointment_id.
+- role_definitions contains global school_admin and super_admin roles.
+- There are no live school_ownership, owner_invitations, school_licenses, or other license/ownership tables in the inspected public catalog.
+- No public/private table name matching license, ownership, or owner_invitation was found.
+- Existing appointment records are represented by school_admin_appointments and append-only school_admin_appointment_events.
+- School membership and role tables have RLS enabled but not FORCE RLS.
+
+### Confirmed authorization mismatch
+
+The live request_school_admin_appointment and approve_school_admin_appointment functions are SECURITY DEFINER and executable by authenticated users. Both use memberships.admin_appoint as their authorization check.
+
+The current global school_admin role is assigned:
+- school.manage
+- memberships.manage
+- memberships.admin_appoint
+
+The current super_admin role is also assigned these permissions. Therefore the existing design permits an Admin with memberships.admin_appoint to request an Admin appointment, and a different authorized Admin can approve it. The two-person separation is a useful control, but it is not the approved Owner-only appointment model.
+
+The membership_roles INSERT RLS policy excludes school_admin role assignment for ordinary clients, but the SECURITY DEFINER approval RPC inserts the role itself. The old RPC is therefore the effective grant path.
+
+### Required governance redesign
+
+Before any Owner/Admin governance migration:
+1. Introduce a distinct school ownership record with one active Owner per school, independent of school_memberships and role_definitions.
+2. Replace memberships.admin_appoint as the authority source with an Owner-only check against that ownership record.
+3. Keep Owner invitation, acceptance, expiry, single-use, transfer, recovery, and audit flows separate from ordinary Admin role assignment.
+4. Ensure an Owner may appoint/remove Admins, but an Admin cannot appoint another Admin or grant Owner/special permissions.
+5. Preserve the old appointment history for audit; do not reinterpret old approved appointments as Owner invitations.
+6. Define a safe conversion/bootstrap rule for existing schools before enforcing exactly one Owner.
+7. Keep platform super-admin/support access separate from school ownership and avoid a generic super-admin bypass for school RPCs.
+
+### License enforcement gap
+
+The inspected live schema has schools.status but no separate school license table or license helper. A school status guard exists in branch 0043, but that is not equivalent to the approved reversible license suspension/revocation model. The future license design must distinguish school operational status from license status and ensure suspension blocks database, storage, and API access while preserving records.
+
+### Status
+
+This is a material governance gap, not a cosmetic schema omission. The current live preview does not implement the approved single-Owner model or explicit school-license model. No migration or role change was made. Owner bootstrap/conversion and the unresolved roster-editor delegation authority remain design blockers before a governance migration is drafted.
