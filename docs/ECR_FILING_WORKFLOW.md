@@ -152,3 +152,12 @@ A new grade-entry revision after verification returns that subject record to pen
 8. Add SQL/RLS/runtime tests before exposing the workflow in production navigation.
 
 **Do not add a production ECR upload button until steps 1–4 have a real, tested server-side path.**
+## 10. Legacy grading pipeline boundary
+
+The existing grade-submission pipeline from migration 0013 is legacy grading-engine infrastructure. Its batch submission, review, publication, and computed-result model must not be repurposed as the new ECR filing workflow.
+
+The legacy retirement migrations preserve historical rows and revoke the old RPC execution path. The new ECR workflow must use separate source-filing, grade-entry-revision, verification, consolidation, and release records with their own reviewed authorization model.
+
+Do not reconnect UI controls to submit_grade_batch, review_grade_submission, publish_grade_submission, revise_computed_result, or any legacy calculation/transmutation path.
+
+Any migration that introduces the new workflow must be reviewed against the actual target migration history and tested on an isolated database before application. The current preview migration history is incomplete relative to this branch's new retirement migrations; do not assume the preview has applied them.
