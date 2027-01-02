@@ -835,3 +835,41 @@ Therefore, the current school_admin permission set is not aligned with the targe
 5. Add tests proving Admin cannot appoint/remove Admin, grant Coordinator/grade release/grade correction, edit role permission mappings, or change Owner, while permitted teacher operations still work.
 
 No role mapping or permission was changed.
+
+
+## 29. Proposed authorization contract set (design only; no migration drafted)
+
+The following contracts are proposed to replace overloaded helpers. These names are illustrative until schema/RPC design approval.
+
+### School identity and membership
+- is_active_school_member(school_id): true only for auth.uid() with an active profile and active, effective-dated membership in exactly that school. Never checks platform roles.
+- has_school_permission(school_id, permission_code): requires is_active_school_member plus a role/explicit grant effective in that same school. Reject platform-only and protected permissions from ordinary school role mappings.
+- is_school_owner(school_id): true only for the single active owner record in the distinct school_ownership table. Must not infer Owner from school_admin or super_admin.
+
+### Teaching and learner relationships
+- is_assigned_staff_for_read(school_id, offering_id): active school membership, active teacher profile, and an effective-dated primary/co-teacher/substitute/observer relationship; returned data remains field- and purpose-scoped.
+- can_edit_assigned_assessment(school_id, offering_id): primary/co-teacher only by default; substitute edit capability requires explicit policy; observer never edits.
+- is_current_section_adviser(school_id, section_id): active school membership, active teacher profile, current adviser link; no platform shortcut.
+- can_file_ecr(school_id, offering_id): active primary/co-teacher or active, in-date substitute assigned to the offering; observer excluded.
+- can_verify_ecr(submission_id): separate verifier capability, with database-enforced actor separation from submitter/editor and three-person exception correction.
+- can_release_school_grades(school_id, release_scope): explicit Owner-authorized grade-release grant, not implied by Admin or teacher role.
+
+### Governance and platform operations
+- can_manage_teacher_membership(school_id, target_membership_id, action): narrow teacher-only membership lifecycle; cannot touch Admin, Owner, protected grants, or historical audit records.
+- can_manage_school_roles(school_id): Owner-only for custom role/permission mapping and special permissions.
+- can_manage_school_admins(school_id): Owner-only appointment/removal path.
+- has_platform_capability(capability_code): platform identity and platform capability only; never returns a school permission.
+- has_active_support_grant(school_id, action_code): requires active support case, explicit school scope, permitted action, purpose/reason, expiry, and non-revoked grant. Default read-only.
+
+### Cross-cutting requirements
+- Every function derives actor from auth.uid(); never trust a caller-supplied actor ID.
+- Every school predicate validates the supplied school_id against the row and all referenced parent records.
+- Every write RPC validates state transition, effective dates, actor separation, and reason where required.
+- Security-definer functions use fixed search_path, fully qualified object references, minimum EXECUTE grants, and no generic platform bypass.
+- Audit events are written through trusted append-only server-side paths; client roles cannot mutate or truncate audit history.
+- Storage policies independently validate bucket, school, batch, source version, status, and the relevant action permission.
+- License state is a separate gate applied to school database, storage, and API access; platform recovery/support actions are explicit exceptions with separate audit.
+
+### Unresolved authority input
+
+The exact authority to grant/revoke adviser roster editing remains unresolved. Keep the helper contract as a separate capability until the user explicitly decides whether the Owner alone or an Admin with a delegated capability may grant it. Do not use broad academics.manage as a substitute.
