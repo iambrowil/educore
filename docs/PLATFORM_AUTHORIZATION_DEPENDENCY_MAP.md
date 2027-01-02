@@ -146,6 +146,7 @@ The following paths were confirmed in live function and policy definitions:
 | Membership visibility policy | `has_school_membership()` → `is_super_admin()` | School, role, announcement, chat, report-format and grading-policy visibility |
 | Assigned-teacher policy | `is_assigned_teacher()` → `is_super_admin()` | Assessment items/scores, class offerings, computed results, configuration assignments, legacy batch/events, report snapshots, sections, subject enrollments, teacher assignments |
 | Adviser policy | `is_section_adviser()` → `is_super_admin()` | Class-offering and section/advisory visibility |
+| Staff-linked student policy | `is_staff_linked_to_student()` → (`is_assigned_teacher()` or `is_section_adviser()`) → `is_super_admin()` | Student-profile visibility for assigned teachers and advisers |
 | Roster object storage policy | `can_access_roster_object(name)` → `can_edit_section_roster(school_id,section_id)` → `has_permission(school_id,'academics.manage')` | `educore-rosters` object SELECT/INSERT |
 | Roster table policies | `can_edit_section_roster()` → `has_permission()` | Roster batch/editor row visibility and edit authority |
 | Profile protection trigger | `protect_profile_admin_fields()` → `is_super_admin()` | Profile administrative-field update guard |
