@@ -37,10 +37,10 @@ const UAT_ITEMS: UatItem[] = [
     verification: 'Confirm LRN visibility is restricted to students.read_lrn / students.manage_lrn roles.',
   },
   {
-    id: 'template-safety',
-    area: 'Template Safety',
-    label: 'Confirm .xlsm / macro workbooks are rejected by /api/templates/inspect',
-    verification: 'Upload a sample .xlsx and verify read-only formula text capture with SHA-256 checksum.',
+    id: 'legacy-grading-retirement',
+    area: 'Legacy Workflow Retirement',
+    label: 'Confirm retired grade-entry, Excel-template inspection, and browser-supplied export routes remain disabled',
+    verification: 'Verify legacy score-entry and spreadsheet export endpoints return 410, template-inspection endpoints return 404, and no active Template Lab navigation remains.',
   },
   {
     id: 'ecr-records',
