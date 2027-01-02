@@ -718,3 +718,19 @@ For school-level rows, support/operator status alone must not grant access. Case
 The current policy guards protected permission codes in role_permissions, but the direct super-admin OR bypass sits outside those school-level constraints. The replacement must enforce protected permission restrictions for every actor path, including platform workflows. Owner authorization must not permit delegating platform-only or protected system permissions.
 
 No RLS policy or role assignment was changed during this review.
+
+
+### Additional transitive roster/storage policies (clarification to the 116-policy count)
+
+A follow-up examined the five policies that did not directly reference one of the seven target helpers. Four of those five call wrapper functions that ultimately reach the same authorization chain:
+
+- roster_import_files SELECT → private.can_edit_roster_batch() → private.can_edit_section_roster() → private.has_permission();
+- roster_import_rows SELECT → same wrapper chain;
+- educore_rosters_storage SELECT → private.can_access_roster_object() → private.can_edit_section_roster() → private.has_permission();
+- educore_rosters_storage INSERT → same storage helper chain, plus draft/source-kind checks.
+
+The remaining policy, permissions_select_authenticated, grants authenticated users SELECT on the permission catalog using a literal true predicate. This is a global reference catalog read and does not itself grant school access or permission assignment.
+
+Therefore, 120 of 121 public/storage policies are directly or transitively connected to the reviewed authorization helper chain. One policy is a global permission-catalog read and remains subject to ordinary exposure review, not the school-membership bypass remediation.
+
+This supersedes any interpretation that the five non-direct-reference policies are all independent of the bypass.
