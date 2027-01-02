@@ -873,3 +873,72 @@ The following contracts are proposed to replace overloaded helpers. These names 
 ### Unresolved authority input
 
 The exact authority to grant/revoke adviser roster editing remains unresolved. Keep the helper contract as a separate capability until the user explicitly decides whether the Owner alone or an Admin with a delegated capability may grant it. Do not use broad academics.manage as a substitute.
+
+
+## 30. Systemic public-table ACL exposure and Stage 3A coverage gap (2027-01-02)
+
+A catalog-wide effective-privilege scan covered all 52 ordinary tables in public.
+
+### Current effective privileges
+
+All 52 tables have RLS enabled, but none has FORCE ROW LEVEL SECURITY.
+
+Across those 52 tables, the anon role has effective privileges on:
+- SELECT: 44 tables
+- INSERT: 39 tables
+- UPDATE: 41 tables
+- DELETE: 41 tables
+- TRUNCATE: 44 tables
+- TRIGGER: 44 tables
+- REFERENCES: 44 tables
+
+The authenticated role has:
+- SELECT: 51 tables
+- INSERT: 39 tables
+- UPDATE: 41 tables
+- DELETE: 41 tables
+- TRUNCATE: 44 tables
+- TRIGGER: 44 tables
+- REFERENCES: 44 tables
+
+These are effective SQL table privileges, not proof that all operations are exposed through PostgREST. RLS still filters row-level operations where applicable. However, TRUNCATE is not governed by RLS, and the broad grants are unnecessary for application roles. The same issue affects sensitive school membership, role, audit, student, grade, and enrollment tables.
+
+### Default privilege root cause
+
+The current public-schema default ACL grants blanket table privileges (including TRUNCATE, TRIGGER, REFERENCES, and MAINTAIN) to anon, authenticated, and service_role for tables created by both postgres and supabase_admin. Function defaults also grant EXECUTE to anon, authenticated, and service_role.
+
+The schema grants USAGE but not CREATE to anon/authenticated, which limits object creation in public; it does not neutralize table TRUNCATE privileges.
+
+### Stage 3A migration review
+
+The staged Stage 3A migration:
+- revokes INSERT/UPDATE/DELETE/TRUNCATE from the ten named legacy grading tables;
+- adds ALWAYS write/truncate-blocking triggers to those tables;
+- freezes report_snapshots mutation and official creation/promotion;
+- changes future default table privileges for objects created by postgres only, then grants SELECT to anon/authenticated/service_role.
+
+It does NOT:
+- remediate existing broad table grants on the other current public tables;
+- revoke TRIGGER, REFERENCES, or MAINTAIN from existing app roles;
+- change default privileges for objects created by supabase_admin;
+- remediate audit_logs or school_memberships/role tables as a general ACL issue;
+- remove existing anon/authenticated EXECUTE from all SECURITY DEFINER functions.
+
+Stage 3A is not a general security ACL migration. Its targeted legacy freeze is useful but cannot be treated as closing this systemic exposure.
+
+### Required dedicated ACL remediation
+
+Create a separate, reviewed migration after the migration lineage is reconciled:
+1. Inventory each public table and the exact CRUD operations the application requires.
+2. Revoke TRUNCATE, TRIGGER, REFERENCES, and MAINTAIN from anon/authenticated on all application tables; explicitly preserve only trusted owners/administrative roles.
+3. Remove anon privileges from private school data tables; grant anon only the minimum SELECT required for explicitly public school pages, if any.
+4. Grant authenticated SELECT/INSERT/UPDATE/DELETE per table only where a matching RLS policy and product workflow require it. Do not blanket revoke CRUD from all tables without a compatibility matrix.
+5. Review service_role separately; it bypasses RLS by design and should not be treated as a browser role.
+6. Change default ACLs for both postgres and supabase_admin table owners, and function EXECUTE defaults, so new objects do not reintroduce blanket grants.
+7. Enumerate and preserve trusted trigger/RPC writer execution paths, especially audit_logs writers.
+8. Add catalog tests for current grants and default ACLs, plus negative operation tests and application CRUD compatibility tests.
+9. Recheck all 52 current tables after migration and ensure no unintended public exposure.
+
+This ACL remediation is independent from, and must be coordinated with, the school authorization-helper replacement. Do not apply Stage 3A or a blanket ACL change to preview until the branch/live migration lineage is reconciled and the exact application grant matrix is tested.
+
+No ACL, default privilege, RLS setting, or table was changed during this inspection.
