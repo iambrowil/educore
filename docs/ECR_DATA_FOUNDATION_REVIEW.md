@@ -221,3 +221,17 @@ The preview security check also reports leaked-password protection disabled. Thi
 4. Only after migration reconciliation and security remediation are reviewed should Stage 3A/4/6 be considered for the preview. The existing stage order and user-approved no-RPC-revoke rule in Stage 3A remain in force.
 
 No database writes, grants, function changes, Auth changes, migrations, merges, or deployments were performed during this follow-up.
+
+
+## 12. Roster migration source located (2027-01-02)
+
+The source of the preview-only roster migrations has now been located on branch feature/roster-intake-approval (commit 9234422155e03347e0a9ec4ad0829627892bd46f):
+
+- 0042_roster_import_drafts_and_approval.sql
+- 0043_roster_row_identity_redaction.sql
+
+The roster branch contains the earlier 0001-0029 baseline followed by those two migrations. The preview migration history records 0042_roster_import_drafts_and_approval and a non-numeric version named roster_row_identity_redaction. The roster branch's redaction file is numbered 0043, so the live history appears to have normalized or manually registered that version under a different version string. This must be confirmed against the live function definition and schema before any reconciliation.
+
+**Confirmed migration-number collision:** the roster branch uses 0043 for roster identity redaction, while the accessible-school-workspace-design branch uses 0043 for platform-owner and audit-role protections. These are different migrations and must never be treated as interchangeable. Do not rename or replay either migration based only on its display name.
+
+The preview's 0042/roster-redaction lineage is now traceable to the roster branch. The remaining reconciliation task is to compare the exact deployed definitions and policies against both branch migrations, then decide how to preserve the roster changes alongside the later 0033/0043/0044 and Stage 3A/4/6 work. No migration should be pushed until this comparison is complete.
