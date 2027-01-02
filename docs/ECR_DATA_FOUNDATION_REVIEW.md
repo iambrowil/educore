@@ -235,3 +235,38 @@ The roster branch contains the earlier 0001-0029 baseline followed by those two 
 **Confirmed migration-number collision:** the roster branch uses 0043 for roster identity redaction, while the accessible-school-workspace-design branch uses 0043 for platform-owner and audit-role protections. These are different migrations and must never be treated as interchangeable. Do not rename or replay either migration based only on its display name.
 
 The preview's 0042/roster-redaction lineage is now traceable to the roster branch. The remaining reconciliation task is to compare the exact deployed definitions and policies against both branch migrations, then decide how to preserve the roster changes alongside the later 0033/0043/0044 and Stage 3A/4/6 work. No migration should be pushed until this comparison is complete.
+
+
+## 13. Live roster schema and policy comparison (2027-01-02)
+
+The live preview contains all five roster tables and all ten expected public RPCs from the two roster-branch migrations. The deployed definitions inspected match the migration source in the security-relevant logic: the roster editor helper, source-object helper, approval workflow, and redacted row-reader are present with fixed search paths. The preview's migration history uses the non-numeric version label roster_row_identity_redaction for the migration whose source file on the roster branch is numbered 0043_roster_row_identity_redaction.sql.
+
+### Confirmed protections
+
+- All five roster tables have RLS enabled.
+- Authenticated users have SELECT grants on batches, files, events, and section_roster_editors. They do not have direct SELECT on roster_import_rows; the intended row-reader is get_roster_import_rows(uuid), which redacts student_number, existing_student_id, and match_override_reason for non-admin roster editors.
+- No direct INSERT/UPDATE/DELETE/TRUNCATE table grants were found for anon or authenticated on the five roster tables.
+- roster_import_events and roster_import_files have enabled before-update/delete immutability triggers.
+- The educore-rosters bucket is private, PDF-only, and capped at 10 MiB. Its bucket-specific object policies permit authenticated SELECT and INSERT only through the roster object helper and draft-state check; no bucket-specific UPDATE or DELETE policy was found.
+- The ten roster public RPCs inspected have fixed search_path values and are executable by authenticated, not anon. Each performs an explicit actor/permission check. This is a useful baseline, not a substitute for function-by-function adversarial tests.
+
+### Issues requiring remediation or decision
+
+1. **Roster editor grant authority:** set_section_roster_editor(uuid,uuid,boolean) is executable by authenticated and permits anyone with academics.manage to grant/revoke a section's roster editor. It writes to audit_logs. Confirm whether this is intentionally an Admin capability or should be Owner-only under the special-permission governance model. No change was made.
+2. **Audit dependency:** set_section_roster_editor and all legacy grading RPCs write to audit_logs. Because audit_logs currently has TRUNCATE grants for anon/authenticated, roster editor grant/revoke history is not protected against truncation. Fix the audit table privileges before treating these events as durable evidence.
+3. **Client-supplied file metadata:** attach_roster_import_file stores a browser-supplied SHA-256 and file size. The migration itself documents that the hash is client-computed and cannot be verified by the database. These fields are metadata, not trusted proof of file integrity. ECR source filing must use a server-verified checksum and size, or explicitly label client values unverified.
+4. **Row event relation:** roster_import_events.row_id is not protected by a foreign key to roster_import_rows. This is not necessarily exploitable, but it weakens referential integrity and needs an intentional design decision before reusing the event pattern for ECR.
+5. **Storage grants:** anon and authenticated have broad base INSERT/SELECT/UPDATE/DELETE privileges on storage.objects, with bucket access controlled by RLS policies. The bucket-specific roster policies are appropriately narrow in the inspected catalog, but every other permissive storage.objects policy must be reviewed before changing global storage grants.
+
+### Reconciliation conclusion
+
+The live preview has the roster schema and policies from the roster branch; this is not an absent-feature problem. The conflict is in migration lineage and numbering, not missing deployed roster objects. Preserve the roster migration effects as already deployed. Do not replay 0042 or the redaction migration into preview. When preparing a unified branch, assign new unique migration versions to any future changes and record the source migration lineage in comments/documentation; do not overwrite either branch's existing 0043 file.
+
+### Next actions (still read-only until approval)
+
+- Confirm whether roster editor delegation is Admin/academics.manage or Owner-only.
+- Enumerate all storage.objects policies, not only roster-named policies, to assess cross-bucket exposure.
+- Design a narrow audit_logs privilege remediation and negative tests for TRUNCATE, direct row mutation, and privileged writers.
+- Reconcile the source branch's later 0033/0043/0044 migrations against the preview's actual catalog before any migration push.
+
+No database writes, grants, function changes, Auth changes, migrations, merges, or deployments were performed during this review.
