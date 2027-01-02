@@ -376,14 +376,14 @@ set local role authenticated;
 select pg_temp.act_as('47000000-0000-4000-8000-000000000013');
 select pg_temp.denied(
   'review RPC remains callable but batch writes are frozen',
-  $select public.review_grade_submission(
+  $q$select public.review_grade_submission(
     '47000000-0000-4000-8000-000000000087', 'returned', 'Stage 5 containment check'
-  )$,
+  )$q$,
   '55000'
 );
 select pg_temp.denied(
   'publish RPC remains callable but official snapshot writes are frozen',
-  $select public.publish_grade_submission('47000000-0000-4000-8000-000000000088')$,
+  $q$select public.publish_grade_submission('47000000-0000-4000-8000-000000000088')$q$,
   '55000'
 );
 reset role;
