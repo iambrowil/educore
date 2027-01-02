@@ -132,3 +132,31 @@ The preview migration history currently reports only `0030_protected_role_and_pe
 ### Next read-only checks
 
 Inspect `audit_logs` RLS/policies, grants, triggers, and every writer; enumerate all relevant role/permission rows and membership-role structures; reconcile preview migration history with repository migrations; and inspect all existing storage object policies and helper functions. Only then produce a concrete ECR schema/RPC migration proposal.
+## 10. Read-only audit and legacy RPC security findings (2027-01-02)
+
+Additional inspection of `educore-preview` confirmed:
+
+### Audit log
+
+- `public.audit_logs` has RLS enabled (not forced), one SELECT policy for authenticated users using `audit.read` or the platform-super-admin bypass, and a `BEFORE UPDATE OR DELETE` trigger calling `private.prevent_mutation()`.
+- The trigger raises on UPDATE/DELETE, but does not protect against TRUNCATE. The catalog reports `TRUNCATE`, `UPDATE`, and `DELETE` grants to both `anon` and `authenticated` (and broad owner/service-role grants). RLS does not protect TRUNCATE. This is a material privilege-hardening issue; do not treat the current table as fully immutable until grants are corrected and reverified.
+- `authenticated` and `anon` have no INSERT grant in the reported table grants. Existing audit writers are security-definer legacy grading RPCs and `set_section_roster_editor`; no dedicated ECR audit writer was found.
+- The audit table has an immutable trigger for UPDATE/DELETE and a school/time index. `FORCE ROW LEVEL SECURITY` is not enabled. Review owner/bypass behavior and narrow table grants before using this as the ECR audit foundation.
+
+### Legacy grading RPCs remain executable
+
+Direct privilege checks on the preview show `authenticated_execute = true` for all five inspected security-definer functions: `submit_grade_batch`, `revise_computed_result`, `publish_grade_submission`, `review_grade_submission`, and `set_section_roster_editor`. `anon_execute = false`.
+
+This conflicts with the intended retirement/revocation state for the four legacy grading RPCs. The preview migration history does not show the expected later retirement migration, and the live function ACL confirms the legacy grading RPCs remain executable by authenticated users. Treat this as a **blocking security discrepancy**. Do not use or extend these RPCs for ECR. Reconcile the full migration chain and the actual ACL state; do not assume migration names or branch files prove the preview is protected.
+
+`set_section_roster_editor` is a separate roster governance RPC and is not part of the four legacy grading RPC retirement set, but it still needs its own policy review.
+
+### Existing role model
+
+- The preview still has the legacy roles `super_admin`, `school_admin`, `principal`, `teacher`, `class_adviser`, `student`, and `parent_guardian`.
+- Legacy permissions include `grading.draft`, `grading.approve`, `grading.read_assigned`, `results.finalize`, and `results.revise`. Some are granted to broad legacy roles (for example, `school_admin` has `grading.draft`; `principal` has `grading.approve` and `results.revise`).
+- Do not infer the new Owner / special permission governance model from these role rows. The preview's `private.has_permission` and `private.is_assigned_teacher` retain super-admin bypasses, so they cannot alone enforce the new ECR authorization policy.
+
+### Required remediation gate
+
+Before any ECR backend implementation or pilot use, reconcile the preview to the reviewed migration chain and verify by live catalog query that all four legacy grading RPCs have EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated` (and that only explicitly approved server roles retain access if required). Also remove inappropriate `TRUNCATE` and direct mutation grants on `audit_logs`, review all audit writers, and re-run privilege/policy tests. These are findings only; no grants, functions, or data were changed during this inspection.
