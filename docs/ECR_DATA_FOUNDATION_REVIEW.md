@@ -955,3 +955,16 @@ The live public schema currently contains 23 public functions:
 Although the current function ACLs do not grant anon EXECUTE on these existing public functions, the default ACL for functions created by postgres and supabase_admin still includes EXECUTE for anon, authenticated, and service_role. Future functions can therefore inherit a broader default than intended unless function default privileges are corrected and each new RPC receives explicit grants.
 
 The dedicated ACL migration must treat table privileges and function EXECUTE as separate matrices. Do not assume fixing table defaults also secures function defaults.
+
+
+### RLS policy alignment and risk qualification
+
+The per-table policy/grant matrix shows:
+- all 52 public tables have RLS enabled;
+- no public table has FORCE ROW LEVEL SECURITY;
+- no public-table RLS policy is assigned to anon or PUBLIC; anon row-level access is therefore denied by RLS even where table-level CRUD grants exist;
+- authenticated has at least one policy on 51 of 52 tables;
+- 44 tables still grant anon and authenticated TRUNCATE, and RLS cannot filter or block TRUNCATE;
+- authenticated has UPDATE/DELETE grants on 41 tables and INSERT grants on 39, while RLS policy commands determine which row-level operations are allowed.
+
+This distinction matters: the catalog finding is not evidence that anonymous users can read all rows through the REST API. It is evidence that the SQL ACL grants far more power than the row-policy design intends, especially for non-RLS operations such as TRUNCATE. Revoke the non-RLS privileges regardless of whether the current PostgREST surface exposes them directly.
