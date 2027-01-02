@@ -786,3 +786,10 @@ This explains the broad behavior in private.is_super_admin(): platform identity 
 This is an architectural model flaw, not just an RLS predicate flaw. It must be corrected alongside the helper and policy replacement, with tests proving platform operator identity does not imply school membership, teacher assignment, or school permission.
 
 No role definition, role mapping, membership, or permission was changed.
+
+
+### Existing platform-role conversion scope (aggregate only)
+
+The preview currently has two active super_admin role assignments, attached to two distinct profiles and two memberships in one school. No profile names, emails, or identifiers were retrieved for this count.
+
+This is a small, explicit conversion set for preview planning, but it must not be used to infer production counts. Before migration, platform ownership/authorization must be confirmed through the approved platform governance process; do not automatically convert every current super_admin into a support operator or school Owner.
