@@ -17,7 +17,7 @@ export function DevAppShell() {
     <AppShell
       brand={{ title: brandDomain, subtitle: settings.schoolName, logoUrl: settings.reportFormat.logoDataUrl || undefined, homeTo: '/' }}
       navigation={buildNavigation(
-        devNavItems({ enableTemplates: settings.enableTemplates, unreadAnnouncements: unreadAnnouncementsCount }),
+        devNavItems({ unreadAnnouncements: unreadAnnouncementsCount }),
         hasPermission,
       )}
       pageTitle={ROUTE_TITLES[pathname] ?? 'Dashboard'}
