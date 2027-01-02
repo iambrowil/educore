@@ -35,16 +35,25 @@ run_test() {
 # says nothing about the current schema.
 legacy=tests/0004_grading_and_results_rls_test.sql
 legacy_done=0
+stage3a_legacy_tests_done=0
 for migration in migrations/*.sql; do
+  # These tests deliberately exercise the pre-containment legacy RPC and table paths.
+  # Run them after the existing governance/freeze migrations but immediately before 3A.
+  if [[ $stage3a_legacy_tests_done == 0 && $(basename "$migration") == 20270102170000_stage3a_legacy_write_containment.sql ]]; then
+    run_test tests/0027_security_definer_rpc_behaviour_test.sql
+    run_test tests/0037_tenant_isolation_and_access_change_test.sql
+    stage3a_legacy_tests_done=1
+  fi
   if [[ $legacy_done == 0 && $(basename "$migration") > 0016 ]]; then
     run_test "$legacy"; legacy_done=1
   fi
   sql -d "$db" -f "$migration" >/dev/null
 done
 [[ $legacy_done == 1 ]] || { echo "Checkpoint for test 0004 was never reached." >&2; exit 1; }
+[[ $stage3a_legacy_tests_done == 1 ]] || { echo "Checkpoint for pre-Stage-3A legacy tests was never reached." >&2; exit 1; }
 
 for t in tests/*.sql; do
-  [[ $t == "$legacy" ]] || run_test "$t"
+  [[ $t == "$legacy" || $t == "tests/0027_security_definer_rpc_behaviour_test.sql" || $t == "tests/0037_tenant_isolation_and_access_change_test.sql" ]] || run_test "$t"
 done
 
 echo "SQL tests: $passed passed, $failed failed"

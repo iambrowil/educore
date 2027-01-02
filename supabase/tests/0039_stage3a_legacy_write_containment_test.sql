@@ -13,6 +13,8 @@ declare
   v_column text;
   v_state text;
   v_enabled text;
+  v_referenced boolean;
+  v_truncate_runtime_count integer := 0;
   v_definition text;
 begin
   foreach v_table in array v_tables loop
@@ -74,12 +76,25 @@ begin
     exception when sqlstate '55000' then null;
     end;
 
-    begin
-      execute format('truncate table public.%I', v_table);
-      raise exception 'FAIL: TRUNCATE was not blocked on %.', v_table;
-    exception when sqlstate '55000' then null;
-    end;
+    -- PostgreSQL checks inbound foreign-key dependencies before firing BEFORE TRUNCATE
+    -- triggers. Runtime-test TRUNCATE where that check will not mask our trigger.
+    select exists (
+      select 1 from pg_constraint
+      where contype = 'f' and confrelid = ('public.' || v_table)::regclass
+    ) into v_referenced;
+    if not v_referenced then
+      begin
+        execute format('truncate table public.%I', v_table);
+        raise exception 'FAIL: TRUNCATE was not blocked on %.', v_table;
+      exception when sqlstate '55000' then null;
+      end;
+      v_truncate_runtime_count := v_truncate_runtime_count + 1;
+    end if;
   end loop;
+
+  if v_truncate_runtime_count = 0 then
+    raise exception 'FAIL: no table allowed a runtime test of the truncate trigger.';
+  end if;
 
   -- report_snapshots: ordinary authenticated inserts remain available; official creation
   -- and all mutation/deletion/truncation paths are blocked.

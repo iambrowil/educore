@@ -18,6 +18,7 @@ declare
   v_guardian_a uuid := 'c1111111-1111-4111-8111-111111111111';
   v_guardian_b uuid := 'c2222222-2222-4222-8222-222222222222';
   v_visible integer;
+  v_draft_snapshot uuid;
 begin
   -- Synthetic auth users and profiles.
   insert into auth.users (id, email) values
@@ -63,6 +64,10 @@ begin
     true
   );
 
+  -- Seed historical official rows as the database owner. This is test-fixture setup only;
+  -- restore the ALWAYS guard before testing normal access or attempted promotion.
+  alter table public.report_snapshots disable trigger trg_00_report_snapshots_official_guard;
+
   insert into public.report_snapshots (
     school_id, report_type, is_official, student_id,
     payload_json, payload_checksum, generated_by
@@ -82,6 +87,26 @@ begin
       jsonb_build_object('synthetic', true, 'learner', 'B', 'publication', 'official'),
       repeat('0', 64), v_admin
     );
+
+  alter table public.report_snapshots
+    enable always trigger trg_00_report_snapshots_official_guard;
+
+  select id into v_draft_snapshot
+  from public.report_snapshots
+  where school_id = v_school and payload_json ->> 'publication' = 'draft'
+  limit 1;
+
+  if v_draft_snapshot is null then
+    raise exception 'FAIL: ordinary snapshot fixture was not created.';
+  end if;
+
+  -- Ordinary rows cannot be promoted into official records.
+  begin
+    update public.report_snapshots set is_official = true where id = v_draft_snapshot;
+    raise exception 'FAIL: ordinary-to-official snapshot transition was allowed.';
+  exception when sqlstate '55000' then
+    null;
+  end;
 
   -- New official snapshot insertion is blocked, including privileged RPC paths.
   begin
