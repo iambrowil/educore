@@ -259,9 +259,7 @@ export function RecordsReportsPage() {
     {
       kind: 'initial_grading',
       title: 'Initial Grading Report',
-      subtitle: settings.reportFormat.attachedTemplateName
-        ? `Uses school format (${settings.reportFormat.attachedTemplateName})`
-        : 'Uses header, logo & signatories from Admin Studio',
+      subtitle: 'Uses the school header, logo, and signatories configured by an administrator',
     },
     {
       kind: 'grading_sheet',
