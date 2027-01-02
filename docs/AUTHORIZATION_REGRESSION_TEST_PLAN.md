@@ -456,3 +456,52 @@ A separate read-only inspection of live `report_snapshots` found:
 - The INSERT preparation trigger validates the actor and tenant references and computes a checksum, but it does not itself enforce the official-snapshot transition policy. That protection is expected from the separate Stage 3A/Stage 4 work, which is not present in preview.
 
 Interpretation: the missing UPDATE/DELETE policies deny ordinary row-level mutation through RLS for these API roles, and the row trigger adds a second guard. The broad TRUNCATE privilege remains a distinct table-ACL defect; do not describe this table as fully immutable or treat its row trigger as complete protection. Include report_snapshots in the dedicated existing-table ACL remediation and test TRUNCATE denial independently of row-level UPDATE/DELETE denial. No privilege, policy, trigger, or data change was made.
+
+
+## 19. Membership, role-assignment, and audit ACL source-to-live checkpoint (2027-01-02)
+
+A read-only inspection of live policies, triggers, and effective table privileges was performed against the educore-preview project. No SQL writes, grants, policy changes, or data changes were made.
+
+### 19.1 Live policy findings
+
+| Table | Live policy behavior | Governance implication |
+|---|---|---|
+| school_memberships | Authenticated INSERT and UPDATE policies authorize actors with memberships.manage; UPDATE checks the same permission in both USING and WITH CHECK. | The database still permits the broad membership-management path. This conflicts with the approved model in which Owner controls Admin appointment/removal and delegated Admin may only revoke an ordinary Teacher role assignment. |
+| membership_roles | INSERT and UPDATE policies authorize memberships.manage and permit any role that is not school_admin, is not a platform role, and is global or belongs to the same school. | The predicate does not exclude other global system roles or evaluate their effective protected permissions. The global principal role therefore remains assignable through this path, consistent with the previously documented escalation. |
+| audit_logs | The only authenticated row policy is scoped SELECT through audit.read (plus the legacy platform-super-admin predicate). No client INSERT/UPDATE/DELETE policy is present. | RLS alone is not the full audit integrity boundary; effective table privileges must also be constrained. |
+| report_snapshots | Two equivalent draft-only INSERT policies and two SELECT policies remain; no authenticated UPDATE/DELETE policies. | Policy duplication should be cleaned up only after migration lineage is reconciled. |
+
+The live membership_roles_insert_admin and membership_roles_update_admin predicates explicitly check the role key and platform flag, but not is_system_role or the role's effective permission set. The existing prevent_generic_school_admin_assignment() trigger only applies special handling to the school_admin role key; other role keys pass through. The role-scope trigger prevents cross-school role assignment but permits a global role where its school_id is NULL.
+
+### 19.2 Trigger coverage and limits
+
+- school_memberships has identity immutability, school-id immutability, updated-at, and last-Admin protection triggers. The last-Admin trigger prevents removal of the final active School Admin; it does not establish Owner authority or prevent an Admin from deactivating another member when another Admin remains.
+- membership_roles has last-Admin protection, school-id immutability, the legacy school-Admin appointment guard, role-scope validation, and updated-at triggers.
+- No dedicated append-only audit trigger was found on school_memberships or membership_roles in the inspected live trigger inventory. The trigger list does not provide an audit trail for each membership/role INSERT, UPDATE, or DELETE.
+- audit_logs has a BEFORE UPDATE OR DELETE trigger that raises through private.prevent_mutation(). It does not intercept TRUNCATE.
+- report_snapshots has the same row-level UPDATE/DELETE protection limitation; TRUNCATE is not blocked by that trigger.
+
+### 19.3 Effective table privilege findings
+
+The live effective-privilege check reports the following for the inspected tables:
+
+- anon and authenticated both retain SELECT, UPDATE, DELETE, TRUNCATE, TRIGGER, and REFERENCES on audit_logs.
+- anon and authenticated both retain INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, and SELECT on membership_roles.
+- anon and authenticated both retain INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, and SELECT on school_memberships.
+- anon and authenticated both retain INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, and SELECT on report_snapshots.
+- service_role has broad privileges on these tables. Review it separately against the trusted server-writer paths; do not blanket-revoke it as part of app-role hardening.
+
+These are SQL table-level grants, not proof that anon can read or mutate arbitrary rows through PostgREST: the inspected tables have RLS and no anon row policies. However, RLS does not constrain TRUNCATE, and broad TRIGGER/REFERENCES grants are unnecessary application-role capabilities that must be removed through a tested ACL migration. The authenticated row policies also do not make direct membership writes acceptable under the approved Owner/Teacher governance model.
+
+### 19.4 Required repair and regression gates
+
+1. Reconcile migration provenance before authoring or applying a repair migration.
+2. Remove direct authenticated membership INSERT/UPDATE paths and replace them with narrow, reviewed Owner-governed RPCs; ordinary delegated Admin must not alter membership status or effective dates.
+3. Replace generic role assignment with an explicit role-grant authority model that rejects all system roles and all Owner-only/protected capabilities unless a dedicated Owner-controlled grant record authorizes the exact capability and scope.
+4. Preserve legacy appointment/history records as historical evidence; do not treat the two-person school_admin_appointments mechanism as the approved future Owner model.
+5. Add append-only, actor-attributed audit events for membership and role lifecycle operations through the authorized server-side workflow.
+6. Revoke app-role TRUNCATE, TRIGGER, REFERENCES, and other unneeded table privileges; remove anon access to private school tables at the ACL layer while retaining only deliberately public access.
+7. Test both direct table paths and RPC paths. Include Admin assigning Principal to another member, Admin deactivating a Teacher, Admin deactivating another Admin while a second Admin exists, Owner appointment/removal, and narrowly delegated Teacher role revocation.
+8. Test audit writer compatibility after ACL hardening, including every trusted trigger/RPC writer. Test UPDATE, DELETE, TRUNCATE, and trigger-creation denial separately.
+
+**Conclusion:** the current preview authorization state is not compliant with the approved single-Owner governance model. This checkpoint records the live evidence only; it does not authorize or implement the remediation. No preview or production database changes, migrations, deployments, PRs, or merges occurred.
