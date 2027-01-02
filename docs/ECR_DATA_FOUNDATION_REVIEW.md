@@ -591,3 +591,61 @@ Then replace broad bypasses with explicit, narrow authorization predicates and r
 At minimum, test an ordinary teacher, adviser, Admin, Owner, platform operator without school membership, platform operator with an active support case, expired/revoked support case, and unrelated-school member. For each actor, test school reads, school writes, membership/role changes, roster operations, grade submission/revision/verification/release, storage read/write, and audit access.
 
 No policy or helper was changed during this scan.
+
+
+## 23. Transitive authorization matrix and policy classification (2027-01-02)
+
+A second catalog pass included secondary helper functions, not only direct policy references.
+
+### Exact policy counts
+
+The preview has 121 policies total across public and storage schemas. Of these:
+- 102 directly call private.has_permission().
+- 18 directly call private.is_super_admin(); 14 of these also call has_permission().
+- 19 directly call private.is_assigned_teacher().
+- 8 directly call private.has_school_membership().
+- 4 directly call private.is_section_adviser().
+- 2 directly call private.can_edit_section_roster().
+- 1 directly calls private.is_staff_linked_to_student().
+- 116 policies call at least one of these target helpers.
+
+These are overlapping counts, not additive totals. Five policies do not directly call any of the listed target helpers; they still require ordinary policy review, but are outside this particular helper-bypass dependency set.
+
+### Transitive helper findings
+
+- private.is_section_adviser() independently returns true for private.is_super_admin(), before checking actual adviser membership. This is a separate super-admin bypass, not merely a call through has_permission().
+- private.is_staff_linked_to_student() calls is_assigned_teacher() and is_section_adviser(), so it inherits both assignment and direct super-admin behavior.
+- private.can_edit_section_roster() calls has_permission('academics.manage') or checks a current adviser grant. The first branch inherits the broad has_permission bypass; the adviser branch itself verifies current section adviser, active teacher profile, active membership dates, and active profile.
+- private.is_authorized_guardian() and private.is_student_self() use direct identity/relationship checks and do not grant platform-super-admin access. Preserve these as distinct self/guardian access paths.
+
+### Policy family classification for replacement design
+
+The policy inventory covers these functional families:
+
+1. **School structure and academic setup:** academic_periods, grade_levels, learning_areas, school_years, sections, class_offerings, curricula, curriculum_versions.
+2. **Teacher assessment and result records:** assessment_items, assessment_scores, computed_results, configuration_assignments, report_snapshots, result_revisions, grade_submission_batches, grade_submission_events.
+3. **Learner and family data:** student_profiles, student_identifiers, student_section_enrollments, student_subject_enrollments, student_guardians, guardian_profiles.
+4. **Staff and school membership:** teacher_profiles, teacher_assignments, school_memberships, membership_roles, role_definitions, role_permissions, permissions, profiles, schools.
+5. **Roster intake and school operations:** roster_import_events, school_admin_appointments, school_admin_appointment_events, school_announcements, school_chat_messages, school_report_formats.
+6. **Legacy grading/template configuration:** grading_policies, grading_configurations, grading_configuration_versions, grading_config_approvals, Excel template tables and interpretation mappings. These need both authorization correction and product retirement/read-only review; do not preserve old grading workflows merely because policies exist.
+7. **File/storage:** storage.objects policies for school templates and roster files; keep object access independently constrained by bucket, school, batch, source version, and active authority.
+
+### Replacement matrix rules
+
+The target design should use separate predicates rather than one overloaded universal permission helper:
+
+- **School member read:** active membership in the exact target school, effective dates, active profile, and a read permission or explicit record relationship.
+- **School admin write:** active membership in the exact school plus the relevant school permission. Platform operator status alone must never satisfy it.
+- **Owner governance:** explicit active owner record for that school; no role-permission alias and no Admin fallback.
+- **Assigned teacher:** active membership + active teacher profile + active effective-dated assignment to the exact offering. Observer roles must not satisfy submission/edit rights.
+- **Adviser access:** active membership + active teacher profile + current adviser assignment to the exact section; no platform super-admin short-circuit.
+- **Adviser roster editing:** the adviser path or a separately granted, time-bounded, auditable roster-edit permission, subject to the still-unresolved decision on who may grant/revoke it.
+- **Student/guardian self-access:** retain explicit identity and active relationship checks; no global operator bypass.
+- **Platform operations:** separate platform-scope predicates for non-school infrastructure administration.
+- **Support access:** case-bound, reasoned, purpose-limited, school-scoped, time-limited grant; support read/write permissions must be explicit per action and auditable.
+
+### Migration sequencing implication
+
+Do not change core helper definitions until all 116 policies and dependent SECURITY DEFINER functions have been classified. Replace direct super-admin policies and transitive helper shortcuts in the same tested authorization release. The 5 policies outside the target helper set still require a separate ordinary policy review before the overall security audit can be marked complete.
+
+No helper, policy, function, role, or database row was modified during this work.
