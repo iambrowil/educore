@@ -1083,3 +1083,31 @@ The current policy permits a broader action: changing the underlying school memb
 ### Current preview qualification
 
 The preview currently has one active school_admin assignment per active school, so the "deactivate another Admin while a second Admin remains" scenario was not observed in current data. The RLS policy itself still permits that path in any school with multiple Admins. No membership status or effective date was changed.
+
+
+## 35. Membership and role changes lack live audit triggers in preview (2027-01-02)
+
+The live trigger inventory for school_memberships, membership_roles, and schools contains:
+- membership identity/school-scope immutability triggers;
+- last-Admin protection;
+- generic school_admin appointment enforcement;
+- updated_at triggers.
+
+It contains no audit-log trigger for INSERT/UPDATE/DELETE on school_memberships or membership_roles, and no audit trigger on schools in the inspected preview state.
+
+The role-assignment escalation finding was checked against the actual trigger bodies:
+- prevent_generic_school_admin_assignment() only applies special checks when the target role_key is school_admin; all other role keys return without additional restriction.
+- enforce_membership_role_scope() rejects a role belonging to a different school, but allows global role definitions (school_id NULL), including principal.
+- therefore neither trigger blocks the Admin-to-Principal assignment path described in Section 32.
+
+The branch's 0043 migration proposes audit triggers for membership and role changes, but that migration is not recorded as applied in preview and has a migration-version collision with the roster redaction migration in another branch. It must not be replayed or renamed blindly.
+
+### Required governance audit design
+
+- Record every membership invitation, acceptance, activation, suspension, expiry, and permitted role revocation as an append-only event with actor, target, school, action, timestamp, and reason.
+- Record every role grant/revocation/change with old/new role and effective dates.
+- Ensure trigger/RPC audit writes are trusted and survive the dedicated audit_logs ACL hardening.
+- Never rely on audit_logs as immutable until its TRUNCATE/UPDATE/DELETE privileges are remediated and tested.
+- Preserve existing membership and appointment history; do not hard-delete to simulate revocation.
+
+No membership, role, or audit row was modified.
