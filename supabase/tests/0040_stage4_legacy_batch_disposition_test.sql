@@ -124,8 +124,6 @@ from public.role_definitions
 where school_id is null and role_key = 'school_admin'
 on conflict do nothing;
 
--- The operator is user 16, not the school administrator or a browser-supplied actor.
-if (!fixture.includes("47000000-0000-4000-8000-000000000016")) throw new Error("platform operator fixture missing");
 
 grant execute on function pg_temp.act_as(uuid), pg_temp.denied(text, text, text) to service_role;
 
