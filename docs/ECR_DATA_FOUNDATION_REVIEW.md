@@ -793,3 +793,14 @@ No role definition, role mapping, membership, or permission was changed.
 The preview currently has two active super_admin role assignments, attached to two distinct profiles and two memberships in one school. No profile names, emails, or identifiers were retrieved for this count.
 
 This is a small, explicit conversion set for preview planning, but it must not be used to infer production counts. Before migration, platform ownership/authorization must be confirmed through the approved platform governance process; do not automatically convert every current super_admin into a support operator or school Owner.
+
+
+### Preview school/Admin bootstrap facts (aggregate only)
+
+The current preview contains:
+- 2 active schools;
+- 2 active school_admin role assignments, one in each school, held by 2 distinct profiles;
+- 2 school_admin appointment rows in appointed status;
+- 5 active school memberships total.
+
+This gives the preview migration a simple initial candidate set (one current Admin per school), but it does not authorize automatic Owner conversion. Each school's intended Owner must be explicitly confirmed, invited/accepted or appointed through a one-time controlled bootstrap, and recorded in the new ownership table. Production may have a different population and requires its own inventory.
