@@ -225,3 +225,41 @@ At commit `fc1a0733566dd4e05656a8788467378ec5356428`, GitHub Actions run `533112
 
 This evidence proves the current branch's existing suite passes in its disposable CI database. It does **not** mean the additional tests in this plan have been implemented, nor does it validate the divergent live preview migration history or the live preview authorization state.
 
+
+
+## 12. Fresh preview lineage checkpoint (read-only, 2027-01-02)
+
+A fresh read-only check was made against the dedicated `educore-preview` project after the test-coverage audit. No SQL writes, migration applications, resets, or storage changes were performed.
+
+### 12.1 Preview migration ledger
+
+| Preview version | Recorded migration name |
+|---|---|
+| `20261228130840` | `0030_protected_role_and_permission_boundaries` |
+| `20261228130848` | `0031_school_admin_appointment_lifecycle` |
+| `20261228131552` | `0032_restrict_rls_event_trigger_execution` |
+| `20261228171821` | `0042_roster_import_drafts_and_approval` |
+| `20261229062037` | `roster_row_identity_redaction` |
+
+The preview catalog confirms `roster_import_batches`, `section_roster_editors`, and `audit_logs` exist. `ecr_submissions` does not exist.
+
+### 12.2 Branch-versus-preview divergence
+
+The active branch contains numbered migrations `0001`–`0033`, then a branch-local `0043_hide_platform_owner_and_audit_role_changes.sql`, `0044_freeze_score_entry_and_grading_rules.sql`, and timestamped Stage 3A/4/6 migrations. It does not contain the preview's roster `0042` and identity-redaction migration effects in the same lineage.
+
+The branch's `0043_hide_platform_owner_and_audit_role_changes.sql` is not the preview's `roster_row_identity_redaction` migration. They are different changes sharing the 0043 sequence slot across divergent work. Do not apply, rename, replay, or reconcile either migration by filename/number alone.
+
+The live preview definition of `get_roster_import_rows(uuid)` currently returns the name/row fields and redacts `student_number`, `existing_student_id`, and `match_override_reason` for callers who lack `academics.manage`. Preserve and test this behavior during any lineage reconciliation.
+
+The live preview definition of `set_section_roster_editor(uuid,uuid,boolean)` currently authorizes through `private.has_permission(p_school_id, 'academics.manage')`. This is the exact unresolved Owner-only versus Owner-delegated-Admin policy question; the existing implementation is not an approval of either future policy.
+
+### 12.3 Required reconciliation work before executable governance migrations
+
+1. Retrieve the exact source migration that produced the live `roster_row_identity_redaction` effect and compare its full SQL to live function definitions and policies.
+2. Build a migration-effect ledger, not just a version-number list, for all preview-applied changes and all branch migrations.
+3. Identify which branch migrations have already been applied under timestamped versions and which have not.
+4. Resolve the `0043` collision by a deliberate, reviewed migration-history strategy; do not simply renumber and replay.
+5. Re-run the schema, trigger, policy, function ACL, storage policy, and default-privilege inventory after reconciliation.
+6. Only then establish a clean upgrade path and run the authorization regression suite on a disposable database cloned from the reconciled lineage.
+
+This checkpoint is a read-only observation, not permission to modify preview. Preview and production remain unchanged by this work.
