@@ -18,7 +18,7 @@ import {
   TemplateValidationError,
   inspectXlsxBuffer,
 } from './server/templateInspector.ts';
-import { assertApiAuthConfigured, requireSchoolPermission } from './server/auth.ts';
+import { assertApiAuthConfigured, requirePlatformSuperAdmin, requireSchoolPermission } from './server/auth.ts';
 import {
   createConcurrencyGate,
   createRateLimiter,
@@ -30,6 +30,21 @@ const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.API_PORT || process.env.PORT || 3000);
 const isProduction = process.env.NODE_ENV === 'production';
+
+const legacyBatchDispositionRequestSchema = z.object({
+  schoolId: z.string().uuid(),
+  batchIds: z.array(z.string().uuid()).min(1).max(500),
+  reason: z.string().trim().min(5).max(500),
+  changeReference: z.string().trim().min(1).max(200),
+});
+
+const legacyBatchDispositionCorrectionSchema = z.object({
+  dispositionId: z.string().uuid(),
+  reason: z.string().trim().min(5).max(500),
+  changeReference: z.string().trim().min(1).max(200),
+  correctionDetails: z.record(z.string(), z.unknown()).default({}),
+});
+
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -92,6 +107,7 @@ async function startServer() {
   const generalApiLimiter = createRateLimiter({ windowMs: 60_000, max: 90 });
   const developerAuthLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 10 });
   const memberProvisioningLimiter = createRateLimiter({ windowMs: 15 * 60_000, max: 8 });
+  const platformOperationLimiter = createRateLimiter({ windowMs: 60_000, max: 5 });
 
   // Stopgap abuse guards for the two expensive endpoints (see server/apiGuards.ts).
   const heavyRateLimit = createRateLimiter({ windowMs: 60_000, max: 20 });
@@ -124,6 +140,95 @@ async function startServer() {
   app.get('/api/health', (_req, res) => {
     res.json({ ok: true, service: 'educore-api' });
   });
+
+  // Named platform-operator workflow for retiring legacy grade batches.
+  // The browser supplies only the user's JWT and reviewed inputs; the actor ID comes
+  // from verified middleware, and the service-role key never leaves this server.
+  app.post(
+    '/api/platform/legacy-batch-dispositions',
+    platformOperationLimiter,
+    requirePlatformSuperAdmin(),
+    express.json({ limit: '32kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = legacyBatchDispositionRequestSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Provide a school, reviewed batch IDs, reason, and change reference.' });
+          return;
+        }
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !serviceRoleKey) {
+          res.status(503).json({ error: 'The server-side disposition operation is not configured.' });
+          return;
+        }
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const { data, error } = await admin.rpc('dispose_legacy_grade_batches', {
+          p_actor_id: String(res.locals.platformOperatorId),
+          p_school_id: parsed.data.schoolId,
+          p_batch_ids: parsed.data.batchIds,
+          p_reason: parsed.data.reason,
+          p_change_reference: parsed.data.changeReference,
+        });
+        if (error) {
+          const status = error.code === '42501' ? 403
+            : error.code === 'P0002' ? 404
+              : error.code === '55000' ? 409
+                : error.code === '22023' ? 400 : 500;
+          res.status(status).json({ error: 'The legacy batch disposition operation was rejected.', code: error.code });
+          return;
+        }
+        res.status(200).json(data);
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
+
+  app.post(
+    '/api/platform/legacy-batch-disposition-corrections',
+    platformOperationLimiter,
+    requirePlatformSuperAdmin(),
+    express.json({ limit: '32kb' }),
+    async (req: Request, res: Response, next: NextFunction) => {
+      try {
+        const parsed = legacyBatchDispositionCorrectionSchema.safeParse(req.body);
+        if (!parsed.success) {
+          res.status(400).json({ error: 'Provide a disposition, correction reason, change reference, and object details.' });
+          return;
+        }
+        const supabaseUrl = process.env.VITE_SUPABASE_URL?.trim() ?? '';
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ?? '';
+        if (!supabaseUrl || !serviceRoleKey) {
+          res.status(503).json({ error: 'The server-side correction operation is not configured.' });
+          return;
+        }
+        const admin = createClient(supabaseUrl, serviceRoleKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        const { data, error } = await admin.rpc('record_legacy_batch_disposition_correction', {
+          p_actor_id: String(res.locals.platformOperatorId),
+          p_disposition_id: parsed.data.dispositionId,
+          p_reason: parsed.data.reason,
+          p_change_reference: parsed.data.changeReference,
+          p_correction_details: parsed.data.correctionDetails,
+        });
+        if (error) {
+          const status = error.code === '42501' ? 403
+            : error.code === 'P0002' ? 404
+              : error.code === '55000' ? 409
+                : error.code === '22023' ? 400 : 500;
+          res.status(status).json({ error: 'The disposition correction was rejected.', code: error.code });
+          return;
+        }
+        res.status(200).json({ correctionId: data });
+      } catch (err) {
+        next(err);
+      }
+    },
+  );
 
   // Trusted teacher invitation and school-membership provisioning.
   // This route always verifies a real JWT + memberships.manage permission, even in preview.
