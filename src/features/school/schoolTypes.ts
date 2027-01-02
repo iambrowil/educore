@@ -64,7 +64,6 @@ export interface SchoolReportFormat {
   signatory2Title: string;
   footerNote: string;
   logoDataUrl: string | null;
-  attachedTemplateName: string | null;
 }
 
 export type SiteAccentKey = 'crimson' | 'navy' | 'forest' | 'plum' | 'slate';
@@ -116,7 +115,6 @@ export interface SchoolSettings {
   activeSchoolYear: string;
   activePeriod: string;
   enableChat: boolean;
-  enableTemplates: boolean;
   reportFormat: SchoolReportFormat;
   pageDesign?: SchoolPageDesign;
 }
