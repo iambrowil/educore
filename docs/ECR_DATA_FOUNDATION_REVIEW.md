@@ -517,3 +517,36 @@ The deployed preview contains all ten expected public roster RPC signatures and 
 - A future forward-only reconciliation must preserve the deployed roster objects and use new, unused migration versions; it must not drop/recreate them merely to normalize filenames.
 
 No migration, table, policy, function, storage object, or row was changed during this comparison.
+
+
+## 21. Critical authorization-helper finding: platform super-admin bypass remains (2027-01-02)
+
+A live definition review of private.has_permission, private.has_school_membership, private.is_assigned_teacher, and private.is_super_admin found a broad platform-role bypass.
+
+### Confirmed behavior
+
+- private.is_super_admin() returns true when the authenticated profile has an active platform role assignment through any active school membership. It does not require the platform role assignment to be scoped to the target school.
+- private.has_permission(school_id, permission_code) returns true immediately when private.is_super_admin() is true, before checking the requested school membership or permission.
+- private.has_school_membership(school_id) similarly returns true for a platform super-admin without a target-school membership.
+- private.is_assigned_teacher(school_id, offering_id) similarly returns true for a platform super-admin without checking assignment to that offering.
+
+All four are SECURITY DEFINER functions owned by postgres, with fixed search_path values, and authenticated can execute them. Fixed search_path is good hardening, but it does not correct the authorization semantics.
+
+### Why this is a blocker
+
+The approved governance direction explicitly separates platform support/operator access from school permissions and rejects a generic super-admin bypass for school RPCs. The live helper semantics violate that direction. Any RLS policy or SECURITY DEFINER RPC that trusts these helpers can inherit the bypass, including school data visibility, membership checks, and teacher-assignment checks.
+
+The current 0030/0043 platform role visibility/assignment protections do not remove this bypass from the core helper functions.
+
+### Required redesign
+
+1. Remove platform-role short-circuits from school-scoped helpers. Every school-scoped authorization must prove active membership or an explicit, narrowly scoped, audited, time-bounded support grant/case.
+2. Keep platform operator capabilities in separate functions that require an active support case, permitted action, school scope, purpose/reason, expiry, and audit event.
+3. Ensure teacher assignment helpers never treat platform support as an assigned teacher.
+4. Audit all RLS policies and SECURITY DEFINER RPCs that call these helpers; do not assume changing the helper alone is sufficient without checking intentional platform operations.
+5. Add cross-school negative tests: a platform operator without school membership must not read school data, modify membership, file/revise/verify grades, approve rosters, or access school storage.
+6. Add explicit positive tests for case-bound support operations and expiry/revocation.
+
+### Status
+
+This is a high-severity design mismatch and a blocker for relying on the preview authorization model. No function or policy was changed. Do not apply a quick helper patch until dependent RLS policies, RPCs, and legitimate platform workflows have been inventoried and tested.
