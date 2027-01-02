@@ -12,10 +12,6 @@ import {
   X,
 } from 'lucide-react';
 import { PasswordInput } from '../ui/PasswordInput';
-import {
-  ECR_TEMPLATES_STORAGE_KEY,
-  loadAllEcrTemplates,
-} from '../../features/school/ecrTemplateStorage';
 import { SITE_DESIGN_STORAGE_KEY, useSchool } from '../../features/school/SchoolContext';
 import {
   SITE_ACCENT_OPTIONS,
@@ -45,7 +41,6 @@ const BACKUP_KEYS = [
   'educore_portal_chat_v2',
   'educore_portal_private_chat_v2',
   SITE_DESIGN_STORAGE_KEY,
-  ECR_TEMPLATES_STORAGE_KEY,
   SNAPSHOTS_STORAGE_KEY,
 ];
 
@@ -137,8 +132,6 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
       return [];
     }
   }, [snapshotsVersion]);
-
-  const ecrTemplatesCount = useMemo(() => loadAllEcrTemplates().length, [snapshotsVersion]);
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -282,7 +275,6 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
         {[
           { label: 'Schools', value: schools.length },
           { label: 'All Users', value: masterUsers.length },
-          { label: 'ECR Templates', value: ecrTemplatesCount },
           { label: 'Legacy Grade Snapshots (read-only)', value: gradeSnapshots.length },
           { label: 'Announcements', value: masterAnnouncements.length },
           {
