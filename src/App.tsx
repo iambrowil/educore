@@ -25,7 +25,6 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { RoadmapPage } from './pages/RoadmapPage';
 import { SchoolHubPage } from './pages/SchoolHubPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
-import { TemplateLabPage } from './pages/TemplateLabPage';
 import { StudentAcademicRecordsPage, type LinkedStudentProfile } from './pages/StudentAcademicRecordsPage';
 import { supabase } from './lib/supabase';
 import { ProductionStaffWorkspace } from './pages/ProductionStaffWorkspace';
@@ -195,8 +194,8 @@ function AppRoutes() {
         <Route path="records" element={<RecordsReportsPage />} />
         <Route path="modules/records" element={<Navigate to="/records" replace />} />
         <Route path="community" element={<SchoolHubPage />} />
-        <Route path="templates" element={<TemplateLabPage />} />
-        <Route path="modules/template-lab" element={<Navigate to="/templates" replace />} />
+        <Route path="templates" element={<Navigate to="/records" replace />} />
+        <Route path="modules/template-lab" element={<Navigate to="/records" replace />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="academic" element={<AcademicStructurePage />} />
         <Route path="modules/academic-structure" element={<Navigate to="/academic" replace />} />
