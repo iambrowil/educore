@@ -443,3 +443,16 @@ This checkpoint increases confidence that selected 0011–0029 effects exist in 
 4. That the active branch can safely replay any of these migrations against preview.
 
 The next reconciliation pass should compare exact live function definitions and grants, complete policy sets per affected table, trigger definitions, table columns/constraints/indexes, and the migration ledger. Continue to use a disposable database for any forward-only reconciliation rehearsal. No live SQL, schema, data, grants, or migration ledger was changed during this checkpoint.
+
+
+
+### 18.4 Report-snapshot ACL and immutability boundary
+
+A separate read-only inspection of live `report_snapshots` found:
+
+- The table has RLS enabled and four authenticated policies: two equivalent draft-only INSERT policies and two SELECT policies. There is no authenticated UPDATE or DELETE policy.
+- Nevertheless, table-level grants include UPDATE, DELETE, TRUNCATE, TRIGGER, and REFERENCES for authenticated; anon also has broad table-level grants including INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES, and SELECT.
+- The enabled `trg_report_snapshots_immutable` trigger calls `private.prevent_mutation()`, which raises on row-level UPDATE/DELETE. The trigger does not protect against TRUNCATE. RLS does not govern TRUNCATE either.
+- The INSERT preparation trigger validates the actor and tenant references and computes a checksum, but it does not itself enforce the official-snapshot transition policy. That protection is expected from the separate Stage 3A/Stage 4 work, which is not present in preview.
+
+Interpretation: the missing UPDATE/DELETE policies deny ordinary row-level mutation through RLS for these API roles, and the row trigger adds a second guard. The broad TRUNCATE privilege remains a distinct table-ACL defect; do not describe this table as fully immutable or treat its row trigger as complete protection. Include report_snapshots in the dedicated existing-table ACL remediation and test TRUNCATE denial independently of row-level UPDATE/DELETE denial. No privilege, policy, trigger, or data change was made.
