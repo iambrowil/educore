@@ -18,11 +18,9 @@ import {
   UserPlus,
   Users,
 } from 'lucide-react';
-import { EcrTemplatesPanel } from '../components/admin/EcrTemplatesPanel';
 import { SchoolPageDesignCard } from '../components/admin/SchoolPageDesignCard';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { useDeveloper } from '../features/school/DeveloperContext';
-import { loadSchoolEcrTemplates } from '../features/school/ecrTemplateStorage';
 import { useSchool } from '../features/school/SchoolContext';
 import {
   formatRoleLabel,
@@ -32,10 +30,9 @@ import {
 } from '../features/school/schoolTypes';
 import { useTheme } from '../features/theme/ThemeContext';
 
-type AdminTab = 'monitor' | 'ecr' | 'people' | 'announcements' | 'format';
+type AdminTab = 'monitor' | 'people' | 'announcements' | 'format';
 const VALID_ADMIN_TABS = new Set<AdminTab>([
   'monitor',
-  'ecr',
   'people',
   'announcements',
   'format',
@@ -100,16 +97,6 @@ export function AdminPortalPage() {
       setTab(requested);
     }
   }, [searchParams, tab]);
-
-  const [activeEcrCount, setActiveEcrCount] = useState<number>(
-    () => loadSchoolEcrTemplates(settings.schoolSlug).filter((t) => t.status === 'active').length,
-  );
-
-  useEffect(() => {
-    setActiveEcrCount(
-      loadSchoolEcrTemplates(settings.schoolSlug).filter((t) => t.status === 'active').length,
-    );
-  }, [settings.schoolSlug]);
 
   // Add user state
   const [newName, setNewName] = useState('');
@@ -371,7 +358,6 @@ export function AdminPortalPage() {
         >
           {[
             { id: 'monitor', label: 'Monitor & Links', icon: LayoutDashboard },
-            { id: 'ecr', label: `ECR Templates (${activeEcrCount})`, icon: Upload },
             { id: 'people', label: `People & Subjects (${users.length})`, icon: Users },
             { id: 'announcements', label: 'Announcements', icon: Megaphone },
             { id: 'format', label: 'School & Format', icon: Settings2 },
@@ -487,39 +473,8 @@ export function AdminPortalPage() {
                 Private student-to-faculty messages remain confidential to participants.
               </p>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-navy/30 bg-navy-soft/55 px-5 py-4">
-                <div>
-                  <p className="text-sm font-semibold text-navy">
-                    DepEd E-Class Record Templates ({activeEcrCount} active)
-                  </p>
-                  <p className="mt-0.5 text-xs text-ink-secondary">
-                    Attach macro-free <span className="font-mono">.xlsx</span> grading sheets per subject &amp; grade level (SY 2026–2027 3-Term ready).
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTab('ecr');
-                    setSearchParams({ tab: 'ecr' }, { replace: true });
-                  }}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md bg-navy px-4 text-xs font-medium text-white hover:bg-navy-hover"
-                >
-                  <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                  Attach ECR Excel
-                </button>
-              </div>
             </section>
           </div>
-        )}
-
-        {/* TAB: DepEd ECR Templates per Subject & Grade Level */}
-        {tab === 'ecr' && (
-          <EcrTemplatesPanel
-            schoolSlug={settings.schoolSlug}
-            activeSchoolYear={settings.activeSchoolYear}
-            actorName={currentUser.displayName}
-            onActiveCountChange={setActiveEcrCount}
-          />
         )}
 
         {/* TAB 2: People & Subjects */}
@@ -886,7 +841,7 @@ export function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 5: School Page, Domain & PDF/Excel Format */}
+        {/* TAB 4: School Page, Domain & Report Format */}
         {tab === 'format' && (
           <div className="grid gap-6 lg:grid-cols-2">
             <SchoolPageDesignCard
