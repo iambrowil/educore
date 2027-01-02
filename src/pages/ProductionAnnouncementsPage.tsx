@@ -87,7 +87,7 @@ export function ProductionAnnouncementsPage() {
             <input required minLength={2} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} className="form-control mt-1.5 block" />
           </label>
           <label className="block text-sm font-medium">Message
-            <textarea required maxLength={4000} rows={4} value={body} onChange={(event) => setBody(event.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
+            <textarea required maxLength={4000} rows={4} value={body} onChange={(event) => setBody(event.target.value)} className="form-control mt-1.5 block" />
           </label>
           <button disabled={saving} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50">{saving ? 'Publishing…' : 'Publish announcement'}</button>
         </form>
