@@ -942,3 +942,16 @@ Create a separate, reviewed migration after the migration lineage is reconciled:
 This ACL remediation is independent from, and must be coordinated with, the school authorization-helper replacement. Do not apply Stage 3A or a blanket ACL change to preview until the branch/live migration lineage is reconciled and the exact application grant matrix is tested.
 
 No ACL, default privilege, RLS setting, or table was changed during this inspection.
+
+
+### Function EXECUTE default clarification
+
+The live public schema currently contains 23 public functions:
+- 22 are SECURITY DEFINER;
+- 21 SECURITY DEFINER functions are executable by authenticated;
+- 0 public functions are currently executable by anon;
+- all 22 SECURITY DEFINER functions are executable by service_role.
+
+Although the current function ACLs do not grant anon EXECUTE on these existing public functions, the default ACL for functions created by postgres and supabase_admin still includes EXECUTE for anon, authenticated, and service_role. Future functions can therefore inherit a broader default than intended unless function default privileges are corrected and each new RPC receives explicit grants.
+
+The dedicated ACL migration must treat table privileges and function EXECUTE as separate matrices. Do not assume fixing table defaults also secures function defaults.
