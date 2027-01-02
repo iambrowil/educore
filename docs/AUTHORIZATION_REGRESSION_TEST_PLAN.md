@@ -319,3 +319,55 @@ Before any migration plan is approved:
 7. Rehearse the chosen forward-only reconciliation on a disposable database restored from the same baseline source. Do not repair the live ledger by inserting fake migration rows or replaying migrations until this rehearsal proves the correct path.
 
 **Important distinction:** a migration name appearing in the ledger proves that a version was recorded, not that every live object still matches the source SQL. Conversely, an existing table/function does not prove which migration created it. Both ledger evidence and live object definitions are required.
+
+
+## 15. Fresh preview catalog snapshot and deployment verification (2027-01-02)
+
+A fresh read-only catalog snapshot was taken from Supabase project `educore-preview` (`jhtltjzucpzkxjzmozmn`). No data or schema was changed.
+
+| Catalog area | Live count / state |
+|---|---:|
+| Public base tables | 52 |
+| Private-schema base tables | 0 |
+| Public functions | 23 |
+| Public SECURITY DEFINER functions | 22 |
+| Public/storage RLS policies | 121 |
+| Public constraints | 393 |
+| Public indexes | 162 |
+| Non-internal triggers on public/storage relations | 107 |
+| Storage buckets | 2 |
+| Storage objects | 2 |
+| Public tables with RLS enabled | 52 / 52 |
+| Public tables with FORCE RLS | 0 / 52 |
+
+The 52-table inventory includes the core academic/identity/grade tables, legacy grading and Excel-template tables, and the five roster import tables. The two private buckets remain `educore-rosters` (PDF, 10 MiB limit) and `educore-templates` (XLSX, 10 MiB limit). There is still no ECR-specific source-file bucket or ECR filing schema.
+
+### 15.1 Function exposure re-confirmed
+
+The live public function inventory again shows the four retired grading workflow RPCs executable by authenticated users:
+
+- `submit_grade_batch(uuid, uuid, jsonb)`
+- `revise_computed_result(uuid, text, numeric, numeric, text, jsonb, jsonb, text, text)`
+- `review_grade_submission(uuid, text, text)`
+- `publish_grade_submission(uuid)`
+
+The fifth legacy boundary function `assert_teacher_offering_submission(uuid, uuid)` is also SECURITY DEFINER and authenticated-executable. These remain preview blockers until the approved Stage 3A → Stage 4 → tests → Stage 6 sequence is reconciled and applied through a safe, reviewed migration path. This snapshot does not change the previously documented fact that the branch's Stage 6 migration revokes the legacy functions in the isolated CI lineage; it has not been applied to preview.
+
+### 15.2 Existing Render preview service verification
+
+Render workspace read-only inventory identified:
+
+- `educore-preview-stage3`: `https://educore-preview-stage3.onrender.com`, branch `work/legacy-grading-retirement-sql-ci`, live deployment commit `21546822d91d7e4c9707693d4a22beeb3a499e8b`.
+- `educore-preview`: `https://educore-preview-0717.onrender.com`, branch `feat/pdf-ecr-grade-consolidation-current`, live deployment commit `3587523d9b7cbc1de66605bbcd095fae338a85d7`.
+- Production-named `educore`: branch `main`; not used or modified.
+
+The Stage 3 service was opened in a browser and successfully loaded the EduCore staff login page after the free-tier wake-up delay. No sign-in or data mutation was attempted. The existing Stage 3 deployment is **not** the current `feature/accessible-school-workspace-design` branch. The active design branch has not been deployed. No Render configuration or deployment was changed.
+
+### 15.3 CI checkpoint
+
+GitHub Actions run `53312197103` (run #697), for commit `980efa85c64deaa9b57ea9497e3f368b7ccf8616`, completed successfully:
+
+- database migration and SQL security-test job: success
+- frontend test, type-check, and production build job: success
+
+This is CI evidence for the isolated branch only; it is not evidence that preview's divergent migration history has been reconciled or that preview has received these changes.
