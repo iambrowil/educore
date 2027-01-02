@@ -295,14 +295,6 @@ export function DeveloperConsoleHost() {
     event.target.value = '';
   };
 
-  const handleReferenceTemplate = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    updateReportFormat({ attachedTemplateName: file.name });
-    setFeedback(`Attached format reference: ${file.name}`);
-    event.target.value = '';
-  };
-
   const tabs: Array<{ id: DevTab; label: string; icon: typeof ShieldCheck }> = [
     { id: 'tenants', label: 'Tenants & Users', icon: ShieldCheck },
     { id: 'site', label: 'Site & Hero', icon: Palette },
@@ -565,15 +557,6 @@ export function DeveloperConsoleHost() {
                       type="file"
                       accept="image/png,image/jpeg,image/webp"
                       onChange={handleLogoUpload}
-                      className="sr-only"
-                    />
-                  </label>
-                  <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-muted">
-                    Attach reference
-                    <input
-                      type="file"
-                      accept=".pdf,.xlsx,.docx,.png,.jpg,.jpeg"
-                      onChange={handleReferenceTemplate}
                       className="sr-only"
                     />
                   </label>
