@@ -1017,3 +1017,8 @@ The role_permissions policies prevent a school role manager from inserting/delet
 - Add positive tests for Owner-authorized special permission grants and ordinary Teacher/Adviser assignment, while confirming protected capabilities remain absent.
 
 This is a confirmed authorization path from the deployed policy and role data. No role was assigned and no database change was made.
+
+
+### Current preview assignment state (aggregate only)
+
+The current preview membership_roles data contains active school_admin and super_admin assignments only. No principal role assignment was found in the current preview data. This means the privilege-escalation path is presently permitted by policy but was not observed as already used in preview. This aggregate observation does not establish production state.
