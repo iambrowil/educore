@@ -678,7 +678,7 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
                   Found {integrityAudit.totalOrphans} orphaned record(s):{' '}
                   {integrityAudit.orphanedUsers} users, {integrityAudit.orphanedAnnouncements} memos,{' '}
                   {integrityAudit.orphanedChats} chats, {integrityAudit.orphanedDms} DMs,{' '}
-                  {integrityAudit.orphanedTemplates} ECR templates.
+                  {integrityAudit.orphanedDms} DMs.
                 </p>
               </div>
             )}
