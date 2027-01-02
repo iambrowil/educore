@@ -12,7 +12,6 @@ export function DevAppShell() {
   const { settings, brandDomain, currentUser, isAdmin, unreadAnnouncementsCount, signOutSchool } = useSchool();
   const { hasPermission } = useAuth();
   const { registerHiddenClick } = useDeveloper();
-  const isOnGradebook = pathname === '/gradebook';
 
   return (
     <AppShell
@@ -45,12 +44,6 @@ export function DevAppShell() {
             {unreadAnnouncementsCount > 0 && (
               <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-navy" aria-hidden="true" />
             )}
-          </Link>
-          <Link
-            to={isOnGradebook ? '/records' : '/gradebook'}
-            className="inline-flex min-h-[44px] items-center justify-center whitespace-nowrap rounded-md bg-navy px-3 text-xs font-medium text-white transition-colors hover:bg-navy-hover sm:px-4"
-          >
-            {isOnGradebook ? 'Reports' : 'Gradebook'}
           </Link>
         </>
       }
