@@ -1,5 +1,5 @@
--- EduCore Integrity Test 0006: Trusted Grade Submission & Independent Review
--- Run AFTER Migration 0013 on a dedicated test project. Catalog/privilege assertions only.
+-- EduCore Integrity Test 0006: legacy grading RPC retirement and retained historical safeguards.
+-- Run after Stage 6. Catalog/privilege assertions only; no legacy workflow is executable.
 
 begin;
 
@@ -28,14 +28,12 @@ begin
     raise exception 'FAIL: clients can directly mutate the grade submission event history.';
   end if;
 
-  if not has_function_privilege('authenticated', 'public.assert_teacher_offering_submission(uuid, uuid)', 'EXECUTE') then
-    raise exception 'FAIL: assigned-teacher preflight authorization is not executable by authenticated callers.';
-  end if;
-
-  -- submit_grade_batch was retired by 0044; review of earlier batches remains.
-  if has_function_privilege('authenticated', 'public.submit_grade_batch(uuid, uuid, jsonb)', 'EXECUTE')
-     or not has_function_privilege('authenticated', 'public.review_grade_submission(uuid, text, text)', 'EXECUTE') then
-    raise exception 'FAIL: submission must be retired and review must stay executable.';
+  -- Stage 6 revokes every legacy assertion/submission/revision/review/publication RPC.
+  if has_function_privilege('authenticated', 'public.assert_teacher_offering_submission(uuid, uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.submit_grade_batch(uuid, uuid, jsonb)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.review_grade_submission(uuid, text, text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.publish_grade_submission(uuid)', 'EXECUTE') then
+    raise exception 'FAIL: an authenticated client can still execute a retired legacy grading RPC.';
   end if;
 
   select prosecdef into v_preflight_definer
@@ -158,7 +156,7 @@ begin
     raise exception 'FAIL: authorized reviewers cannot inspect submitted result snapshots.';
   end if;
 
-  raise notice 'PASS: trusted calculation, independent review, immutable results, and official report publication protections are present.';
+  raise notice 'PASS: legacy grading RPCs are revoked while historical definitions, immutable records, and read-only protections remain.';
 end;
 $$;
 
