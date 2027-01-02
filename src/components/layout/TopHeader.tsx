@@ -36,8 +36,8 @@ export function TopHeader({ sectionLabel, pageTitle, menuOpen, onOpenMobileMenu,
         </nav>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
-        {actions}
+      <div className="flex min-w-0 shrink-0 items-center gap-1.5 sm:gap-2">
+        {actions && <div className="flex max-w-[42vw] items-center gap-1.5 overflow-x-auto sm:max-w-none sm:gap-2">{actions}</div>}
         <button
           type="button"
           onClick={toggleTheme}
