@@ -4,7 +4,6 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { createClient } from '@supabase/supabase-js';
 import { provisionTeacherAccount, teacherInviteSchema } from './server/memberProvisioning.ts';
 import { provisionStudentAccount, studentInviteSchema } from './server/studentProvisioning.ts';
-import multer from 'multer';
 import { z } from 'zod';
 import {
   assertDeveloperPasscodeConfigured,
@@ -13,14 +12,8 @@ import {
   revokeDeveloperSession,
   verifyAndUnlockDeveloper,
 } from './server/developerAuth.ts';
-import {
-  MAX_TEMPLATE_BYTES,
-  TemplateValidationError,
-  inspectXlsxBuffer,
-} from './server/templateInspector.ts';
 import { assertApiAuthConfigured, requirePlatformSuperAdmin, requireSchoolPermission } from './server/auth.ts';
 import {
-  createConcurrencyGate,
   createRateLimiter,
   statusFromHttpError,
 } from './server/apiGuards.ts';
@@ -43,15 +36,6 @@ const legacyBatchDispositionCorrectionSchema = z.object({
   reason: z.string().trim().min(5).max(500),
   changeReference: z.string().trim().min(1).max(200),
   correctionDetails: z.record(z.string(), z.unknown()).default({}),
-});
-
-
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: {
-    fileSize: MAX_TEMPLATE_BYTES,
-    files: 1,
-  },
 });
 
 /**
@@ -110,10 +94,8 @@ async function startServer() {
   const platformOperationLimiter = createRateLimiter({ windowMs: 60_000, max: 5 });
 
   // Stopgap abuse guards for the two expensive endpoints (see server/apiGuards.ts).
-  const heavyRateLimit = createRateLimiter({ windowMs: 60_000, max: 20 });
   // One at a time: inspecting a real DepEd class record peaks near 170 MB above baseline (measured),
   // so two in parallel would not fit a 512 MB instance.
-  const heavyGate = createConcurrencyGate(1);
 
   // Baseline response hardening headers (iframe embedding remains permitted for preview).
   app.use((req, res, next) => {
@@ -368,29 +350,6 @@ async function startServer() {
     res.json({ unlocked: false });
   });
 
-  // Read-only in-memory .xlsx structural inspection endpoint.
-  // Uploaded bytes are never written to local disk and formulas/macros are never executed.
-  app.post(
-    '/api/templates/inspect',
-    requireSchoolPermission('templates.manage', isProduction),
-    heavyRateLimit,
-    heavyGate,
-    upload.single('file'),
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        if (!req.file) {
-          res.status(400).json({ error: 'Attach a single .xlsx workbook under the "file" field.' });
-          return;
-        }
-
-        const report = await inspectXlsxBuffer(req.file.buffer, req.file.originalname);
-        res.status(report.inspection_status === 'rejected' ? 422 : 200).json(report);
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
-
   // Disabled for the pilot: browser-supplied worksheet rows are not an authorized export source.
   // Re-enable only after the server builds exports from authorized official database rows.
   app.post('/api/reports/xlsx', (_req: Request, res: Response) => {
@@ -404,20 +363,6 @@ async function startServer() {
 
   // API error handler — return safe, plain-language errors without stack traces.
   app.use('/api', (err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    if (err instanceof multer.MulterError) {
-      if (err.code === 'LIMIT_FILE_SIZE') {
-        res.status(413).json({ error: 'File exceeds the 10 MB upload limit.' });
-        return;
-      }
-      res.status(400).json({ error: 'Invalid upload request. Attach one .xlsx file.' });
-      return;
-    }
-
-    if (err instanceof TemplateValidationError) {
-      res.status(err.statusCode).json({ error: err.message });
-      return;
-    }
-
     const httpError = statusFromHttpError(err);
     if (httpError) {
       res.status(httpError.status).json({ error: httpError.message });
