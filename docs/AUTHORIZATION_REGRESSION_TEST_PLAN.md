@@ -394,3 +394,15 @@ The four source migrations were retrieved from the active design branch and comp
 - Two appointed legacy Admin rows were observed as an aggregate only. No profile names, email addresses, or identifiers were queried.
 
 This narrows the lineage problem: the preview has selected governance effects from 0030–0032, lacks 0033, and has separately applied roster 0042 plus identity-redaction. It still does not establish the provenance of core migrations 0001–0029 or prove full object equivalence.
+
+
+## 17. Latest verification checkpoint
+
+Commit `686adfced30cfa00b0b88033219fb5169eb8bb1f` (the source-to-live migration verification update) passed GitHub Actions run `53312756838` / #699:
+
+- database job: success
+- frontend tests: success
+- TypeScript type-check: success
+- production frontend build: success
+
+The branch remains isolated. The commit changes documentation only. No preview or production database writes, migrations, service configuration changes, deployment, PR creation, or merge occurred.
