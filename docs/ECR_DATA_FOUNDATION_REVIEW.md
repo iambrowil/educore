@@ -687,3 +687,34 @@ The exact set of read capabilities for observer should be specified separately f
 For each role (primary, co_teacher, substitute, observer), test before/after effective dates, inactive teacher profile, inactive membership, cross-school offering, and a platform operator without school membership. Verify read, assessment edit, ECR file, ECR verify, grade revision, and release as separate actions.
 
 No assignment row, helper, policy, or database object was changed.
+
+
+## 25. Direct super-admin policy disposition matrix (2027-01-02)
+
+The 18 direct is_super_admin policy references were reviewed by action and data domain. Fourteen overlap a has_permission check; four policies use the super-admin predicate as a standalone grant.
+
+| Policy area | Current broad bypass | Intended replacement boundary |
+|---|---|---|
+| audit_logs SELECT | platform super-admin can read all audit rows | school audit.read for exact school; support case may grant only scoped audit read |
+| curricula / curriculum_versions INSERT, UPDATE | platform super-admin can modify school-scoped curriculum records | school-specific rows require exact-school academics permission; global catalog maintenance must use a distinct platform catalog operation and global-row predicate |
+| grading_policies INSERT, UPDATE | platform super-admin can manage school grading policy rows | legacy grading engine is being retired; preserve history read-only, do not carry forward write permission |
+| membership_roles INSERT, UPDATE | platform super-admin can grant/update non-school_admin roles across schools | Owner-controlled special permissions; ordinary Admin may manage only explicitly delegated ordinary teacher assignments, never Admin/Owner or protected permissions |
+| permissions ALL | platform super-admin can manage global permission catalog | platform-only catalog maintenance through a separate platform operator path; no school-scoped policy bypass |
+| profiles INSERT | user can insert own profile; platform super-admin can insert arbitrary profiles | self-onboarding remains narrowly constrained; operator-created profile requires an explicit provisioning action, not general RLS bypass |
+| profiles SELECT | platform super-admin can read all profiles | self-read; exact-school membership/audit permission for school-linked profiles; support access case-bound and purpose-limited |
+| profiles UPDATE | user can update own profile; platform super-admin can update arbitrary profiles | self-edit only safe profile fields; privileged profile changes through separate audited platform workflow |
+| role_definitions INSERT, UPDATE | platform super-admin can modify role definitions | school custom roles require Owner-authorized scoped permission assignment and protected-permission exclusion; global/system role catalog remains platform-only |
+| role_permissions INSERT, DELETE | platform super-admin can assign/remove role permissions | school-specific custom roles require Owner authorization; protected permissions cannot be delegated; global role mappings platform-only |
+| schools INSERT | platform super-admin can provision schools | retain as explicit platform school-provisioning operation, with actor/reason/audit and license bootstrap; do not expose as a general school access bypass |
+
+### Important distinction
+
+Not every platform operation should disappear. Platform provisioning and global catalog maintenance are legitimate platform functions. They must be implemented as explicit platform operations with narrow input validation and audit, rather than allowing platform status to satisfy arbitrary school RLS predicates.
+
+For school-level rows, support/operator status alone must not grant access. Case-bound support access remains separate from platform provisioning and should be read-only by default unless a case explicitly authorizes a narrowly scoped write action.
+
+### Role-definition and permission safety
+
+The current policy guards protected permission codes in role_permissions, but the direct super-admin OR bypass sits outside those school-level constraints. The replacement must enforce protected permission restrictions for every actor path, including platform workflows. Owner authorization must not permit delegating platform-only or protected system permissions.
+
+No RLS policy or role assignment was changed during this review.
