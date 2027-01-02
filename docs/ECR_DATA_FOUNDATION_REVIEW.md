@@ -482,3 +482,38 @@ The inspected live schema has schools.status but no separate school license tabl
 ### Status
 
 This is a material governance gap, not a cosmetic schema omission. The current live preview does not implement the approved single-Owner model or explicit school-license model. No migration or role change was made. Owner bootstrap/conversion and the unresolved roster-editor delegation authority remain design blockers before a governance migration is drafted.
+
+
+## 20. Exact roster migration source and deployed-history confirmation (2027-01-02)
+
+The full roster source migrations were retrieved from branch feature/roster-intake-approval and compared at the schema/signature level with the live preview catalog.
+
+### Exact preview migration history
+
+The complete migration-history query returned exactly five rows:
+- 20261228130840 — 0030_protected_role_and_permission_boundaries
+- 20261228130848 — 0031_school_admin_appointment_lifecycle
+- 20261228131552 — 0032_restrict_rls_event_trigger_execution
+- 20261228171821 — 0042_roster_import_drafts_and_approval
+- 20261229062037 — roster_row_identity_redaction
+
+The deployed preview contains all ten expected public roster RPC signatures and all five roster tables. The table columns and constraints are consistent with the retrieved roster migration source. This establishes a strong schema/source match, but not byte-for-byte equality of every deployed function body, policy, trigger, and storage policy.
+
+### Additional source-level findings
+
+1. section_roster_editors uses (school_id, section_id, teacher_id) as its primary key and has no active/revoked status, effective dates, or immutable grant/revocation event record. set_section_roster_editor(..., false) deletes the grant row. A corresponding audit_logs row is inserted, but audit_logs currently has client TRUNCATE/UPDATE/DELETE privileges. This does not satisfy the long-term requirement to retain delegation history as durable append-only governance data.
+2. roster_import_events.row_id is nullable and has no FK to roster_import_rows. It is possible to record a row-specific event with a nonexistent row ID unless RPC logic prevents it. Future event design should use a composite (school_id, batch_id, row_id) FK where appropriate, or explicitly distinguish batch-level events from row-level events.
+3. roster_import_files.client_sha256 and file_size_bytes are accepted from the browser. The source migration explicitly states that the hash is client-computed and cannot be verified by the database. Treat these fields as client assertions, not trusted integrity metadata.
+4. approve_roster_import performs the actual student identity creation/enrollment inside one transaction and checks school/section/year/grade/capacity/duplicate conditions. It is guarded by academics.manage. This is appropriate as an explicit Admin/registrar approval boundary only if that permission is intentionally retained for the role; it is distinct from adviser editing.
+5. The adviser editing grant is not itself a grade permission. However, its grant/revoke authority is academics.manage, and the grant row is deleted on revocation. Both need reconciliation with the approved Owner-controlled special-permission model and durable audit requirements.
+6. get_roster_import_rows redacts student number, existing student ID, and match override reason for non-Admin roster editors; direct authenticated SELECT on roster_import_rows is revoked. This is a useful separation to preserve.
+
+### Reconciliation status
+
+- Migration names and deployed object inventory align with the roster branch's 0042 and 0043 intent.
+- The preview uses a timestamped version for the redaction migration, not the numeric filename version.
+- The branch feature/accessible-school-workspace-design still has no roster migration source files, so its migration directory cannot recreate the preview from zero.
+- Do not copy the roster migrations into the active branch and replay them: the active branch's own 0043 is already occupied by a different migration, and preview has already applied the roster schema under its existing history.
+- A future forward-only reconciliation must preserve the deployed roster objects and use new, unused migration versions; it must not drop/recreate them merely to normalize filenames.
+
+No migration, table, policy, function, storage object, or row was changed during this comparison.
