@@ -1111,3 +1111,41 @@ The branch's 0043 migration proposes audit triggers for membership and role chan
 - Preserve existing membership and appointment history; do not hard-delete to simulate revocation.
 
 No membership, role, or audit row was modified.
+
+
+## 36. Protected flag is not a complete permission-grant authority model (2027-01-02)
+
+The full live permission catalog contains 24 codes. Only six are marked is_protected:
+- memberships.admin_appoint
+- memberships.manage
+- roles.manage
+- platform.manage (also platform-only)
+- results.finalize
+- results.revise
+
+Other high-impact permissions remain unprotected, including:
+- academics.manage (academic calendars, sections, enrollments, assignments);
+- assessments.manage_assigned;
+- assessments.read_school;
+- grading.approve and grading.draft;
+- policies.manage;
+- school.manage;
+- students.manage_lrn;
+- templates.manage.
+
+The current role_permissions policy only blocks adding/removing permissions where is_protected=true. Admins with roles.manage can therefore build custom roles from every unprotected permission. Whether each of those capabilities should be Admin-delegable is a separate product governance decision; the current boolean does not encode it.
+
+### Required permission metadata redesign
+
+Replace the single protected boolean as the only governance control with explicit grant metadata, for example:
+- grant_authority: platform_only | owner_only | delegated_admin | role_assignment;
+- scope: platform | school | assigned_offering | advisory_section | self;
+- assignment_mode: direct_grant | role_bundle | system_role_only;
+- revocable_by: platform_owner | school_owner | delegated_admin | self;
+- effective-date and audit requirements.
+
+The exact enum/schema can be designed later; the key requirement is that an Owner-only permission cannot be included in an Admin-managed custom role or assigned through an existing system role. Platform-only permissions cannot be granted by a school Owner.
+
+The permission catalog also contains legacy grading-engine capabilities (grading.draft, grading.approve, templates.manage, results.finalize, results.revise). These must be mapped to the new ECR filing/verification/consolidation/release workflow or retired, not blindly carried forward.
+
+No permission catalog row or role mapping was changed.
