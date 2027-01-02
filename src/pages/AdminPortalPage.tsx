@@ -4,8 +4,6 @@ import {
   ArrowRight,
   Check,
   Copy,
-  FileSpreadsheet,
-  FileText,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -24,10 +22,6 @@ import { EcrTemplatesPanel } from '../components/admin/EcrTemplatesPanel';
 import { SchoolPageDesignCard } from '../components/admin/SchoolPageDesignCard';
 import { PasswordInput } from '../components/ui/PasswordInput';
 import { useDeveloper } from '../features/school/DeveloperContext';
-import {
-  downloadReportPdf,
-  downloadReportXlsx,
-} from '../features/reports/reportExportService';
 import { loadSchoolEcrTemplates } from '../features/school/ecrTemplateStorage';
 import { useSchool } from '../features/school/SchoolContext';
 import {
@@ -37,14 +31,12 @@ import {
   type TeacherSubjectAssignment,
 } from '../features/school/schoolTypes';
 import { useTheme } from '../features/theme/ThemeContext';
-import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from './GradebookPage';
 
-type AdminTab = 'monitor' | 'ecr' | 'people' | 'grades' | 'announcements' | 'format';
+type AdminTab = 'monitor' | 'ecr' | 'people' | 'announcements' | 'format';
 const VALID_ADMIN_TABS = new Set<AdminTab>([
   'monitor',
   'ecr',
   'people',
-  'grades',
   'announcements',
   'format',
 ]);
@@ -139,18 +131,6 @@ export function AdminPortalPage() {
   const [annBody, setAnnBody] = useState('');
   const [annPinned, setAnnPinned] = useState(true);
 
-  // Export state
-  const [busyXlsx, setBusyXlsx] = useState(false);
-
-  const snapshots = useMemo<StoredGradeSnapshot[]>(() => {
-    try {
-      const raw = window.localStorage.getItem(SNAPSHOTS_STORAGE_KEY);
-      return raw ? (JSON.parse(raw) as StoredGradeSnapshot[]) : [];
-    } catch {
-      return [];
-    }
-  }, [tab]);
-
   // Strict role protection
   if (!currentUser || !isAdmin) {
     return (
@@ -217,8 +197,6 @@ export function AdminPortalPage() {
   const adminCount = users.filter(
     (u) => u.role === 'admin' || u.role === 'principal' || u.role === 'coordinator',
   ).length;
-  const finalizedCount = snapshots.filter((s) => s.result_status !== 'draft').length;
-  const draftCount = snapshots.length - finalizedCount;
 
   const filteredUsers = users.filter((u) => {
     if (roleFilter === 'student') return u.role === 'student';
@@ -395,7 +373,6 @@ export function AdminPortalPage() {
             { id: 'monitor', label: 'Monitor & Links', icon: LayoutDashboard },
             { id: 'ecr', label: `ECR Templates (${activeEcrCount})`, icon: Upload },
             { id: 'people', label: `People & Subjects (${users.length})`, icon: Users },
-            { id: 'grades', label: `All Grades (${snapshots.length})`, icon: FileSpreadsheet },
             { id: 'announcements', label: 'Announcements', icon: Megaphone },
             { id: 'format', label: 'School & Format', icon: Settings2 },
           ].map((item) => {
@@ -459,13 +436,9 @@ export function AdminPortalPage() {
                 <p className="mt-1 font-display text-2xl font-semibold tabular-nums">{adminCount}</p>
               </div>
               <div className="p-4">
-                <p className="text-xs text-ink-muted">Finalized Grades</p>
-                <p className="mt-1 font-display text-2xl font-semibold tabular-nums">{finalizedCount}</p>
-              </div>
-              <div className="p-4">
                 <p className="text-xs text-ink-muted">Drafts / Memos</p>
                 <p className="mt-1 font-display text-2xl font-semibold tabular-nums">
-                  {draftCount} / {announcements.length}
+                  {announcements.length}
                 </p>
               </div>
             </div>
@@ -828,100 +801,6 @@ export function AdminPortalPage() {
           </div>
         )}
 
-        {/* TAB 3: All Grades Monitoring & Export */}
-        {tab === 'grades' && (
-          <section className="overflow-hidden rounded-lg border border-line bg-surface">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-              <div>
-                <h2 className="text-sm font-semibold text-ink">School-Wide Grade Records</h2>
-                <p className="text-xs text-ink-muted">
-                  Monitor drafts and finalized submissions across all subjects.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  disabled={snapshots.length === 0}
-                  onClick={() =>
-                    downloadReportPdf({
-                      kind: 'consolidated',
-                      settings,
-                      brandDomain,
-                      snapshots,
-                      preparedByName: currentUser.displayName,
-                    })
-                  }
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md bg-navy px-3 text-xs font-medium text-white disabled:opacity-45"
-                >
-                  <FileText className="h-3.5 w-3.5" aria-hidden="true" /> Consolidated PDF
-                </button>
-                <button
-                  type="button"
-                  disabled={snapshots.length === 0 || busyXlsx}
-                  onClick={() => {
-                    setBusyXlsx(true);
-                    void downloadReportXlsx({
-                      kind: 'consolidated',
-                      settings,
-                      brandDomain,
-                      snapshots,
-                    })
-                      .catch((e: unknown) =>
-                        setErrorMsg(e instanceof Error ? e.message : 'Export failed.'),
-                      )
-                      .finally(() => setBusyXlsx(false));
-                  }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-ink disabled:opacity-45"
-                >
-                  <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />{' '}
-                  {busyXlsx ? 'Building…' : 'Consolidated Excel'}
-                </button>
-              </div>
-            </div>
-
-            {snapshots.length === 0 ? (
-              <p className="px-6 py-10 text-center text-sm text-ink-muted">
-                No grades saved yet. Faculty records will appear here for monitoring.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] border-collapse text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-line bg-surface-muted/60 text-xs font-medium text-ink-muted">
-                      <th className="px-5 py-3">Learner</th>
-                      <th className="px-5 py-3">Subject / Section</th>
-                      <th className="px-5 py-3">Status</th>
-                      <th className="px-5 py-3">Final Grade</th>
-                      <th className="px-5 py-3">Saved</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {snapshots.map((s) => (
-                      <tr key={s.id}>
-                        <td className="px-5 py-3">
-                          <p className="font-medium text-ink">{s.student_label}</p>
-                          <p className="font-mono text-xs text-ink-muted">{s.student_number}</p>
-                        </td>
-                        <td className="px-5 py-3 text-xs text-ink">{s.offering_label}</td>
-                        <td className="px-5 py-3 text-xs capitalize">
-                          <span className={s.result_status === 'draft' ? 'text-review' : 'text-verified'}>
-                            {s.result_status}
-                          </span>
-                        </td>
-                        <td className="px-5 py-3 font-display font-semibold tabular-nums">
-                          {s.result.final_numeric_grade ?? '—'}
-                        </td>
-                        <td className="px-5 py-3 text-xs text-ink-muted">
-                          {new Date(s.saved_at).toLocaleDateString()}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        )}
 
         {/* TAB 4: Announcements Moderation */}
         {tab === 'announcements' && (

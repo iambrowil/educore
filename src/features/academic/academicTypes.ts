@@ -93,16 +93,6 @@ export interface TeacherSummaryRecord {
   employment_status: string;
 }
 
-export interface ComputedResultSummary {
-  id: string;
-  class_offering_id: string;
-  student_id: string;
-  result_status: 'draft' | 'finalized' | 'revised';
-  final_numeric_grade: number | null;
-  final_descriptor: string | null;
-  updated_at: string;
-  finalized_at: string | null;
-}
 
 export interface SectionRecord {
   id: string;

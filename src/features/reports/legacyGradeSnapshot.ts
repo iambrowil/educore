@@ -1,5 +1,7 @@
 import type { ComputedLearnerResult } from '../grading/calculationTypes';
 
+export const SNAPSHOTS_STORAGE_KEY = 'educore_sandbox_snapshots_v1';
+
 /**
  * Shape used to render immutable published report snapshots.
  * Kept separate from the retired score-entry page so history remains readable.
