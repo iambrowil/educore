@@ -763,3 +763,26 @@ The public functions are not safe merely because their bodies contain explicit a
 The four live legacy grading RPCs (submit_grade_batch, revise_computed_result, review_grade_submission, publish_grade_submission) remain SECURITY DEFINER and authenticated-executable in preview. The separate assertion helper is also authenticated-executable. This remains a retirement blocker and must be resolved in the approved Stage 3A → Stage 4 → Stage 5 tests → Stage 6 sequence after migration lineage reconciliation.
 
 No function definition, EXECUTE grant, policy, or row was changed during this scan.
+
+
+## 27. Platform super-admin role is attached through a school membership (2027-01-02)
+
+The live role model confirms that the platform super_admin role is a global role definition (school_id is NULL, is_platform_role=true, is_system_role=true), but its assignment is stored in membership_roles, which requires a non-null school_id and a school_memberships foreign key.
+
+The current super_admin role is mapped to 19 permission codes, including school-scoped permissions such as academics.manage, audit.read, grading.approve, memberships.admin_appoint, memberships.manage, policies.manage, results.read_school, results.revise, roles.manage, school.manage, student identifier permissions, and templates.manage, as well as platform.manage.
+
+This explains the broad behavior in private.is_super_admin(): platform identity is inferred from a role assignment attached to any active school membership. The helper then elevates that identity across other schools.
+
+### Required model separation
+
+- Platform operator identity and platform capabilities must be stored independently from school membership and school role assignments.
+- A platform role must not be a source of school-scoped permission codes.
+- Remove school-level permissions from platform operator role mappings; preserve only platform-specific capabilities.
+- School membership roles must remain tenant-scoped and cannot confer cross-school authority.
+- Platform school provisioning/global catalog operations must use platform-specific RPCs with explicit action, target scope, actor audit, and reason.
+- Support access must require a separate case grant; being a platform operator does not create implicit access to school records.
+- Existing platform role assignments require an explicit migration/conversion and owner/platform-governed approval path; do not silently detach accounts or infer their school ownership.
+
+This is an architectural model flaw, not just an RLS predicate flaw. It must be corrected alongside the helper and policy replacement, with tests proving platform operator identity does not imply school membership, teacher assignment, or school permission.
+
+No role definition, role mapping, membership, or permission was changed.
