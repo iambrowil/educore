@@ -263,3 +263,27 @@ The live preview definition of `set_section_roster_editor(uuid,uuid,boolean)` cu
 6. Only then establish a clean upgrade path and run the authorization regression suite on a disposable database cloned from the reconciled lineage.
 
 This checkpoint is a read-only observation, not permission to modify preview. Preview and production remain unchanged by this work.
+
+
+## 13. Exact roster migration source mapping (2027-01-02)
+
+The source files on `feature/roster-intake-approval` have now been retrieved and compared with the live preview function definitions:
+
+| Preview ledger entry | Source migration | Exact effect confirmed |
+|---|---|---|
+| `20261228171821 / 0042_roster_import_drafts_and_approval` | `0042_roster_import_drafts_and_approval.sql` at commit `9234422155e03347e0a9ec4ad0829627892bd46f` | Creates roster tables, helpers, RPCs, private roster bucket and its object policies |
+| `20261229062037 / roster_row_identity_redaction` | `0043_roster_row_identity_redaction.sql` at the same roster branch commit | Replaces `get_roster_import_rows(uuid)`, redacts student number/existing learner ID/override reason for non-`academics.manage` users, and revokes direct authenticated SELECT on `roster_import_rows` |
+
+The current live preview definition of `get_roster_import_rows(uuid)` matches the retrieved identity-redaction source in its authorization predicate, admin determination, selected fields, and conditional redaction. The preview also has the expected roster tables and the redaction function. This establishes a strong source-to-live mapping for the two roster changes; it is not a complete schema equivalence proof for all objects created by 0042.
+
+### 13.1 Important implementation details from source review
+
+- Roster source migration 0042 explicitly says its version was chosen to avoid collision with 0030–0041 on the ECR branch. Its comment assumes the ECR branch owns those versions, but the current active branch has gaps 0034–0042 and does not contain those ECR migrations.
+- `roster_import_files.client_sha256` is browser-computed metadata. The source itself states the database cannot verify the file bytes. It must not be represented as a server-verified integrity checksum.
+- `roster_import_events.row_id` is nullable and has no foreign key to `roster_import_rows`; it has a composite school/batch foreign key only. Decide whether to preserve, constrain, or redesign this relationship before extending the event model to ECR.
+- `set_section_roster_editor` currently grants/revokes through `academics.manage`. This remains an unresolved policy gap pending the Owner-only versus Owner-delegated-Admin decision.
+- `approve_roster_import` performs enrollment writes and is an important production workflow. Preserve its current behavior and role checks while reconciling migration lineage; do not replace or replay it casually.
+
+### 13.2 Reconciliation conclusion
+
+We can now map the preview's two roster ledger entries to their source files with high confidence. The broader preview/branch divergence remains unresolved: the preview has timestamped versions and the branch has a conflicting 0043 security migration plus later legacy-retirement migrations. The next safe step is to create a complete migration-effect matrix and a disposable upgrade rehearsal. Do not modify preview migration history or apply SQL as part of that rehearsal.
