@@ -1,7 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
-  FileSpreadsheet,
   FolderKanban,
   GraduationCap,
   LayoutGrid,
@@ -59,7 +58,6 @@ export const STAFF_ROUTE_PERMISSIONS = {
   '/academic': ['academics.read'],
   '/announcements': ['academics.read', 'school.manage'],
   '/policies': ['policies.read'],
-  '/templates': ['templates.manage'],
 } as const satisfies Record<string, readonly string[]>;
 
 const staff = STAFF_ROUTE_PERMISSIONS;
@@ -69,12 +67,11 @@ export const STAFF_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Home', to: '/admin', group: 'workspace', icon: LayoutGrid },
   { label: 'Announcements', to: '/announcements', group: 'workspace', icon: Bell, anyPermission: staff['/announcements'] },
   { label: 'School Operations', to: '/academic', group: 'students', icon: GraduationCap, anyPermission: staff['/academic'] },
-  { label: 'ECR Template Lab', to: '/templates', group: 'ecr', icon: FileSpreadsheet, anyPermission: staff['/templates'] },
   { label: 'Policy Registry', to: '/policies', group: 'management', icon: ShieldCheck, anyPermission: staff['/policies'] },
 ];
 
 /** Development/preview experience (browser-local identity). Same entries as before, regrouped. */
-export function devNavItems(options: { enableTemplates: boolean; unreadAnnouncements: number }): NavItem[] {
+export function devNavItems(options: { unreadAnnouncements: number }): NavItem[] {
   const items: NavItem[] = [
     { label: 'Dashboard', to: '/', group: 'workspace', icon: LayoutGrid },
     { label: 'School Hub', to: '/community', group: 'workspace', icon: MessageSquareText, badge: options.unreadAnnouncements },
@@ -82,9 +79,6 @@ export function devNavItems(options: { enableTemplates: boolean; unreadAnnouncem
     { label: 'Academic Setup', to: '/academic', group: 'students', icon: GraduationCap },
     { label: 'Reports & Exports', to: '/records', group: 'reports', icon: FolderKanban },
   ];
-  if (options.enableTemplates) {
-    items.push({ label: 'Templates', to: '/templates', group: 'ecr', icon: FileSpreadsheet });
-  }
   return items;
 }
 
@@ -93,8 +87,6 @@ export const ROUTE_TITLES: Record<string, string> = {
   '/records': 'Reports & Exports',
   '/modules/records': 'Reports & Exports',
   '/community': 'School Hub',
-  '/templates': 'Templates',
-  '/modules/template-lab': 'Templates',
   '/account': 'Account & Settings',
   '/academic': 'Academic Structure',
   '/modules/academic-structure': 'Academic Structure',
