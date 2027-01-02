@@ -1,4 +1,5 @@
 import { PageContainer } from '../components/ui/PageContainer';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useAuth } from '../features/auth/AuthContext';
 import { supabase } from '../lib/supabase';
@@ -75,28 +76,28 @@ export function ProductionAnnouncementsPage() {
 
   return (
     <PageContainer width="reading">
-      <header>
-        <p className="text-xs font-semibold uppercase tracking-wide text-ink-secondary">School operations</p>
-        <h1 className="mt-1 text-2xl font-semibold">Announcements</h1>
-        <p className="mt-1 text-sm text-ink-secondary">Announcements are stored in Supabase and scoped to your active school.</p>
-      </header>
+      <PageHeader
+        kicker="School operations"
+        title="Announcements"
+        description="Read school updates and share important notices with your school community."
+      />
       {canPublish && (
-        <form onSubmit={(event) => void publish(event)} className="space-y-3 rounded-lg border border-line bg-surface p-4">
+        <form onSubmit={(event) => void publish(event)} className="space-y-4 rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-5">
           <label className="block text-sm font-medium">Title
-            <input required minLength={2} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
+            <input required minLength={2} maxLength={160} value={title} onChange={(event) => setTitle(event.target.value)} className="form-control mt-1.5 block" />
           </label>
           <label className="block text-sm font-medium">Message
             <textarea required maxLength={4000} rows={4} value={body} onChange={(event) => setBody(event.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
           </label>
-          <button disabled={saving} className="rounded-md bg-navy px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{saving ? 'Publishing…' : 'Publish announcement'}</button>
+          <button disabled={saving} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50">{saving ? 'Publishing…' : 'Publish announcement'}</button>
         </form>
       )}
-      {error && <p role="alert" className="rounded-md border border-red-300 p-3 text-sm text-red-700">{error}</p>}
-      {notice && <p role="status" className="rounded-md border border-line p-3 text-sm">{notice}</p>}
+      {error && <p role="alert" className="rounded-lg border border-blocked/30 bg-blocked-soft p-3 text-sm text-blocked">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-verified/30 bg-verified-soft p-3 text-sm text-verified">{notice}</p>}
       {loading ? <p className="text-sm text-ink-secondary">Loading announcements…</p> : items.length === 0 ? <p className="rounded-lg border border-line p-4 text-sm text-ink-secondary">No announcements have been published yet.</p> : (
         <section className="space-y-3">
           {items.map((item) => (
-            <article key={item.id} className="rounded-lg border border-line bg-surface p-4">
+            <article key={item.id} className="rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-semibold">{item.title}</h2>
                 <time className="text-xs text-ink-secondary" dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time>
