@@ -270,3 +270,17 @@ The live preview has the roster schema and policies from the roster branch; this
 - Reconcile the source branch's later 0033/0043/0044 migrations against the preview's actual catalog before any migration push.
 
 No database writes, grants, function changes, Auth changes, migrations, merges, or deployments were performed during this review.
+
+
+## 14. Full storage.objects policy inventory (2027-01-02)
+
+The full live policy inventory for storage.objects contains exactly four policies:
+
+- educore_rosters_storage_select — authenticated SELECT, scoped to educore-rosters and private.can_access_roster_object(name).
+- educore_rosters_storage_insert — authenticated INSERT, scoped to the same helper and a draft PDF batch.
+- educore_templates_storage_select — authenticated SELECT, scoped to educore-templates and the relevant school permissions.
+- educore_templates_storage_insert — authenticated INSERT, scoped to educore-templates and templates.manage.
+
+No anon storage.objects policy exists. No UPDATE or DELETE policy exists for either application bucket. RLS is enabled on storage.objects and is not forced. Although anon/authenticated have base table privileges for SELECT/INSERT/UPDATE/DELETE, the current policy inventory does not grant those roles a matching UPDATE/DELETE path, and anon has no matching policy at all. Do not weaken or globally revoke Supabase-managed storage grants without a tested Storage API compatibility plan.
+
+**Storage conclusion:** the currently deployed roster bucket's RLS boundary is appropriately scoped in the inspected policy inventory. The ECR bucket should be separately provisioned with equally narrow school/batch/source-version checks, immutable object handling, server-verified metadata, and no public access. Do not repurpose educore-rosters or educore-templates.
