@@ -49,7 +49,7 @@ describe('production staff navigation', () => {
   it('orders groups by school workflow and omits empty ones', () => {
     const groups = buildNavigation(STAFF_NAV_ITEMS, () => true);
     const order = NAV_GROUP_HEADINGS.map(([id]) => id);
-    expect(groups.map((g) => g.id)).toEqual(order.filter((id) => id !== 'reports'));
+    expect(groups.map((g) => g.id)).toEqual(order.filter((id) => id !== 'reports' && id !== 'academic'));
   });
 });
 
@@ -64,7 +64,7 @@ describe('development navigation', () => {
     expect(visible).not.toContain('/admin/grade-review');
   });
 
-  it('keeps every previous destination', () => {
+  it('keeps every active non-grading destination', () => {
     expect(paths(buildNavigation(items(true), () => true)).sort()).toEqual(
       ['/', '/academic', '/account', '/community', '/records', '/templates'],
     );
