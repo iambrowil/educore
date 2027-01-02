@@ -24,7 +24,7 @@ import {
   type SchoolUserAccount,
   type SiteAccentKey,
 } from '../../features/school/schoolTypes';
-import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from '../../pages/GradebookPage';
+import { SNAPSHOTS_STORAGE_KEY, type StoredGradeSnapshot } from '../../features/reports/legacyGradeSnapshot';
 
 const ROLE_OPTIONS: Array<{ value: SchoolRole; label: string }> = [
   { value: 'admin', label: 'School Admin' },
@@ -223,27 +223,6 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
     onFeedback('Account updated cleanly.');
   };
 
-  const handleDeleteSnapshot = (id: string) => {
-    const next = gradeSnapshots.filter((s) => s.id !== id);
-    try {
-      window.localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(next));
-      setSnapshotsVersion((v) => v + 1);
-      onFeedback('Deleted grade record.');
-    } catch {
-      onError('Could not update grade records.');
-    }
-  };
-
-  const handleClearAllSnapshots = () => {
-    try {
-      window.localStorage.removeItem(SNAPSHOTS_STORAGE_KEY);
-      setSnapshotsVersion((v) => v + 1);
-      setConfirmKey(null);
-      onFeedback('Cleared all saved grade records.');
-    } catch {
-      onError('Could not clear grade records.');
-    }
-  };
 
   const handleExportBackup = () => {
     const payload: Record<string, string | null> = {};
@@ -304,7 +283,7 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
           { label: 'Schools', value: schools.length },
           { label: 'All Users', value: masterUsers.length },
           { label: 'ECR Templates', value: ecrTemplatesCount },
-          { label: 'Grade Records', value: gradeSnapshots.length },
+          { label: 'Legacy Grade Snapshots (read-only)', value: gradeSnapshots.length },
           { label: 'Announcements', value: masterAnnouncements.length },
           {
             label: 'Messages',
@@ -786,39 +765,12 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
         </ul>
       </section>
 
-      {/* Moderation: Announcements, Messages & Grade Records */}
+      {/* Moderation: Announcements & Messages */}
       <section className="space-y-3 border-t border-line pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-            Quick Cleanup (Posts, Chats &amp; Grades)
+            Quick Cleanup (Posts &amp; Chats)
           </h3>
-          {gradeSnapshots.length > 0 &&
-            (confirmKey === 'clear-grades' ? (
-              <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={handleClearAllSnapshots}
-                  className="min-h-[30px] rounded bg-blocked px-2.5 text-xs font-medium text-white"
-                >
-                  Confirm wipe grades
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmKey(null)}
-                  className="min-h-[30px] rounded border border-line px-2 text-xs text-ink-muted"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setConfirmKey('clear-grades')}
-                className="min-h-[30px] rounded border border-blocked/40 px-2.5 text-xs font-medium text-blocked hover:bg-blocked-soft"
-              >
-                Clear all grade records ({gradeSnapshots.length})
-              </button>
-            ))}
         </div>
 
         {masterAnnouncements.slice(0, 5).map((a) => (
@@ -895,17 +847,10 @@ export function MasterControlTab({ onFeedback, onError }: MasterControlTabProps)
             className="flex items-center justify-between gap-2 rounded border border-line px-3 py-2 text-xs"
           >
             <span className="truncate text-ink">
-              <strong className="font-mono text-[10px] text-ink-muted">GRADE:</strong>{' '}
+              <strong className="font-mono text-[10px] text-ink-muted">LEGACY SNAPSHOT:</strong>{' '}
               {s.student_label} — {s.offering_label} ({s.result.final_numeric_grade ?? '—'})
             </span>
-            <button
-              type="button"
-              aria-label={`Delete grade record for ${s.student_label}`}
-              onClick={() => handleDeleteSnapshot(s.id)}
-              className="text-ink-muted hover:text-blocked"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <span className="shrink-0 text-ink-muted">Read-only</span>
           </div>
         ))}
       </section>

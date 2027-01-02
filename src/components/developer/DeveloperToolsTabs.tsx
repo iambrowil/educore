@@ -26,7 +26,7 @@ import {
   isAdminOrCoordinatorRole,
   type SiteAccentKey,
 } from '../../features/school/schoolTypes';
-import { SNAPSHOTS_STORAGE_KEY } from '../../pages/GradebookPage';
+import { SNAPSHOTS_STORAGE_KEY } from '../../features/reports/legacyGradeSnapshot';
 
 const ALLOWED_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_IMAGE_BYTES = 1.5 * 1024 * 1024;
@@ -603,15 +603,6 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
     }
   };
 
-  const handleClearSnapshots = () => {
-    try {
-      window.localStorage.removeItem(SNAPSHOTS_STORAGE_KEY);
-      setStorageVersion((v) => v + 1);
-      onFeedback('Cleared saved grade snapshots to free browser storage.');
-    } catch {
-      onError('Could not clear grade snapshots.');
-    }
-  };
 
   const formatKb = (bytes: number) => `${(bytes / 1024).toFixed(1)} KB`;
   const usagePct = Math.min(
@@ -763,14 +754,6 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
           >
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Reload from storage
-          </button>
-          <button
-            type="button"
-            onClick={handleClearSnapshots}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-ink-secondary hover:bg-blocked-soft hover:text-blocked"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Clear grade cache
           </button>
         </div>
       </section>
