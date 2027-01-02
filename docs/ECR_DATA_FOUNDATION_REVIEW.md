@@ -160,3 +160,64 @@ This conflicts with the intended retirement/revocation state for the four legacy
 ### Required remediation gate
 
 Before any ECR backend implementation or pilot use, reconcile the preview to the reviewed migration chain and verify by live catalog query that all four legacy grading RPCs have EXECUTE revoked from `PUBLIC`, `anon`, and `authenticated` (and that only explicitly approved server roles retain access if required). Also remove inappropriate `TRUNCATE` and direct mutation grants on `audit_logs`, review all audit writers, and re-run privilege/policy tests. These are findings only; no grants, functions, or data were changed during this inspection.
+
+## 11. Follow-up privilege and migration reconciliation (2027-01-02)
+
+A second read-only pass used the live preview catalog, Supabase security checks, and the migration directory on this branch.
+
+### Audit table privilege clarification
+
+The earlier note that the row trigger protects audit history needs a precise limitation:
+
+- public.audit_logs has RLS enabled but not forced, and only a SELECT policy for authenticated users with audit.read (or the platform-super-admin bypass).
+- Both anon and authenticated currently have table-level SELECT, UPDATE, DELETE, TRUNCATE, TRIGGER, and REFERENCES grants in the catalog.
+- The immutability trigger covers row-level UPDATE and DELETE only. It does not cover TRUNCATE.
+- The RLS policy has no INSERT, UPDATE, or DELETE policy. That can block ordinary row operations through RLS, but it does not neutralize TRUNCATE: TRUNCATE is not governed by RLS. The reported TRUNCATE grants therefore remain a real bypass of the row trigger and RLS.
+- No INSERT grant was reported for anon/authenticated. Existing privileged trigger/RPC writers are separate and must be enumerated before the audit table is reused.
+- The table is owned by postgres and FORCE ROW LEVEL SECURITY is off. Table-owner and bypass-role behavior must be included in the threat model.
+
+**Conclusion:** Do not call audit_logs append-only or immutable in its current live state. The direct TRUNCATE grants must be removed, along with unnecessary direct mutation/trigger grants, then verified by catalog queries and negative tests.
+
+### SECURITY DEFINER advisor results
+
+The Supabase security check reports 21 public SECURITY DEFINER functions executable by authenticated users. This includes the four legacy grading RPCs and roster, enrollment, school-admin appointment, and other operations. This advisor finding is a review queue, not proof that every function is exploitable: each function must be checked for actor validation, tenant scoping, fixed search_path, intended client exposure, and narrowly granted EXECUTE privileges.
+
+The four legacy grading functions are independently confirmed as SECURITY DEFINER and executable by authenticated users:
+- submit_grade_batch(uuid, uuid, jsonb)
+- revise_computed_result(uuid, text, numeric, numeric, text, jsonb, jsonb, text, text)
+- review_grade_submission(uuid, text, text)
+- publish_grade_submission(uuid)
+
+The separate assert_teacher_offering_submission(uuid, uuid) is also SECURITY DEFINER and executable by authenticated users; Stage 6 in this branch revokes it as part of the legacy submission assertion boundary. set_section_roster_editor is not one of those five functions and requires its own authorization review.
+
+### Exact migration-set mismatch
+
+The migration directory on feature/accessible-school-workspace-design contains:
+- 0001 through 0033 (contiguous);
+- 0043_hide_platform_owner_and_audit_role_changes.sql;
+- 0044_freeze_score_entry_and_grading_rules.sql;
+- the three timestamped Stage 3A, Stage 4, and Stage 6 migrations.
+
+It does not contain 0034 through 0042. In particular, it does not contain the preview's 0042_roster_import_drafts_and_approval or roster_row_identity_redaction migration entry.
+
+The live preview migration history contains:
+- 0030_protected_role_and_permission_boundaries
+- 0031_school_admin_appointment_lifecycle
+- 0032_restrict_rls_event_trigger_execution
+- 0042_roster_import_drafts_and_approval
+- roster_row_identity_redaction (non-numeric version)
+
+Therefore, this is not simply a preview that is behind the current branch. It is a divergent migration history: the preview has roster migrations absent from this branch, while this branch has 0033, 0043, 0044, and Stage 3A/4/6 migrations absent from the preview. Do not attempt a blind replay, reset, rebase, or migration push. First identify the source branch/commit for the preview-only roster migrations, compare their SQL with the repository's roster branch, and create a reviewed reconciliation plan that preserves both sets of intended changes.
+
+### Current security-check result
+
+The preview security check also reports leaked-password protection disabled. This is an Auth configuration issue to review separately; no Auth settings were changed.
+
+### Next gate
+
+1. Reconcile the preview-only roster migration source and branch history.
+2. Review every SECURITY DEFINER function reported by the advisor; prioritize the legacy grading RPCs and school/roster administration functions.
+3. Prepare a separate, tested remediation migration for audit_logs grants; do not bundle it into ECR schema work.
+4. Only after migration reconciliation and security remediation are reviewed should Stage 3A/4/6 be considered for the preview. The existing stage order and user-approved no-RPC-revoke rule in Stage 3A remain in force.
+
+No database writes, grants, function changes, Auth changes, migrations, merges, or deployments were performed during this follow-up.
