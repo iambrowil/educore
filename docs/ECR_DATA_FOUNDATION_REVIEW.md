@@ -1022,3 +1022,32 @@ This is a confirmed authorization path from the deployed policy and role data. N
 ### Current preview assignment state (aggregate only)
 
 The current preview membership_roles data contains active school_admin and super_admin assignments only. No principal role assignment was found in the current preview data. This means the privilege-escalation path is presently permitted by policy but was not observed as already used in preview. This aggregate observation does not establish production state.
+
+
+## 33. Current protected-permission catalog and target semantics (2027-01-02)
+
+The live permissions table currently marks six codes as protected:
+
+| Permission | Current description | Current platform-only flag |
+|---|---|---|
+| memberships.admin_appoint | Request/approve protected Admin appointments using two-person workflow | false |
+| memberships.manage | Manage staff memberships and role assignments within a school | false |
+| platform.manage | Manage global schools, platform roles, and global baseline catalogs | true |
+| results.finalize | Finalize period grade results for assigned classes | false |
+| results.revise | Authorize post-finalization grade revisions with audit reason | false |
+| roles.manage | Create/edit school-scoped custom roles | false |
+
+The existing metadata is insufficient for the target governance model because "protected" does not encode who may grant the capability (Owner, Admin, platform operator) or whether it is a direct action, delegated capability, or historical legacy permission.
+
+### Target semantic split
+
+- Platform-only: platform.manage remains outside all school role assignments and is never Owner-grantable.
+- Owner-only governance: Admin appointment/removal, Owner transfer, special-permission grants, and school role/permission mapping.
+- Delegated ordinary administration: narrowly scoped Teacher membership operations, only if explicitly delegated and never affecting Admin/Owner/special permissions.
+- Grade correction: separate authorize/edit/verify actors, reason, immutable correction record, and lock semantics.
+- Grade release: explicit Owner or Owner-authorized release capability, distinct from generic results.finalize unless the final schema deliberately maps them together.
+- Legacy results.finalize/results.revise: do not reuse the old broad semantics automatically; map them to the new ECR verification, consolidation, correction, and release workflow only after reviewing every dependent RPC and UI.
+
+The Principal role's current protected results.finalize/results.revise mappings demonstrate why assigning an existing role must be evaluated against its effective permissions, not only role_key and platform flag.
+
+No permission metadata or role mapping was changed.
