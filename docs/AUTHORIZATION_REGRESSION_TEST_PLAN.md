@@ -371,3 +371,26 @@ GitHub Actions run `53312197103` (run #697), for commit `980efa85c64deaa9b57ea94
 - frontend test, type-check, and production build job: success
 
 This is CI evidence for the isolated branch only; it is not evidence that preview's divergent migration history has been reconciled or that preview has received these changes.
+
+
+## 16. Source-to-live verification of migrations 0030–0033
+
+The four source migrations were retrieved from the active design branch and compared against a fresh preview catalog query. This is an effect-level verification of selected critical objects, not a byte-for-byte comparison of every migration effect.
+
+| Source migration | Expected effect | Live preview evidence | Result |
+|---|---|---|---|
+| 0030 protected role and permission boundaries | Adds `is_protected`; protects selected permission codes; installs role-scope trigger and role assignment policies | `permissions.is_protected` exists with six protected permissions; `membership_roles_insert_admin` exists; `trg_membership_roles_protect_school_admin` exists | Core effect present. However, source policy excludes only `school_admin` and platform roles; it does not exclude other global system roles such as `principal`. This is the previously identified Principal escalation. |
+| 0031 school-admin appointment lifecycle | Creates two-person appointment tables/RPCs, identity guard, last-admin guard, immutable appointment events | Appointment tables and event immutability trigger exist; membership-role protected assignment trigger exists; preview has two appointed rows and zero pending rows | Core effect present. This is the old two-person platform appointment model and conflicts with the approved single-Owner model; do not treat it as the final governance architecture. |
+| 0032 restrict RLS event-trigger execution | Revokes direct API EXECUTE on `rls_auto_enable()` while preserving PostgreSQL event trigger | `ensure_rls` event trigger exists; authenticated EXECUTE on `rls_auto_enable()` is false | Expected effect confirmed. |
+| 0033 RPC hardening and enrollment audit | Revokes authenticated EXECUTE on `revise_computed_result`; creates `private.audit_section_enrollment()` and enrollment audit trigger | Authenticated EXECUTE on `revise_computed_result` is still true; private audit function absent; enrollment audit trigger absent | **Not applied in preview**, consistent with the absence of a 0033 ledger entry. |
+
+### 16.1 Important interpretation
+
+- Preview's three timestamped governance ledger entries correspond to the source migration names and selected critical effects are present.
+- 0030's presence does not mean the role-assignment policy is safe: its original design leaves a global-system-role assignment path open.
+- 0031's presence does not make the two-person appointment model acceptable under the approved single-Owner direction. Preserve historical records but replace authorization through a separately reviewed migration design.
+- 0032's function-execution hardening is present.
+- 0033 is absent and its critical expected effects are also absent. Do not apply 0033 as-is without reviewing its audit writer implications and the current branch's later audit-trigger work.
+- Two appointed legacy Admin rows were observed as an aggregate only. No profile names, email addresses, or identifiers were queried.
+
+This narrows the lineage problem: the preview has selected governance effects from 0030–0032, lacks 0033, and has separately applied roster 0042 plus identity-redaction. It still does not establish the provenance of core migrations 0001–0029 or prove full object equivalence.
