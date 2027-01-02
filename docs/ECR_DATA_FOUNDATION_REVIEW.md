@@ -734,3 +734,32 @@ The remaining policy, permissions_select_authenticated, grants authenticated use
 Therefore, 120 of 121 public/storage policies are directly or transitively connected to the reviewed authorization helper chain. One policy is a global permission-catalog read and remains subject to ordinary exposure review, not the school-membership bypass remediation.
 
 This supersedes any interpretation that the five non-direct-reference policies are all independent of the bypass.
+
+
+## 26. SECURITY DEFINER RPC dependency and execution matrix (2027-01-02)
+
+A targeted live catalog scan found 29 SECURITY DEFINER routines connected to the school authorization helper chain:
+- 21 public functions;
+- 8 private helper functions;
+- all 29 currently report EXECUTE privilege for authenticated.
+
+### Public RPC/function families
+
+| Family | Functions | Required treatment |
+|---|---|---|
+| School Admin appointments | request_school_admin_appointment, approve_school_admin_appointment | Replace old memberships.admin_appoint checks with Owner-only appointment authority; preserve old appointment records/events as history |
+| Roster import | create_roster_import, attach_roster_import_file, update_roster_import_row, roster_import_matches, submit_roster_import, cancel_roster_import, approve_roster_import, get_roster_import_rows, my_roster_sections | Preserve useful roster workflow, but replace inherited broad bypass, enforce durable delegation events, server-verified file metadata, and explicit registrar approval authority |
+| Roster delegation | set_section_roster_editor | Must follow unresolved Owner/Admin delegation decision; preserve revocation history rather than delete-only grant |
+| Student/section lifecycle | create_student_enrollment, assign_existing_student_to_section, transfer_student_section, record_student_progression | Keep explicit school scope, reason/audit requirements, and effective-dated authority; platform support must not pass school permission checks |
+| Legacy grading | assert_teacher_offering_submission, submit_grade_batch, revise_computed_result, review_grade_submission, publish_grade_submission | Retire/revoke according to approved sequence; never treat helper hardening as a reason to revive the legacy grading engine |
+| Private authorization helpers | has_permission, has_school_membership, is_assigned_teacher, is_section_adviser, is_staff_linked_to_student, can_edit_section_roster, can_edit_roster_batch, can_access_roster_object | Rebuild as narrow composable checks; keep internal helpers unavailable to arbitrary API callers where possible without breaking RLS/policy execution |
+
+### Important execution note
+
+The public functions are not safe merely because their bodies contain explicit auth.uid() checks. Several call the compromised helper functions, so their authorization decision inherits the bypass. Likewise, private helper functions being SECURITY DEFINER and authenticated-executable does not mean they should be blindly revoked: RLS policies and other functions depend on their execution privileges. The replacement must first map call paths, then adjust grants with tests.
+
+### Legacy grading status
+
+The four live legacy grading RPCs (submit_grade_batch, revise_computed_result, review_grade_submission, publish_grade_submission) remain SECURITY DEFINER and authenticated-executable in preview. The separate assertion helper is also authenticated-executable. This remains a retirement blocker and must be resolved in the approved Stage 3A → Stage 4 → Stage 5 tests → Stage 6 sequence after migration lineage reconciliation.
+
+No function definition, EXECUTE grant, policy, or row was changed during this scan.
