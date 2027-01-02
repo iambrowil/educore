@@ -1051,3 +1051,35 @@ The existing metadata is insufficient for the target governance model because "p
 The Principal role's current protected results.finalize/results.revise mappings demonstrate why assigning an existing role must be evaluated against its effective permissions, not only role_key and platform flag.
 
 No permission metadata or role mapping was changed.
+
+
+## 34. Admin can deactivate other memberships through direct RLS update (2027-01-02)
+
+The live school_memberships table has these relevant policies:
+- INSERT: private.has_permission(school_id, 'memberships.manage');
+- UPDATE: USING and WITH CHECK both require private.has_permission(school_id, 'memberships.manage');
+- SELECT: self, memberships.manage, or audit.read.
+
+The identity trigger prevents changing profile_id; another trigger prevents changing school_id. However, status, effective_from, and effective_to remain updateable under the Admin policy.
+
+The private.guard_last_school_admin() trigger only prevents a change that would leave a school with zero active Admins. It does not require the actor to be Owner and does not prevent one Admin from deactivating another Admin when another active Admin remains. It also does not prevent an Admin from deactivating an ordinary Teacher membership.
+
+### Conflict with approved revocation model
+
+The approved Teacher revocation model is role-assignment-only: delegated Admin may revoke an ordinary Teacher role assignment, but may not revoke membership, alter unrelated roles, or erase history. Admin removal is Owner-only.
+
+The current policy permits a broader action: changing the underlying school membership status/effective dates. It therefore bypasses the approved separation between membership and role revocation.
+
+### Required replacement
+
+1. Remove direct authenticated UPDATE on school_memberships; use narrow RPCs for permitted membership lifecycle actions.
+2. Make Admin appointment/removal and Admin membership suspension Owner-only.
+3. Teacher offboarding should revoke the eligible Teacher role assignment only, retain membership and all history, and append an immutable revocation event.
+4. If Admin may initiate ordinary Teacher onboarding, constrain it to invitation/acceptance and explicit membership creation; do not permit arbitrary profile attachment.
+5. Prevent any ordinary Admin path from changing Owner membership or the Owner record.
+6. Keep last-Admin protection as a secondary integrity invariant, not as the authorization boundary.
+7. Add negative tests: Admin cannot deactivate a Teacher membership, deactivate another Admin, alter membership effective dates to terminate access, or change Owner membership; delegated Teacher revocation only changes the designated Teacher role assignment.
+
+### Current preview qualification
+
+The preview currently has one active school_admin assignment per active school, so the "deactivate another Admin while a second Admin remains" scenario was not observed in current data. The RLS policy itself still permits that path in any school with multiple Admins. No membership status or effective date was changed.
