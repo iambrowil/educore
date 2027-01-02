@@ -804,3 +804,34 @@ The current preview contains:
 - 5 active school memberships total.
 
 This gives the preview migration a simple initial candidate set (one current Admin per school), but it does not authorize automatic Owner conversion. Each school's intended Owner must be explicitly confirmed, invited/accepted or appointed through a one-time controlled bootstrap, and recorded in the new ownership table. Production may have a different population and requires its own inventory.
+
+
+## 28. School Admin currently holds protected governance permissions (2027-01-02)
+
+The live role-permission catalog shows the global school_admin role currently includes:
+- memberships.admin_appoint (protected);
+- memberships.manage (protected);
+- roles.manage (protected);
+alongside school academic, policy, audit, LRN, and template permissions.
+
+The current RLS policies then use these permissions to allow Admins to manage membership roles and school custom role definitions/permission mappings, while excluding school_admin and platform roles and blocking protected permission codes from custom role mappings.
+
+### Conflict with approved governance
+
+The approved model is stricter:
+- only the Owner appoints/removes Admins;
+- only the Owner grants/removes special school permissions (including Coordinator, grade release, and grade correction);
+- Admins cannot grant Admin or Owner;
+- ordinary teacher-role assignment and roster/academic administration are distinct from special governance.
+
+Therefore, the current school_admin permission set is not aligned with the target governance model. Protected status in the permissions catalog does not make a permission Owner-only if the school_admin role itself holds it.
+
+### Required replacement
+
+1. Remove memberships.admin_appoint from school_admin and retire the old two-person Admin appointment RPC path after preserving history.
+2. Remove broad memberships.manage from ordinary Admin; replace it with narrowly scoped teacher-membership lifecycle actions that cannot alter Admin/Owner or special grants.
+3. Remove roles.manage from ordinary Admin; custom role and permission assignment must be Owner-controlled, with protected/platform permission codes excluded.
+4. Keep school academic administration permissions (academics.manage, audit.read, etc.) only where consistent with the approved role model.
+5. Add tests proving Admin cannot appoint/remove Admin, grant Coordinator/grade release/grade correction, edit role permission mappings, or change Owner, while permitted teacher operations still work.
+
+No role mapping or permission was changed.
