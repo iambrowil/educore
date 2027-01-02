@@ -46,11 +46,15 @@ export function RosterImportPanel({ students, canManage, schoolYears, gradeLevel
   };
 
   const importedNameCounts = rows.reduce((counts, row) => {
+    const hasName = Boolean(row.firstName.trim() || row.middleName.trim() || row.lastName.trim() || row.suffix.trim());
     const key = rosterNameKey(row);
-    if (key.length > 0) counts.set(key, (counts.get(key) ?? 0) + 1);
+    if (hasName) counts.set(key, (counts.get(key) ?? 0) + 1);
     return counts;
   }, new Map<string, number>());
-  const duplicateCount = rows.filter((row) => existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1).length;
+  const duplicateCount = rows.filter((row) => {
+    const hasName = Boolean(row.firstName.trim() || row.middleName.trim() || row.lastName.trim() || row.suffix.trim());
+    return hasName && (existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1);
+  }).length;
   const warningCount = rows.filter((row) => row.warnings.length > 0).length;
   const readyToReview = rows.length > 0 && warningCount === 0 && duplicateCount === 0;
 
@@ -145,7 +149,8 @@ export function RosterImportPanel({ students, canManage, schoolYears, gradeLevel
                 </thead>
                 <tbody className="divide-y divide-line">
                   {rows.map((row) => {
-                    const duplicate = existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1;
+                    const hasName = Boolean(row.firstName.trim() || row.middleName.trim() || row.lastName.trim() || row.suffix.trim());
+                    const duplicate = hasName && (existingNames.has(rosterNameKey(row)) || (importedNameCounts.get(rosterNameKey(row)) ?? 0) > 1);
                     return (
                       <tr key={row.id} className="align-top">
                         <td className="px-3 py-3 text-xs text-ink-muted">{row.lineNumber}</td>
