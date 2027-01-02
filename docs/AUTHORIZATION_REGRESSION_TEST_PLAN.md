@@ -287,3 +287,35 @@ The current live preview definition of `get_roster_import_rows(uuid)` matches th
 ### 13.2 Reconciliation conclusion
 
 We can now map the preview's two roster ledger entries to their source files with high confidence. The broader preview/branch divergence remains unresolved: the preview has timestamped versions and the branch has a conflicting 0043 security migration plus later legacy-retirement migrations. The next safe step is to create a complete migration-effect matrix and a disposable upgrade rehearsal. Do not modify preview migration history or apply SQL as part of that rehearsal.
+
+
+## 14. Migration-effect matrix and unresolved baseline provenance
+
+The preview migration ledger contains only five entries. This is not enough evidence to assert that migrations 0001–0029 were applied through the normal Supabase migration mechanism, even though many corresponding schema objects exist in the live catalog.
+
+| Change set | Branch source | Preview ledger evidence | Reconciliation status |
+|---|---|---|---|
+| Core schema 0001–0029 | Numbered files 0001–0029 | No corresponding entries in the retrieved preview ledger | **Unknown provenance.** Determine whether these objects came from a baseline restore, manually applied SQL, a different migration history, or another deployment process. |
+| Governance 0030–0032 | Numbered files 0030–0032 | Three timestamped entries with matching migration names | Name/version mapping exists; verify full source-to-live effect before treating as equivalent. |
+| Revision hardening 0033 | `0033_rpc_hardening_revision_restrict_enrollment_audit.sql` | No preview ledger entry | Not shown as applied. Live function grants and triggers must be compared directly. |
+| Roster 0042 | Roster branch `0042_roster_import_drafts_and_approval.sql` | Timestamped entry named `0042_roster_import_drafts_and_approval` | Strong source mapping; complete object-by-object comparison still required. |
+| Roster identity redaction | Roster branch `0043_roster_row_identity_redaction.sql` | Timestamped entry named `roster_row_identity_redaction` | Live function behavior and direct SELECT revocation match source intent. |
+| Platform-owner/audit protections | Active branch `0043_hide_platform_owner_and_audit_role_changes.sql` | No matching preview ledger entry | Different migration from roster redaction; sequence collision remains unresolved. |
+| Legacy freeze | Active branch `0044_freeze_score_entry_and_grading_rules.sql` | No matching preview ledger entry | Not shown as applied. |
+| Stage 3A | Timestamped branch migration `20270102170000` | No matching preview ledger entry | Not shown as applied. |
+| Stage 4 | Timestamped branch migration `20270102180000` | No matching preview ledger entry | Not shown as applied. |
+| Stage 6 | Timestamped branch migration `20270102190000` | No matching preview ledger entry | Not shown as applied. |
+
+### 14.1 Required provenance investigation
+
+Before any migration plan is approved:
+
+1. Obtain the complete `supabase_migrations.schema_migrations` ledger from every relevant environment, not just preview.
+2. Inspect object creation/definition state and compare it to every source migration 0001–0033.
+3. Determine whether preview's core schema was bootstrapped from a dump or applied outside the tracked migration mechanism.
+4. Compare all 0030–0032 source SQL against live policies, functions, triggers, grants, and constraints.
+5. Compare the complete roster 0042 effect: tables, constraints, indexes, triggers, RPC definitions/grants, RLS policies, bucket settings, and storage object policies.
+6. Record each object as exact match, compatible drift, incompatible drift, absent, or unknown.
+7. Rehearse the chosen forward-only reconciliation on a disposable database restored from the same baseline source. Do not repair the live ledger by inserting fake migration rows or replaying migrations until this rehearsal proves the correct path.
+
+**Important distinction:** a migration name appearing in the ledger proves that a version was recorded, not that every live object still matches the source SQL. Conversely, an existing table/function does not prove which migration created it. Both ledger evidence and live object definitions are required.
