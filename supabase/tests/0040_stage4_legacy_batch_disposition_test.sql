@@ -357,7 +357,7 @@ end $$;
 -- A batch-only viewer sees the label but cannot read raw disposition audit details.
 set local role authenticated;
 select pg_temp.act_as('47000000-0000-4000-8000-000000000014');
-do $
+do $viewer$
 declare v_label text; v_count integer;
 begin
   select disposition_label into v_label
@@ -378,7 +378,7 @@ begin
   if v_count <> 0 then
     raise exception 'FAIL: batch-only viewer can read raw disposition audit details.';
   end if;
-end $;
+end $viewer$;
 
 -- A different school's ordinary user cannot see the batch or its disposition.
 select pg_temp.act_as('47000000-0000-4000-8000-000000000012');
