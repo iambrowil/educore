@@ -347,3 +347,91 @@ The staged SQL broadly reflects the approved sequence, but it is not ready for p
 5. Stage 3A → Stage 4 → Stage 5 tests → Stage 6 order is enforced.
 
 No SQL was executed against the preview and no database state was changed.
+
+
+## 17. Audit writer and privilege dependency map (2027-01-02)
+
+A second live catalog pass identified the actual deployed public.audit_logs writer functions and effective table privileges.
+
+### Live writer map
+
+The five deployed SECURITY DEFINER functions whose bodies insert into public.audit_logs are:
+
+- publish_grade_submission(uuid)
+- review_grade_submission(uuid,text,text)
+- revise_computed_result(uuid,text,numeric,numeric,text,jsonb,jsonb,text,text)
+- set_section_roster_editor(uuid,uuid,boolean)
+- submit_grade_batch(uuid,uuid,jsonb)
+
+All five are owned by postgres. Their writes execute under the function owner's privileges, not the caller's table INSERT grant. This is important because authenticated and anon currently have no direct INSERT grant. The deployed preview does not yet include the branch's 0033/0043 trigger writers; those will add private.audit_section_enrollment() and private.audit_access_change() when the relevant migrations are reconciled/applied. Stage 4 adds two more postgres-owned SECURITY DEFINER operator functions that write audit rows.
+
+No direct application source use of audit_logs was found in the repository search; the only code references found were schema documentation and SQL migrations/tests. This does not prove no external operational process writes directly.
+
+### Effective privileges observed
+
+- anon: SELECT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES; no INSERT.
+- authenticated: SELECT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES; no INSERT.
+- service_role: SELECT, INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES.
+- postgres owner: full privileges.
+- audit_logs: RLS enabled, not forced; table owner is postgres.
+- No role memberships were found for anon, authenticated, or service_role in the inspected catalog result.
+
+The row-level UPDATE/DELETE trigger does not protect against TRUNCATE. TRIGGER and REFERENCES are also unnecessary client privileges and should not be granted to app roles.
+
+### Candidate least-privilege target
+
+The safest target, subject to an isolated compatibility test, is:
+- anon: no privileges on audit_logs;
+- authenticated: SELECT only, still filtered by the existing audit.read RLS policy;
+- service_role: no direct table privileges unless a separately demonstrated server integration requires a specific grant;
+- postgres owner: retain owner privileges for migrations and postgres-owned SECURITY DEFINER audit writers.
+
+Do not add authenticated INSERT or restore the removed audit_logs_insert_member policy. Audit events must be produced through trusted server-side functions/triggers, not caller-supplied client rows. Do not rely on FORCE RLS as a substitute for removing TRUNCATE/UPDATE/DELETE grants.
+
+### Required audit ACL regression tests
+
+A dedicated SQL test should assert:
+1. anon has no SELECT/INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER/REFERENCES;
+2. authenticated has SELECT but none of INSERT/UPDATE/DELETE/TRUNCATE/TRIGGER/REFERENCES;
+3. service_role has no direct table privileges unless a separately documented direct writer is found;
+4. PUBLIC has no effective table privileges;
+5. the audit.read RLS policy remains present and scoped;
+6. existing postgres-owned audit writers remain SECURITY DEFINER, postgres-owned, and callable only through their intended RPC execution grants;
+7. trigger-based audit writers introduced by 0033/0043 still write successfully after ACL hardening;
+8. Stage 4 disposition/correction RPCs can write audit rows through their postgres-owned SECURITY DEFINER boundary;
+9. client attempts to UPDATE, DELETE, TRUNCATE, create triggers, or insert forged rows fail;
+10. authorized audit readers can still read only permitted school rows.
+
+The migration must not be applied until the full preview migration lineage is reconciled. This section is a review target, not an applied change.
+
+## 18. Current branch/preview migration inventory reconciliation
+
+The latest branch tree (d4eb088132f9d51d9799361997f4c6a3ce79eddb) contains numbered migrations 0001 through 0033, then 0043 and 0044, followed by timestamped Stage 3A/4/6 migrations. It does not contain the roster source migrations 0042_roster_import_drafts_and_approval.sql or 0043_roster_row_identity_redaction.sql.
+
+The preview migration history observed earlier contains:
+- 0030_protected_role_and_permission_boundaries
+- 0031_school_admin_appointment_lifecycle
+- 0032_restrict_rls_event_trigger_execution
+- 0042_roster_import_drafts_and_approval
+- nonnumeric roster_row_identity_redaction
+
+Therefore:
+- preview has roster migrations not present in this branch's migration directory;
+- this branch's 0043 is hide_platform_owner_and_audit_role_changes, while roster source 0043 is roster_row_identity_redaction;
+- branch 0033 is not listed in preview history;
+- branch 0044 and the timestamped retirement migrations are not listed in preview history;
+- migration tests 0037/0038/0039/0040/0042 exist in the branch, but corresponding migration files are absent from the branch tree where expected.
+
+This is a divergent lineage, not a simple "preview is behind" case. The nonnumeric preview version roster_row_identity_redaction may represent the roster branch's 0043 SQL, but that mapping remains unverified until deployed function/policy/constraint definitions are compared with the exact source migration.
+
+### Safe reconciliation path
+
+1. Freeze migration application; do not push, reset, repair, or rename versions.
+2. Export the complete live preview catalog for all tables, constraints, indexes, triggers, policies, functions, grants, storage buckets/policies, and migration history.
+3. Compare roster source 0042/0043 against deployed preview objects by object definition and behavior, not version label alone.
+4. Compare branch 0033, 0043, and 0044 against live definitions and existing history.
+5. Build a new forward-only reconciliation plan using fresh, unused versions only after the state comparison is complete.
+6. Run all migrations and SQL tests on a disposable clone or isolated local database first.
+7. Apply to preview only after explicit approval; production remains separately gated.
+
+No hosted database or repository migration files were changed by this inspection.
