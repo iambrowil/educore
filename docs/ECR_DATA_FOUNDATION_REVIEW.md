@@ -968,3 +968,17 @@ The per-table policy/grant matrix shows:
 - authenticated has UPDATE/DELETE grants on 41 tables and INSERT grants on 39, while RLS policy commands determine which row-level operations are allowed.
 
 This distinction matters: the catalog finding is not evidence that anonymous users can read all rows through the REST API. It is evidence that the SQL ACL grants far more power than the row-policy design intends, especially for non-RLS operations such as TRUNCATE. Revoke the non-RLS privileges regardless of whether the current PostgREST surface exposes them directly.
+
+
+## 31. Current public SECURITY DEFINER search_path baseline (2027-01-02)
+
+The full live public SECURITY DEFINER inventory contains 22 functions:
+- all 22 are owned by postgres;
+- all 22 have an explicit fixed search_path in function configuration;
+- 21 are executable by authenticated;
+- none are executable by anon;
+- the remaining function, rls_auto_enable(), is an internal event-trigger function and is not executable by authenticated.
+
+This is a positive hardening baseline: no public SECURITY DEFINER function was found with an unset search_path in this inventory. Several older functions use search_path public, pg_temp rather than public, private, pg_temp; this is not automatically unsafe because calls to private helpers are schema-qualified, but their bodies still require review for unqualified object references and temp-object shadowing.
+
+The primary authorization risk is semantic overreach in helper predicates and excessive execution/grant scope, not an observed unset search_path. Preserve fixed search_path as a non-negotiable invariant in replacement functions.
