@@ -206,7 +206,21 @@ export function AcademicStructurePage({ showSignOut = true }: {
                 role="tab"
                 aria-selected={isSelected}
                 aria-controls={`panel-${tab.id}`}
+                tabIndex={isSelected ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
+                onKeyDown={(event) => {
+                  const currentIndex = TABS.findIndex((item) => item.id === tab.id);
+                  let nextIndex = currentIndex;
+                  if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % TABS.length;
+                  else if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + TABS.length) % TABS.length;
+                  else if (event.key === 'Home') nextIndex = 0;
+                  else if (event.key === 'End') nextIndex = TABS.length - 1;
+                  else return;
+                  event.preventDefault();
+                  const nextTab = TABS[nextIndex];
+                  setActiveTab(nextTab.id);
+                  requestAnimationFrame(() => document.getElementById(`tab-${nextTab.id}`)?.focus());
+                }}
                 className={`min-h-[44px] whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
                   isSelected
                     ? 'border-navy text-ink'
