@@ -982,3 +982,38 @@ The full live public SECURITY DEFINER inventory contains 22 functions:
 This is a positive hardening baseline: no public SECURITY DEFINER function was found with an unset search_path in this inventory. Several older functions use search_path public, pg_temp rather than public, private, pg_temp; this is not automatically unsafe because calls to private helpers are schema-qualified, but their bodies still require review for unqualified object references and temp-object shadowing.
 
 The primary authorization risk is semantic overreach in helper predicates and excessive execution/grant scope, not an observed unset search_path. Preserve fixed search_path as a non-negotiable invariant in replacement functions.
+
+
+## 32. Critical privilege escalation: Admin can assign the protected Principal role (2027-01-02)
+
+The live role catalog and membership_roles RLS policy combine into a direct special-permission grant path.
+
+### Exact chain
+
+1. The global school_admin role has the protected memberships.manage permission.
+2. The membership_roles_insert_admin policy allows an actor with memberships.manage to insert a role assignment when the target role:
+   - is not role_key = school_admin;
+   - is not a platform role;
+   - has school_id NULL or matching the target school.
+3. The policy does not reject is_system_role = true.
+4. The global principal role is a system role, is not a platform role, and has school_id NULL.
+5. The principal role carries the protected results.finalize and results.revise permissions.
+
+Therefore a school Admin can satisfy the current RLS predicate and assign the global Principal role to another membership, thereby granting protected grade-finalization and grade-revision capabilities. The same policy can assign other global system roles as well, though Principal is the critical privilege escalation identified here.
+
+### Why the existing protected-permission guard does not stop this
+
+The role_permissions policies prevent a school role manager from inserting/deleting permission mappings where permissions.is_protected = true. However, the Principal role already contains those protected mappings. The membership_roles policy does not inspect the target role's permission set or exclude protected system roles. It therefore bypasses the intended protection by assigning an existing role rather than editing its permissions.
+
+### Required correction
+
+- Ordinary Admin must not be able to assign any system role carrying protected permissions.
+- Owner-only special permissions must be granted through explicit Owner-controlled grant records/RPCs, not by assigning a broad role.
+- Separate ordinary role assignment from protected capability grants.
+- Add database-level checks that reject any membership role assignment whose effective permission set includes Owner-only/protected permissions unless the actor is the Owner and the target capability is explicitly grantable.
+- Remove memberships.manage from school_admin and replace with narrow teacher membership operations.
+- Ensure role assignment policy checks both role flags and effective permission contents; do not rely only on role_key exclusions.
+- Add a negative test: authenticated Admin with memberships.manage attempts to assign Principal to another active school member; operation must fail.
+- Add positive tests for Owner-authorized special permission grants and ordinary Teacher/Adviser assignment, while confirming protected capabilities remain absent.
+
+This is a confirmed authorization path from the deployed policy and role data. No role was assigned and no database change was made.
