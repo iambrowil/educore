@@ -272,13 +272,11 @@ export function RecordsReportsPage() {
       kind: 'summary',
       title: 'Summary Report',
       subtitle: 'Subject averages, highs, lows & completion counts',
-      allowXlsx: true,
     },
     {
       kind: 'consolidated',
       title: 'Consolidated Report',
       subtitle: 'Cross-subject matrix with general averages',
-      allowXlsx: true,
     },
   ];
 

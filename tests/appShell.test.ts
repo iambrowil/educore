@@ -21,10 +21,10 @@ describe('production staff navigation', () => {
     expect(all).not.toContain('/grading-configurations');
   });
 
-  it('combines multiple responsibilities', () => {
+  it('combines school operations and template responsibilities without legacy grade review', () => {
     const groups = buildNavigation(STAFF_NAV_ITEMS, can('results.finalize', 'templates.manage'));
-    expect(groups.map((g) => g.heading)).toEqual(['My Workspace', 'ECR Digitization', 'Academic Records']);
-    expect(paths(groups)).toEqual(['/admin', '/templates', '/grade-review']);
+    expect(groups.map((g) => g.heading)).toEqual(['My Workspace', 'ECR Digitization']);
+    expect(paths(groups)).toEqual(['/admin', '/templates']);
   });
 
   it('accepts any one of several permissions, like the route guard', () => {
@@ -43,7 +43,6 @@ describe('production staff navigation', () => {
       '/announcements': ['academics.read', 'school.manage'],
       '/policies': ['policies.read'],
       '/templates': ['templates.manage'],
-      '/grade-review': ['results.finalize'],
     });
   });
 
@@ -57,17 +56,17 @@ describe('production staff navigation', () => {
 describe('development navigation', () => {
   const items = (enableTemplates: boolean) => devNavItems({ enableTemplates, unreadAnnouncements: 2 });
 
-  it('keeps the grade review and template gates', () => {
-    expect(paths(buildNavigation(items(false), can()))).not.toContain('/admin/grade-review');
+  it('keeps templates optional and never exposes retired grade-entry or review screens', () => {
     expect(paths(buildNavigation(items(false), can()))).not.toContain('/templates');
-    expect(paths(buildNavigation(items(true), can('results.finalize')))).toEqual(
-      expect.arrayContaining(['/admin/grade-review', '/templates']),
-    );
+    const visible = paths(buildNavigation(items(true), can('results.finalize')));
+    expect(visible).toContain('/templates');
+    expect(visible).not.toContain('/teacher/gradebook');
+    expect(visible).not.toContain('/admin/grade-review');
   });
 
   it('keeps every previous destination', () => {
     expect(paths(buildNavigation(items(true), () => true)).sort()).toEqual(
-      ['/', '/academic', '/account', '/admin/grade-review', '/community', '/records', '/teacher/gradebook', '/templates'],
+      ['/', '/academic', '/account', '/community', '/records', '/templates'],
     );
   });
 });

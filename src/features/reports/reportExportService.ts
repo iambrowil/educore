@@ -1,7 +1,6 @@
-import { supabase } from '../../lib/supabase';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import type { StoredGradeSnapshot } from '../../pages/GradebookPage';
+import type { StoredGradeSnapshot } from './legacyGradeSnapshot';
 import type { SchoolReportFormat, SchoolSettings } from '../school/schoolTypes';
 
 export interface ReportSheetData {
@@ -437,78 +436,3 @@ export function downloadReportPdf(options: {
   doc.save(filename);
 }
 
-export async function downloadReportXlsx(options: {
-  kind: Exclude<ReportKind, 'initial_grading'> | 'initial_grading';
-  settings: SchoolSettings;
-  brandDomain: string;
-  snapshots: StoredGradeSnapshot[];
-  schoolId?: string;
-}): Promise<void> {
-  const { kind, settings, brandDomain, snapshots, schoolId } = options;
-  const built = buildSheetsForReport(kind, snapshots);
-  const title =
-    kind === 'initial_grading' && settings.reportFormat.reportTitle.trim()
-      ? settings.reportFormat.reportTitle.trim()
-      : built.defaultTitle;
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'X-Requested-With': 'EduCore',
-  };
-  if (schoolId && supabase) {
-    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-    const accessToken = sessionData.session?.access_token;
-    if (sessionError || !accessToken) {
-      throw new Error('Sign in with an active school account before exporting this report.');
-    }
-    headers.Authorization = `Bearer ${accessToken}`;
-    headers['X-EduCore-School-Id'] = schoolId;
-  }
-
-  const response = await fetch('/api/reports/xlsx', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      filename: `${slugifyFilename(settings.schoolSlug)}-${slugifyFilename(title)}`,
-      reportTitle: title,
-      schoolName: settings.schoolName,
-      brandDomain,
-      periodLabel: settings.activePeriod,
-      schoolYear: settings.activeSchoolYear,
-      reportFormat: {
-        headerLine1: settings.reportFormat.headerLine1,
-        headerLine2: settings.reportFormat.headerLine2,
-        divisionLine: settings.reportFormat.divisionLine,
-        schoolIdCode: settings.reportFormat.schoolIdCode,
-        reportTitle: title,
-        signatory1Name: settings.reportFormat.signatory1Name,
-        signatory1Title: settings.reportFormat.signatory1Title,
-        signatory2Name: settings.reportFormat.signatory2Name,
-        signatory2Title: settings.reportFormat.signatory2Title,
-        footerNote: settings.reportFormat.footerNote,
-      },
-      sheets: built.sheets,
-    }),
-  });
-
-  if (!response.ok) {
-    let message = 'Could not generate Excel workbook.';
-    try {
-      const data = (await response.json()) as { error?: string };
-      if (data?.error) message = data.error;
-    } catch {
-      // Keep default error message
-    }
-    throw new Error(message);
-  }
-
-  const blob = await response.blob();
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = `${slugifyFilename(settings.schoolSlug)}-${slugifyFilename(title)}.xlsx`;
-  document.body.appendChild(anchor);
-  anchor.click();
-  document.body.removeChild(anchor);
-  URL.revokeObjectURL(url);
-}
