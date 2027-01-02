@@ -95,3 +95,10 @@ Before writing migration SQL, complete a read-only catalog review of the actual 
 Then review the authorization decisions in section 5 and approve a concrete schema/RPC design. Only after that should an isolated migration and SQL tests be authored.
 
 **Decision:** No ECR upload UI, bucket, table, RPC, or hosted database change is created by this design review.
+## 8. Confirmed filing-assignment policy
+
+**Decision:** A substitute teacher may file the completed ECR only for the exact class offering while the substitute assignment is active and within its effective dates. An observer assignment never grants filing permission. The primary teacher and eligible co-teachers remain eligible subject to the same active assignment and school/license checks.
+
+**Implementation consequence:** Do not reuse `private.is_assigned_teacher(school_id, offering_id)` as the sole filing authorization check without modification or a dedicated filing helper. Its current definition treats any active, in-date `teacher_assignments` row as an assignment and does not filter `assignment_role`; therefore an observer can currently satisfy that helper. The ECR filing authorization must explicitly allow `primary`, `co_teacher`, and `substitute`, and explicitly exclude `observer`. It must also validate active membership, active teacher profile, exact school and offering, effective dates, and active school license.
+
+Add SQL tests proving that primary, co-teacher, and in-date substitute assignments can file; expired/future substitute assignments cannot; observer cannot; and a teacher from another school or offering cannot.
