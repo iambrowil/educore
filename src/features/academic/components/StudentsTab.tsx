@@ -10,8 +10,10 @@ import type {
   AcademicPeriodRecord,
   ClassOfferingRecord,
   EnrollmentType,
+  GradeLevelRecord,
   LearningAreaRecord,
   SectionRecord,
+  SchoolYearRecord,
   StudentRecord,
   SubjectEnrollmentRecord,
   SectionEnrollmentRecord,
@@ -27,6 +29,8 @@ interface StudentsTabProps {
   students: StudentRecord[];
   offerings: ClassOfferingRecord[];
   sections: SectionRecord[];
+  schoolYears: SchoolYearRecord[];
+  gradeLevels: GradeLevelRecord[];
   academicPeriods: AcademicPeriodRecord[];
   learningAreas: LearningAreaRecord[];
   subjectEnrollments: SubjectEnrollmentRecord[];
@@ -44,6 +48,8 @@ export function StudentsTab({
   students,
   offerings,
   sections,
+  schoolYears,
+  gradeLevels,
   academicPeriods,
   learningAreas,
   subjectEnrollments,
