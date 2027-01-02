@@ -553,3 +553,8 @@ The public role/permission RPC name search returned only request_school_admin_ap
 7. Reconcile migration lineage and test all direct table and RPC paths on a disposable database before any hosted change.
 
 **Conclusion:** the current preview's custom-role authorization is not safe for the approved governance model. A school Admin can potentially create a custom role that carries grade-approval authority because the permission catalog does not mark grading.approve as protected and the policies rely on that incomplete flag. This is a high-priority finding for remediation design, not authorization to alter the preview or production database.
+
+
+### 20.5 Permission-resolution confirmation
+
+A separate read-only inspection of private.has_permission(uuid,text) confirms that it resolves capabilities by joining the caller's active school membership to active membership_roles, role_definitions, and role_permissions, then returns true when the requested permission_code is present. It does not independently reject custom roles or inspect the permission's grant-authority classification. Therefore, once grading.approve is attached to a custom role and that role is assigned to a member, the standard permission resolver recognizes the capability. The helper also retains a private.is_super_admin() bypass, which must be addressed separately under the approved platform-operator/support separation model.
