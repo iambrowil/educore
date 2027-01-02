@@ -649,3 +649,41 @@ The target design should use separate predicates rather than one overloaded univ
 Do not change core helper definitions until all 116 policies and dependent SECURITY DEFINER functions have been classified. Replace direct super-admin policies and transitive helper shortcuts in the same tested authorization release. The 5 policies outside the target helper set still require a separate ordinary policy review before the overall security audit can be marked complete.
 
 No helper, policy, function, role, or database row was modified during this work.
+
+
+## 24. Teacher assignment authority gap: observer is currently treated as assigned teacher (2027-01-02)
+
+The live private.is_assigned_teacher(school_id, offering_id) implementation checks:
+- active profile;
+- active, effective-dated school membership;
+- active teacher profile;
+- primary_teacher_id match OR any active, effective-dated teacher_assignments row for the offering.
+
+It does not inspect teacher_assignments.assignment_role.
+
+The live assignment_role CHECK constraint permits:
+- primary
+- co_teacher
+- substitute
+- observer
+
+Therefore an observer assignment currently satisfies is_assigned_teacher() in the same way as a co-teacher or substitute. Any RLS policy or SECURITY DEFINER RPC that uses this helper for write authority may allow an observer to edit/submit, depending on its other permission checks.
+
+No teacher_assignments rows were returned by the current preview data query, so this is a schema/logic vulnerability finding, not evidence of a currently assigned observer account exploiting it.
+
+### Required design correction
+
+Do not use one boolean "is assigned teacher" helper for both read visibility and write authority. Split the concepts:
+- assigned_staff_can_read_offering: active membership/profile/teacher profile and an active primary/co-teacher/substitute/observer relationship, with role-specific data visibility rules;
+- can_edit_assigned_assessment: active primary/co-teacher only unless explicit subject-specific delegation says otherwise;
+- can_file_ecr_for_offering: active primary/co-teacher plus active, in-date substitute (approved product decision); observer excluded;
+- can_verify_ecr: separate explicit verification capability and actor-separation rule; submitter/editor cannot verify own work;
+- can_release_grades: separate Owner-authorized release permission, not implied by assignment.
+
+The exact set of read capabilities for observer should be specified separately from write rights. Do not silently grant observers full student-grade access merely because they are attached to an offering.
+
+### Required regression tests
+
+For each role (primary, co_teacher, substitute, observer), test before/after effective dates, inactive teacher profile, inactive membership, cross-school offering, and a platform operator without school membership. Verify read, assessment edit, ECR file, ECR verify, grade revision, and release as separate actions.
+
+No assignment row, helper, policy, or database object was changed.
