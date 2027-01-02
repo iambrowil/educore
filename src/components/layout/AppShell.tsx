@@ -47,7 +47,7 @@ export function AppShell({ brand, navigation, pageTitle, user, onSignOut, header
     <div className="flex min-h-dvh w-full bg-canvas text-ink print:block">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-3 focus:text-sm focus:font-medium"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-surface focus:px-4 focus:py-3 focus:text-sm focus:font-semibold focus:shadow-lg"
       >
         Skip to content
       </a>
@@ -69,13 +69,17 @@ export function AppShell({ brand, navigation, pageTitle, user, onSignOut, header
           actions={headerActions}
         />
 
-        <main id="main-content" className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-[1440px] flex-1 px-3 py-5 outline-none sm:px-5 sm:py-7 xl:px-8 xl:py-8"
+        >
           <Outlet />
         </main>
 
         {footer && (
-          <footer className="mt-auto border-t border-line bg-surface px-4 py-4 sm:px-6 lg:px-8 print:hidden">
-            <div className="mx-auto flex w-full max-w-[1200px] flex-col gap-1 text-xs text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+          <footer className="mt-auto border-t border-line bg-surface px-3 py-4 sm:px-5 xl:px-8 print:hidden">
+            <div className="mx-auto flex w-full max-w-[1440px] flex-col gap-1 text-xs leading-relaxed text-ink-muted sm:flex-row sm:items-center sm:justify-between">
               {footer}
             </div>
           </footer>
