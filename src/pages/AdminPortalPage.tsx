@@ -918,7 +918,7 @@ export function AdminPortalPage() {
             </section>
 
             <section className="space-y-3 rounded-lg border border-line bg-surface p-5">
-              <h2 className="text-sm font-semibold text-ink">Official Report Format (PDF/Excel)</h2>
+              <h2 className="text-sm font-semibold text-ink">Official Report Format</h2>
               <input
                 type="text"
                 placeholder="Header line 1"
