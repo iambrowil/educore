@@ -558,3 +558,38 @@ The public role/permission RPC name search returned only request_school_admin_ap
 ### 20.5 Permission-resolution confirmation
 
 A separate read-only inspection of private.has_permission(uuid,text) confirms that it resolves capabilities by joining the caller's active school membership to active membership_roles, role_definitions, and role_permissions, then returns true when the requested permission_code is present. It does not independently reject custom roles or inspect the permission's grant-authority classification. Therefore, once grading.approve is attached to a custom role and that role is assigned to a member, the standard permission resolver recognizes the capability. The helper also retains a private.is_super_admin() bypass, which must be addressed separately under the approved platform-operator/support separation model.
+
+
+## 21. Platform super-admin identity and school-policy bypass checkpoint (2027-01-02)
+
+A read-only inspection of live helper definitions and RLS policies confirms that the current platform super-admin model is coupled to school membership and bypasses school-level authorization. No database changes were made.
+
+### 21.1 Identity coupling
+
+The live private.is_super_admin() SECURITY DEFINER helper returns true when auth.uid() has an active profile, an active/in-date school_memberships row, and an active/in-date membership_roles assignment to an active global role_definitions row where school_id IS NULL and is_platform_role=true. Therefore, platform identity is not independent of school membership in the current schema: the platform role assignment is attached to a school membership, and the helper requires that membership to remain active and in date.
+
+This conflicts with the approved target model: platform operator identity must be independent of school membership. Existing super_admin assignments must not be automatically converted into support operators or school Owners.
+
+### 21.2 Helper-level bypass
+
+Both private.has_permission(school_id, permission_code) and private.has_school_membership(school_id) begin with private.is_super_admin() OR the ordinary school-scoped membership/role check. Consequently, the platform super-admin predicate bypasses the normal school membership and permission requirements for any school ID passed to these helpers.
+
+The live has_permission helper otherwise checks active profile, active/in-date school membership, active/in-date membership-role assignment, active role, matching school/global role scope, and the requested permission code. The platform bypass short-circuits all those school-specific checks.
+
+### 21.3 Direct policy bypass surface
+
+The live policy inventory contains explicit private.is_super_admin() alternatives in policies for audit_logs, curricula, curriculum_versions, grading_policies, membership_roles, permissions, profiles, role_definitions, role_permissions, and schools. The policies include both read and write operations. Other policies reach the same bypass transitively through has_permission or has_school_membership.
+
+The explicit policy list is not the entire impact surface: helper-level calls can affect policies and SECURITY DEFINER functions that invoke those helpers. A complete migration repair must enumerate direct and transitive callers before changing the helper semantics.
+
+### 21.4 Governance implications and required repair
+
+1. Establish a platform-operator identity/authorization source independent of school_memberships. Do not infer platform identity from a school membership or global school role assignment.
+2. Remove platform-operator bypass from school-level permission and membership helpers. School-level authorization must always evaluate the target school's actual membership, assignment, role, scope, and effective dates.
+3. Provide support access only through explicit case-bound, purpose-limited grants with expiry, scope, actor attribution, and audit. A platform operator must not gain blanket school access merely by holding a platform identity.
+4. Review profiles and school-creation policies separately: global platform operations may legitimately need narrowly defined platform capabilities, but those capabilities must not be embedded as blanket alternatives in school RLS policies.
+5. Inventory every function, policy, trigger, and storage helper that calls is_super_admin, has_permission, or has_school_membership, including transitive callers. Classify each as school-scoped, platform-scoped, or support-case-scoped before altering helpers.
+6. Add regression tests proving that a platform operator with no school membership cannot read or mutate school data by default; a support grant opens only the specified school/resources/actions for the approved case and period; expiry/revocation closes access; and ordinary school roles continue to work.
+7. Preserve existing platform assignments and historical audit evidence during transition. Do not silently migrate them to the new operator registry or support grants.
+
+**Conclusion:** the live preview's current super_admin helper is a broad school-level bypass and depends on an active school membership. This is incompatible with the approved independent platform-operator and case-bound support model. The finding is recorded for design and regression coverage only; no role, policy, helper, grant, or data was changed.
