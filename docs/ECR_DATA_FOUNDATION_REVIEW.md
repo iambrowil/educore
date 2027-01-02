@@ -1,0 +1,97 @@
+# ECR Data Foundation — Schema Design Review
+
+**Status:** Design review only; not an executable migration.
+**Branch:** `feature/accessible-school-workspace-design`
+**Purpose:** Map the ECR pilot to existing EduCore academic structures and record the missing secure filing foundation.
+
+## 1. Findings from the current migrations
+
+| Existing structure | Current role | ECR design implication |
+|---|---|---|
+| `schools` / `school_memberships` | Tenant and active staff membership | Every ECR filing and child record must be school-scoped. |
+| `teacher_profiles` | Teacher identity linked to membership | Use the teacher profile as the human teacher identity; retain the authenticated profile as the actor in audit records. |
+| `class_offerings` | School + academic period + section + learning area + primary teacher | Use a class offering as the canonical subject/section/period anchor for a subject ECR. |
+| `teacher_assignments` | Additional primary/co-teacher/substitute/observer assignments with effective dates | Filing must validate an active, effective assignment to the exact offering. Review role semantics before deciding whether every assignment role may file. |
+| `student_subject_enrollments` | Learner roster for a class offering, including regular/irregular enrollment | Build grade-entry rows from this roster; do not create learners from PDF text. |
+| `student_section_enrollments` | Homeroom/advisory enrollment | Use for adviser visibility and class context, not as a substitute for subject enrollment. |
+| `private.is_assigned_teacher(school_id, offering_id)` | Existing assignment check, including primary teacher and active teacher assignment | Candidate building block for server-side assignment authorization; inspect and test its edge cases before reuse. |
+| `private.has_permission(school_id, permission_code)` | Existing school permission check | Do not assume legacy grading permissions map to the new workflow or Owner-approved special permissions. |
+
+## 2. Confirmed gaps
+
+1. No ECR-specific source-file registry exists in the current migration set.
+2. No ECR PDF storage bucket or PDF-specific storage policies exist. The existing `educore-templates` bucket is for `.xlsx` template files and is not suitable for ECRs.
+3. No dedicated ECR filing, review, manual grade-entry revision, independent verification, or verified-only consolidation tables exist.
+4. No ECR-specific audit event model exists that records the complete source-to-release chain.
+5. The existing grade-submission batch/review/publication RPCs are legacy grading-engine infrastructure and must remain retired; they are not a shortcut for ECR filing.
+6. The production staff navigation currently exposes School Operations, Announcements, and Policy Registry; it has no ECR workflow route. Do not add a live upload route before the backend exists.
+
+## 3. Proposed logical records (not yet approved for migration)
+
+### `ecr_submissions`
+
+One source filing per teacher, class offering, grading period, and source version. Suggested fields:
+- `id`, `school_id`, `class_offering_id`, `submitted_by`, `source_version`, `status`.
+- Original filename, server-generated private storage key, MIME type, byte size, SHA-256 checksum.
+- Submission timestamp, optional teacher note, and created timestamp.
+- Composite school-scoped foreign keys to the offering and actor's active school membership/profile.
+
+### `ecr_submission_events`
+
+Append-only event history for filed, accepted, returned, replaced-by-new-version, and other allowed source workflow transitions. Store actor, timestamp, reason, and safe structured metadata. Do not make an event row double as a mutable current status.
+
+### `ecr_grade_entry_revisions`
+
+An immutable revision header for a manual transcription set tied to one ECR source version. Store recorder, revision number, status, and creation timestamp. A correction creates a new revision; never overwrite the prior values.
+
+### `ecr_grade_entries`
+
+Rows in a revision keyed to the approved `student_subject_enrollments` roster row. Store the teacher-issued final grade as entered, with displayed precision/grade type and optional source page reference. Do not store calculated/transmuted values or accept free-text learner identity as the authoritative key.
+
+### `ecr_verifications`
+
+Append-only verification decision tied to one exact grade-entry revision, with verifier, timestamp, outcome, and reason. Enforce recorder/editor != verifier in the database. Any new revision requires new verification.
+
+### Consolidation and release
+
+Consolidation must reference exact verified source revisions. Release must be a separate authorized operation and create a server-built official report snapshot. Existing `report_snapshots` needs a careful compatibility review; do not treat its current legacy payload model as the new ECR consolidation schema without proving the official predicate and source lineage.
+
+## 4. Storage design requirements
+
+- Create a dedicated private bucket, e.g. `educore-ecr-source` (name subject to review).
+- Server-generated path structure: `<school_id>/<submission_id>/<source_version>/<opaque-file-id>.pdf`; never trust a client-supplied path.
+- Allow PDF only, with a conservative size limit selected from actual school scan sizes and deployment limits.
+- No public bucket, public object URL, or permanent public link. Use short-lived signed URLs only after server authorization.
+- No ordinary update or delete policy. Re-upload means a new source version and new object.
+- Validate content signature as PDF, not merely the browser MIME string; checksum server-side.
+- Ensure storage authorization checks active school membership, assignment/permission, and school license status.
+- Define malware scanning and retention/deletion policy before production use.
+
+## 5. Authorization decisions required before migration
+
+1. **Who may file?** Recommended: the assigned primary/co-teacher for the exact class offering; decide whether substitutes may file and whether observers are always excluded.
+2. **Who reviews source filing?** Define the reviewer capability and whether the source reviewer may also be the grade verifier. The verifier must still be different from the recorder/editor.
+3. **Who may transcribe?** Recommended: assigned subject teacher; an authorized recorder may be added only through a distinct, audited permission.
+4. **Who may verify?** Define the eligible role/permission and the three-person correction path for exceptional corrections. The verifier must be independent of the grade-entry actor.
+5. **Who may consolidate and release?** Keep these separate. Release remains Owner or explicitly Owner-authorized release permission; generic Admin must not imply it.
+6. **License enforcement:** Identify the canonical license status table/helper and enforce it for upload, signed URL creation, read, grade entry, verification, consolidation, and release.
+7. **Audit integration:** Identify the canonical append-only audit table/RPC and actor identity convention before adding another audit stream.
+
+## 6. Migration design rules
+
+- Do not modify legacy grading tables or re-enable legacy grading RPCs.
+- Do not add generic school Admin as a bypass for grade editing, verification, or release.
+- Use composite `(school_id, id)` foreign keys to prevent cross-school references.
+- Use database constraints/RPCs for actor separation and state transitions; React guards are only presentation.
+- Enable RLS and explicitly revoke default table privileges before granting narrowly scoped access.
+- Use `SECURITY DEFINER` only where required, with fixed search paths, explicit actor checks, and minimal execute grants.
+- Make source metadata, grade revisions, verification decisions, and workflow events append-only where possible.
+- Check the target database migration history first. The current preview migration history was previously found to be incomplete relative to this branch; do not apply this proposal there yet.
+
+## 7. Next implementation gate
+
+Before writing migration SQL, complete a read-only catalog review of the actual target database for: migration history; all existing table definitions and constraints; RLS policies; grants; storage buckets and object policies; assignment helper definitions; license helper/table; audit schema; and any existing Owner/special-permission structures.
+
+Then review the authorization decisions in section 5 and approve a concrete schema/RPC design. Only after that should an isolated migration and SQL tests be authored.
+
+**Decision:** No ECR upload UI, bucket, table, RPC, or hosted database change is created by this design review.
