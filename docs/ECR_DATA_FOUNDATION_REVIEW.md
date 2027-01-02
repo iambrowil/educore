@@ -284,3 +284,37 @@ The full live policy inventory for storage.objects contains exactly four policie
 No anon storage.objects policy exists. No UPDATE or DELETE policy exists for either application bucket. RLS is enabled on storage.objects and is not forced. Although anon/authenticated have base table privileges for SELECT/INSERT/UPDATE/DELETE, the current policy inventory does not grant those roles a matching UPDATE/DELETE path, and anon has no matching policy at all. Do not weaken or globally revoke Supabase-managed storage grants without a tested Storage API compatibility plan.
 
 **Storage conclusion:** the currently deployed roster bucket's RLS boundary is appropriately scoped in the inspected policy inventory. The ECR bucket should be separately provisioned with equally narrow school/batch/source-version checks, immutable object handling, server-verified metadata, and no public access. Do not repurpose educore-rosters or educore-templates.
+
+
+## 15. SECURITY DEFINER review — first-pass authorization findings (2027-01-02)
+
+A first-pass body review was performed against live definitions for the school-admin appointment, roster, enrollment, progression, section-transfer, roster-editor delegation, and legacy submission assertion functions. This is not yet a complete exploit test or approval to alter grants.
+
+### Findings that require explicit follow-up
+
+1. **Owner governance does not yet match the current design.** The live request/approval functions for school-admin appointment still use memberships.admin_appoint. The approval function correctly requires a different actor from the requester and a reason, but its permission source must be reconciled with the approved single-Owner model. Do not infer that the old permission is acceptable.
+2. **Roster-editor delegation remains Admin-capable.** set_section_roster_editor checks academics.manage, then writes a grant/revoke audit row. This confirms the earlier authority question. No assumption was made that "go" answered Owner-only.
+3. **Roster approval is a consequential write.** approve_roster_import checks academics.manage, locks the batch and section, validates row resolution and possible duplicates, then creates student identities/enrollments and writes immutable roster events. The approval permission must be reconciled with the intended registrar/Admin authority and separation of duties; it must not be conflated with the narrower adviser name-correction capability.
+4. **Legacy submission assertion remains executable.** assert_teacher_offering_submission checks assessments.manage_assigned and private.is_assigned_teacher, but the helper's accepted assignment roles include observer unless explicitly filtered. This is a reason to keep the entire legacy grading RPC family retired and revoke the assertion at the approved Stage 6 gate, not reuse it for ECR.
+5. **Enrollment/transfer/progression functions are broad academic write surfaces.** Several functions rely on academics.manage. Their school_id arguments are cross-checked against target student/section rows, and their writes are school-scoped, but role semantics must be checked against the Owner/Admin/Teacher governance model before carrying permissions forward.
+6. **Search path review is not complete.** The reviewed roster and academic functions set explicit search_path values. Some older appointment and legacy functions use public, pg_temp without private; that is not by itself proof of a vulnerability, but all referenced objects and any unqualified names must be checked for shadowing and tenant-scope correctness.
+
+### Audit log remediation design (proposal only)
+
+The live ACL shows anon and authenticated each have SELECT, UPDATE, DELETE, TRUNCATE, TRIGGER, and REFERENCES on public.audit_logs. There is no INSERT grant for either client role. Authenticated's SELECT access is separately limited by RLS to audit.read; anon has no applicable read policy. The service_role and postgres roles have INSERT for privileged server-side writers.
+
+A candidate least-privilege migration should:
+- revoke all direct privileges from anon;
+- revoke UPDATE, DELETE, TRUNCATE, TRIGGER, and REFERENCES from authenticated;
+- retain authenticated SELECT only if the current audit.read product requirement remains; otherwise remove it too;
+- preserve INSERT for the trusted server-side writer role(s) only after enumerating every actual writer and confirming its execution context;
+- leave table ownership and postgres/service-role administrative capabilities unchanged unless a separate operator-access policy explicitly changes them;
+- add catalog assertions and negative tests proving anon/authenticated cannot TRUNCATE, UPDATE, DELETE, or create triggers, while approved server-side audit writes still work and audit.read still returns only authorized school rows.
+
+Do not blindly use REVOKE ALL on every role or remove service_role INSERT: that could break privileged audit writers. Do not treat a trigger alone as protection against TRUNCATE. Verify effective privileges, including inherited role memberships, after applying any future migration.
+
+### Remaining review queue
+
+The full live public SECURITY DEFINER inventory is recorded in the working inspection output. Remaining functions not yet body-reviewed include roster matching/section lookup, student creation, and any other exposed helper. Supabase advisor warnings remain review leads, not exploit conclusions.
+
+No function definitions, grants, policies, data, migrations, Auth settings, or storage objects were changed during this review.
