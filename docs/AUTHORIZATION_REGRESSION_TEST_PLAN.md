@@ -406,3 +406,40 @@ Commit `686adfced30cfa00b0b88033219fb5169eb8bb1f` (the source-to-live migration 
 - production frontend build: success
 
 The branch remains isolated. The commit changes documentation only. No preview or production database writes, migrations, service configuration changes, deployment, PR creation, or merge occurred.
+
+
+
+## 18. Source-to-live checkpoint for migrations 0011–0029 (2027-01-02)
+
+The source SQL files 0011–0029 were retrieved from the active design branch. A read-only preview catalog query checked selected objects created or modified by this range. This is a presence and selected-definition review, not a complete schema equivalence audit.
+
+### 18.1 Selected object presence
+
+| Object family | Selected source objects checked | Live preview result |
+|---|---:|---|
+| Tables | 6 | 6 present: school announcements, chat messages, school report formats, grade submission batches/events, student progression decisions |
+| Public functions | 10 | 10 present: legacy grade submission/review/publication and revision functions, teacher-offering assertion, student enrollment, existing-student placement, section transfer, single and batch progression |
+| Triggers | 11 | 11 present: report snapshot preparation, immutable grade-submission events, submitted evidence locks, grading approval separation, template reviewer attribution, grading-config submission integrity, announcement author attribution |
+| Named policies | 13 | 13 present across announcements, chat, report formats, report snapshots, assessment/result reads, and progression decisions |
+
+All selected objects were found by name. The live definitions and ACLs still require a full source-to-live comparison before any migration replay or ledger repair.
+
+### 18.2 Selected live authorization observations
+
+- The student enrollment, existing-student placement, section-transfer, and single-student progression RPCs are SECURITY DEFINER functions with fixed search_path values and authenticated EXECUTE grants. Each checks auth.uid() and academics.manage before school-scoped writes.
+- The batch progression RPC is an invoker-security function, also with a fixed search path and authenticated EXECUTE. It checks authentication and academics.manage, validates the batch shape/size, and delegates each item to the single-progression function.
+- student_progression_decisions has an authenticated SELECT-only policy for actors with academics.read or academics.manage; direct authenticated INSERT/UPDATE/DELETE are revoked in source migrations 0024–0025. The function-mediated write path is intentional and should be regression-tested.
+- The live assessment_scores and computed_results read/write policies still depend on private.is_assigned_teacher. The previously documented role-filter gap therefore affects these existing academic paths too, not only the proposed ECR filing capability: observer assignment rows are not excluded by the current helper. Preview currently has zero teacher_assignments rows, so this is a reachable authorization defect in policy logic, not evidence of an observed observer access event.
+- report_snapshots currently has both report_snapshots_insert_authorized and report_snapshots_insert_draft_only. Their live WITH CHECK expressions are identical: generated actor must equal auth.uid(), is_official must be false, and actor must have results.read_school or be assigned to the offering. This is redundant permissive-policy duplication, not an additional permission grant beyond the same predicate. Reconcile it in a separately reviewed cleanup after the report-snapshot migration lineage is established.
+- The expected report_snapshots_insert_draft_only policy remains present alongside the later report_snapshots_insert_authorized policy. The current live predicates are equivalent; do not infer that the later migration fully removed the earlier named policy.
+
+### 18.3 What this does and does not establish
+
+This checkpoint increases confidence that selected 0011–0029 effects exist in preview. It does not establish:
+
+1. Every column, default, constraint, index, trigger body, policy expression, function body, grant, or storage rule matches source.
+2. That every migration 0011–0029 was applied in source order or through the tracked migration system.
+3. That later migrations did not intentionally replace or alter earlier effects.
+4. That the active branch can safely replay any of these migrations against preview.
+
+The next reconciliation pass should compare exact live function definitions and grants, complete policy sets per affected table, trigger definitions, table columns/constraints/indexes, and the migration ledger. Continue to use a disposable database for any forward-only reconciliation rehearsal. No live SQL, schema, data, grants, or migration ledger was changed during this checkpoint.
