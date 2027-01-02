@@ -14,10 +14,6 @@ import {
 } from 'lucide-react';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import {
-  ECR_TEMPLATES_STORAGE_KEY,
-  loadAllEcrTemplates,
-} from '../../features/school/ecrTemplateStorage';
-import {
   SITE_DESIGN_STORAGE_KEY,
   useSchool,
 } from '../../features/school/SchoolContext';
@@ -493,7 +489,6 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
       'educore_portal_chat_v2',
       'educore_portal_private_chat_v2',
       SITE_DESIGN_STORAGE_KEY,
-      ECR_TEMPLATES_STORAGE_KEY,
       SNAPSHOTS_STORAGE_KEY,
     ];
     let totalBytes = 0;
@@ -519,10 +514,6 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
     ).length;
     const orphanedChats = masterChatMessages.filter((m) => !validSlugs.has(m.schoolSlug)).length;
     const orphanedDms = masterPrivateMessages.filter((m) => !validSlugs.has(m.schoolSlug)).length;
-    const orphanedTemplates = loadAllEcrTemplates().filter(
-      (t) => !validSlugs.has(t.schoolSlug),
-    ).length;
-
     const schoolsWithoutAdmin = schools.filter(
       (s) =>
         !masterUsers.some(
@@ -530,15 +521,13 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
         ),
     );
 
-    const totalOrphans =
-      orphanedUsers + orphanedAnnouncements + orphanedChats + orphanedDms + orphanedTemplates;
+    const totalOrphans = orphanedUsers + orphanedAnnouncements + orphanedChats + orphanedDms;
 
     return {
       orphanedUsers,
       orphanedAnnouncements,
       orphanedChats,
       orphanedDms,
-      orphanedTemplates,
       totalOrphans,
       schoolsWithoutAdmin,
     };
@@ -594,8 +583,7 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
       res.usersRemoved +
       res.announcementsRemoved +
       res.chatsRemoved +
-      res.dmsRemoved +
-      res.templatesRemoved;
+      res.dmsRemoved;
     if (total === 0) {
       onFeedback('No orphaned records found — data is clean.');
     } else {
@@ -679,7 +667,7 @@ export function OptimizeHealthTab({ onFeedback, onError }: TabFeedbackProps) {
         {integrityAudit.totalOrphans === 0 && integrityAudit.schoolsWithoutAdmin.length === 0 ? (
           <p className="flex items-center gap-2 rounded-md border border-verified/25 bg-verified-soft px-3 py-2.5 text-xs font-medium text-verified">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-            All schools, users, messages, and ECR templates are healthy.
+            All schools, users, and messages are healthy.
           </p>
         ) : (
           <div className="space-y-2 text-xs">
