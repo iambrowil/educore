@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
 import { Link, Navigate, Route, Routes } from 'react-router-dom';
 import {
+  ArrowRight,
   ArrowUpRight,
   Bell,
   BookOpen,
+  CheckCircle2,
+  ClipboardList,
   GraduationCap,
   Landmark,
   ShieldCheck,
@@ -88,17 +91,22 @@ function WorkspaceHome() {
 
   return (
     <PageContainer>
-      <header className="overflow-hidden rounded-2xl border border-line bg-surface">
-        <div className="h-1 bg-navy" />
+      <div className="space-y-7">
+      <header className="relative overflow-hidden rounded-2xl border border-line bg-surface shadow-sm">
+        <div className="h-1.5 bg-gradient-to-r from-navy via-navy to-gold" />
         <div className="flex flex-col gap-5 p-5 sm:flex-row sm:items-end sm:justify-between sm:p-7">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-navy">EduCore · School workspace</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.16em] text-navy">Your school workspace</p>
             <h1 className="mt-2 font-display text-2xl font-semibold tracking-tight sm:text-3xl">
-              Welcome, {displayName}.
+              Good day, {displayName}.
             </h1>
-            <p className="mt-2 text-sm text-ink-secondary">
-              {school?.name ?? 'Your school'}{roleLabels.length ? ` · ${roleLabels.join(' / ')}` : ''}
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-ink-secondary">
+              A clear place to manage school operations, stay informed, and find the tools available to your role.
             </p>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-navy-soft px-3 py-1.5 text-xs font-semibold text-navy">{school?.name ?? 'Your school'}</span>
+              {roleLabels.map((role) => <span key={role} className="inline-flex items-center rounded-full border border-line bg-canvas px-3 py-1.5 text-xs font-medium text-ink-secondary">{role}</span>)}
+            </div>
             {memberships.length > 1 && (
               <label className="mt-4 block max-w-sm text-xs font-semibold text-ink-secondary">
                 Active school
@@ -116,9 +124,9 @@ function WorkspaceHome() {
             )}
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-canvas px-3 py-2 text-xs font-medium text-ink-secondary">
-              <Users className="h-3.5 w-3.5" aria-hidden="true" />
-              {memberships.length} school {memberships.length === 1 ? 'membership' : 'memberships'}
+            <span className="inline-flex items-center gap-2 rounded-full border border-line bg-canvas px-3 py-2 text-xs font-medium text-ink-secondary">
+              <Users className="h-4 w-4" aria-hidden="true" />
+              {memberships.length} {memberships.length === 1 ? 'school' : 'schools'}
             </span>
           </div>
         </div>
@@ -130,7 +138,7 @@ function WorkspaceHome() {
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">Teaching & assessment</p>
               <h2 className="mt-1 text-xl font-semibold">Your academic workspace</h2>
-              <p className="mt-1 text-sm text-ink-secondary">ECR setup and academic review in one place.</p>
+              <p className="mt-1 text-sm text-ink-secondary">Open the academic tools currently available to your account.</p>
             </div>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -144,7 +152,7 @@ function WorkspaceHome() {
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">Administration</p>
             <h2 className="mt-1 text-xl font-semibold">School management</h2>
-            <p className="mt-1 text-sm text-ink-secondary">Maintain the academic structure, school communication, and policy references.</p>
+            <p className="mt-1 text-sm text-ink-secondary">Maintain school information, communication, and policy references.</p>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {schoolLinks.map((item) => <WorkspaceCard key={item.to} item={item} />)}
@@ -160,9 +168,41 @@ function WorkspaceHome() {
         </section>
       )}
 
+      <section className="overflow-hidden rounded-2xl border border-line bg-surface">
+        <div className="flex flex-col gap-2 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-ink-muted">EduCore approach</p>
+            <h2 className="mt-1 text-lg font-semibold text-ink">A careful path from submission to release</h2>
+          </div>
+          <span className="text-xs text-ink-muted">Grade calculations remain with teachers in their official ECRs.</span>
+        </div>
+        <ol className="grid gap-0 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { title: 'Submit', detail: 'File the completed source record.', icon: ClipboardList },
+            { title: 'Review', detail: 'Check names, subjects, and entries.', icon: BookOpen },
+            { title: 'Verify', detail: 'A second person checks the record.', icon: CheckCircle2 },
+            { title: 'Consolidate', detail: 'Bring verified subject grades together.', icon: Users },
+            { title: 'Authorize release', detail: 'An authorized person controls visibility.', icon: ShieldCheck },
+          ].map((step, index) => {
+            const Icon = step.icon;
+            return (
+              <li key={step.title} className="relative flex gap-3 border-b border-line px-5 py-4 last:border-b-0 sm:border-r sm:last:border-r-0 lg:flex-col lg:border-b-0">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-navy-soft text-navy"><Icon className="h-4 w-4" aria-hidden="true" /></span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink"><span className="mr-1.5 font-mono text-xs text-ink-muted">{String(index + 1).padStart(2, '0')}</span>{step.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-ink-secondary">{step.detail}</p>
+                </div>
+                {index < 4 && <ArrowRight className="absolute right-3 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-ink-muted/60 lg:block" aria-hidden="true" />}
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
       <footer className="border-t border-line pt-4 text-xs leading-relaxed text-ink-muted">
-        Your access is determined by your active Supabase school membership and permissions. The database enforces access to school records; choosing a portal or changing this dashboard does not grant additional privileges.
+        Your access is determined by your active school membership and permissions. Database policies enforce access to school records; choosing a portal or changing this dashboard does not grant additional privileges.
       </footer>
+      </div>
     </PageContainer>
   );
 }
