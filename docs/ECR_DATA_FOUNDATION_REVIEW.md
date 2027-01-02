@@ -102,3 +102,33 @@ Then review the authorization decisions in section 5 and approve a concrete sche
 **Implementation consequence:** Do not reuse `private.is_assigned_teacher(school_id, offering_id)` as the sole filing authorization check without modification or a dedicated filing helper. Its current definition treats any active, in-date `teacher_assignments` row as an assignment and does not filter `assignment_role`; therefore an observer can currently satisfy that helper. The ECR filing authorization must explicitly allow `primary`, `co_teacher`, and `substitute`, and explicitly exclude `observer`. It must also validate active membership, active teacher profile, exact school and offering, effective dates, and active school license.
 
 Add SQL tests proving that primary, co-teacher, and in-date substitute assignments can file; expired/future substitute assignments cannot; observer cannot; and a teacher from another school or offering cannot.
+## 9. Read-only preview catalog findings (2027-01-02)
+
+Target inspected: Supabase project `educore-preview` (`jhtltjzucpzkxjzmozmn`), PostgreSQL 17.12, active/healthy. No SQL writes or migrations were applied.
+
+### Migration drift
+
+The preview migration history currently reports only `0030_protected_role_and_permission_boundaries`, `0031_school_admin_appointment_lifecycle`, `0032_restrict_rls_event_trigger_execution`, `0042_roster_import_drafts_and_approval`, and `roster_row_identity_redaction`. This does not represent the full migration chain in the design branch. Treat this preview as a drifted/incomplete target until reconciled; do not apply the proposed ECR migration to it.
+
+### Storage
+
+- Preview buckets include private `educore-templates` (XLSX only) and private `educore-rosters` (PDF only, 10 MiB limit).
+- `educore-rosters` is governed by roster-import-specific object policies and path/batch checks. It is not an ECR source bucket and must not be repurposed.
+- No dedicated ECR bucket or ECR object policy was found.
+
+### Authorization
+
+- Preview `private.is_assigned_teacher(uuid, uuid)` accepts the primary teacher or any active, in-date `teacher_assignments` row; it does not filter `assignment_role` and includes `private.is_super_admin()` as a bypass.
+- Consequently, it is not acceptable as the sole ECR filing authorization helper. A dedicated ECR check must explicitly permit primary/co-teacher/substitute, exclude observer, validate exact school/offering, active membership/profile/employment, effective dates, and active license, and must not use a generic super-admin bypass.
+- Preview has `private.has_permission`, which checks active membership and role permissions but also includes `private.is_super_admin()`. New ECR sensitive actions must use the approved Owner/special-permission model rather than assuming generic permission checks are sufficient.
+
+### Audit, Owner, and license
+
+- `public.audit_logs` exists with `school_id`, `actor_profile_id`, `action_code`, `entity_table`, `entity_id`, `details_json`, and `created_at`. Its append-only behavior, grants, RLS, and write path still need inspection before reuse.
+- No table or function with a name matching `license` was found in the inspected `public`/`private` catalog.
+- No table or function with a name matching `owner`, `ownership`, or `grant` was found in the inspected `public`/`private` catalog. This confirms that the Owner/special-permission governance model is not represented by these obvious object names in this preview; it does not prove no differently named implementation exists.
+- Do not assume license or Owner authorization is available until the full migration chain and relevant catalog objects are reconciled.
+
+### Next read-only checks
+
+Inspect `audit_logs` RLS/policies, grants, triggers, and every writer; enumerate all relevant role/permission rows and membership-role structures; reconcile preview migration history with repository migrations; and inspect all existing storage object policies and helper functions. Only then produce a concrete ECR schema/RPC migration proposal.
