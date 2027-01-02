@@ -12,13 +12,11 @@ import { AdminPortalPage } from './pages/AdminPortalPage';
 import { ApplicantsPortalPage } from './pages/ApplicantsPortalPage';
 import { ArchitecturePage } from './pages/ArchitecturePage';
 import { DatabaseStrategyPage } from './pages/DatabaseStrategyPage';
-import { GradebookPage } from './pages/GradebookPage';
 import { LandingAuthPage } from './pages/LandingAuthPage';
 import { LoginPage } from './pages/LoginPage';
 import { ModuleFoundationPage } from './pages/ModuleFoundationPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { OverviewPage } from './pages/OverviewPage';
-import { PoliciesApprovalsPage } from './pages/PoliciesApprovalsPage';
 import { PolicyModelPage } from './pages/PolicyModelPage';
 import { PortalGatewayPage } from './pages/PortalGatewayPage';
 import { ReadinessPage } from './pages/ReadinessPage';
@@ -28,8 +26,6 @@ import { RoadmapPage } from './pages/RoadmapPage';
 import { SchoolHubPage } from './pages/SchoolHubPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { TemplateLabPage } from './pages/TemplateLabPage';
-import { TeacherGradebookPage } from './pages/TeacherGradebookPage';
-import { GradeSubmissionReviewPage } from './pages/GradeSubmissionReviewPage';
 import { StudentAcademicRecordsPage, type LinkedStudentProfile } from './pages/StudentAcademicRecordsPage';
 import { supabase } from './lib/supabase';
 import { ProductionStaffWorkspace } from './pages/ProductionStaffWorkspace';
@@ -192,10 +188,10 @@ function AppRoutes() {
 
       <Route element={<DevAppShell />}>
         <Route index element={<OverviewPage />} />
-        <Route path="gradebook" element={<GradebookPage />} />
-        <Route path="teacher/gradebook" element={<TeacherGradebookPage />} />
-        <Route path="admin/grade-review" element={<GradeSubmissionReviewPage />} />
-        <Route path="modules/gradebook" element={<Navigate to="/gradebook" replace />} />
+        <Route path="gradebook" element={<Navigate to="/records" replace />} />
+        <Route path="teacher/gradebook" element={<Navigate to="/records" replace />} />
+        <Route path="admin/grade-review" element={<Navigate to="/records" replace />} />
+        <Route path="modules/gradebook" element={<Navigate to="/records" replace />} />
         <Route path="records" element={<RecordsReportsPage />} />
         <Route path="modules/records" element={<Navigate to="/records" replace />} />
         <Route path="community" element={<SchoolHubPage />} />
@@ -204,7 +200,7 @@ function AppRoutes() {
         <Route path="account" element={<AccountPage />} />
         <Route path="academic" element={<AcademicStructurePage />} />
         <Route path="modules/academic-structure" element={<Navigate to="/academic" replace />} />
-        <Route path="policies" element={<PoliciesApprovalsPage />} />
+        <Route path="policies" element={<Navigate to="/policy-model" replace />} />
         <Route path="modules/access-policy" element={<Navigate to="/policies" replace />} />
         <Route path="readiness" element={<ReadinessPage />} />
         <Route path="modules/:moduleId" element={<ModuleFoundationPage />} />

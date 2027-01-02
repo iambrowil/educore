@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { CheckSquare, Square } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
-import { ENGINE_VERSION } from '../features/grading/calculationEngine';
 
 const UAT_STORAGE_KEY = 'educore_phase9_uat_checklist_v1';
 
@@ -44,15 +43,15 @@ const UAT_ITEMS: UatItem[] = [
     verification: 'Upload a sample .xlsx and verify read-only formula text capture with SHA-256 checksum.',
   },
   {
-    id: 'calc-engine',
-    area: 'Calculation Engine',
-    label: 'Run Vitest suite covering all 15 QA scenarios (npx vitest run)',
-    verification: `All 15 deterministic scenarios pass on engine ${ENGINE_VERSION}.`,
+    id: 'ecr-records',
+    area: 'Academic Records',
+    label: 'Test ECR filing, manual entry of teacher-issued grades, and independent verification',
+    verification: 'Confirm source ECRs are retained, entered grades match the teacher-issued record, and submitter and verifier are different people.',
   },
   {
     id: 'tablet-uat',
     area: 'Tablet UAT',
-    label: 'Test Gradebook, Academic Structure & Reports at tablet width (~768px–1024px)',
+    label: 'Test roster intake, ECR filing, academic structure & reports at tablet width (~768px–1024px)',
     verification: 'Verify touch targets >=44px, horizontal table scrolling, and printable report layout.',
   },
   {
@@ -90,7 +89,7 @@ export function ReadinessPage() {
       <PageHeader
         kicker="Production Readiness · Phase 9"
         title="Security, QA & Deployment Readiness"
-        description="Final pre-rollout verification checklist covering database migrations, RLS isolation tests, RA 10173 privacy hygiene, automated calculation tests, tablet usability, and Render + Supabase deployment."
+        description="Pre-rollout verification checklist covering database migrations, RLS isolation, privacy hygiene, ECR filing, independent grade verification, tablet usability, and deployment."
       />
 
       <dl className="grid grid-cols-2 gap-6 border-b border-line pb-6 sm:grid-cols-4">
@@ -103,10 +102,8 @@ export function ReadinessPage() {
           <dd className="mt-1 font-display text-2xl font-semibold text-ink tabular-nums">4 Scripts</dd>
         </div>
         <div>
-          <dt className="text-xs font-medium text-ink-muted">Engine Version</dt>
-          <dd className="mt-1 font-mono text-sm font-semibold text-ink">
-            {ENGINE_VERSION}
-          </dd>
+          <dt className="text-xs font-medium text-ink-muted">Pilot Workflow</dt>
+          <dd className="mt-1 font-mono text-sm font-semibold text-ink">ECR + verification</dd>
         </div>
         <div>
           <dt className="text-xs font-medium text-ink-muted">UAT Progress</dt>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   Download,
-  FileSpreadsheet,
   FileText,
   Printer,
   ShieldCheck,
@@ -11,12 +10,11 @@ import { PageHeader } from '../components/ui/PageHeader';
 import type { ComputedLearnerResult, ReproducibleGradeSnapshot } from '../features/grading/calculationTypes';
 import {
   downloadReportPdf,
-  downloadReportXlsx,
   type ReportKind,
 } from '../features/reports/reportExportService';
 import { useAuth } from '../features/auth/AuthContext';
 import { useSchool } from '../features/school/SchoolContext';
-import type { StoredGradeSnapshot } from './GradebookPage';
+import type { StoredGradeSnapshot } from '../features/reports/legacyGradeSnapshot';
 import { supabase } from '../lib/supabase';
 
 interface PublishedReportSnapshot {
@@ -117,7 +115,6 @@ export function RecordsReportsPage() {
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
-  const [busyExport, setBusyExport] = useState<string | null>(null);
 
   const offerings = useMemo(
     () => Array.from(new Set(snapshots.map((s) => s.offering_label))).sort(),
@@ -211,31 +208,6 @@ export function RecordsReportsPage() {
     }
   };
 
-  const handleXlsxDownload = async (kind: ReportKind) => {
-    setErrorNotice(null);
-    setVerifyNotice(null);
-    if (visible.length === 0) {
-      setErrorNotice('No administrator-published records are available for this selection.');
-      return;
-    }
-    setBusyExport(kind);
-    try {
-      await downloadReportXlsx({
-        kind,
-        settings,
-        brandDomain,
-        snapshots: visible,
-        schoolId: activeMembership?.school_id,
-      });
-      setVerifyNotice('Excel (.xlsx) report downloaded.');
-    } catch (err) {
-      setErrorNotice(
-        err instanceof Error ? err.message : 'Could not download Excel workbook.',
-      );
-    } finally {
-      setBusyExport(null);
-    }
-  };
 
   const handleExportCsv = () => {
     const header = [
@@ -283,7 +255,6 @@ export function RecordsReportsPage() {
     kind: ReportKind;
     title: string;
     subtitle: string;
-    allowXlsx: boolean;
   }> = [
     {
       kind: 'initial_grading',
@@ -291,13 +262,11 @@ export function RecordsReportsPage() {
       subtitle: settings.reportFormat.attachedTemplateName
         ? `Uses school format (${settings.reportFormat.attachedTemplateName})`
         : 'Uses header, logo & signatories from Admin Studio',
-      allowXlsx: false,
     },
     {
       kind: 'grading_sheet',
       title: 'Grading Sheet',
       subtitle: 'Complete learner list with raw scores & final grades',
-      allowXlsx: true,
     },
     {
       kind: 'summary',
@@ -395,19 +364,6 @@ export function RecordsReportsPage() {
                   <FileText className="h-3.5 w-3.5" aria-hidden="true" />
                   PDF
                 </button>
-                {card.allowXlsx && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleXlsxDownload(card.kind);
-                    }}
-                    disabled={visible.length === 0 || busyExport === card.kind}
-                    className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted disabled:opacity-45"
-                  >
-                    <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
-                    {busyExport === card.kind ? 'Building…' : 'Excel'}
-                  </button>
-                )}
               </div>
             </div>
           ))}

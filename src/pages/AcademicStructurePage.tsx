@@ -4,8 +4,8 @@ import { Link } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 import { PageHeader } from '../components/ui/PageHeader';
 import { useAuth } from '../features/auth/AuthContext';
-import { fetchAcademicSnapshot, fetchComputedResults } from '../features/academic/academicService';
-import type { AcademicSnapshot, ComputedResultSummary } from '../features/academic/academicTypes';
+import { fetchAcademicSnapshot } from '../features/academic/academicService';
+import type { AcademicSnapshot } from '../features/academic/academicTypes';
 import { CalendarTab } from '../features/academic/components/CalendarTab';
 import { CurriculumTab } from '../features/academic/components/CurriculumTab';
 import { SectionsTab } from '../features/academic/components/SectionsTab';
@@ -13,9 +13,8 @@ import { StudentsTab } from '../features/academic/components/StudentsTab';
 import { EnrollmentTab } from '../features/academic/components/EnrollmentTab';
 import { ProgressionTab } from '../features/academic/components/ProgressionTab';
 import { TeachersTab } from '../features/academic/components/TeachersTab';
-import { GradingReviewTab } from '../features/academic/components/GradingReviewTab';
 
-type AcademicTabId = 'calendar' | 'curriculum' | 'subjects' | 'sections' | 'enrollment' | 'progression' | 'students' | 'teachers' | 'grading';
+type AcademicTabId = 'calendar' | 'curriculum' | 'subjects' | 'sections' | 'enrollment' | 'progression' | 'students' | 'teachers';
 
 const EMPTY_SNAPSHOT: AcademicSnapshot = {
   schoolYears: [],
@@ -41,7 +40,6 @@ const TABS: Array<{ id: AcademicTabId; label: string }> = [
   { id: 'progression', label: 'Promotion & Retention' },
   { id: 'students', label: 'Student Masterlist' },
   { id: 'teachers', label: 'Teachers & Assignments' },
-  { id: 'grading', label: 'Grading Review' },
 ];
 
 export function AcademicStructurePage({ showSignOut = true }: {
@@ -52,9 +50,6 @@ export function AcademicStructurePage({ showSignOut = true }: {
 
   const [activeTab, setActiveTab] = useState<AcademicTabId>('calendar');
   const [snapshot, setSnapshot] = useState<AcademicSnapshot>(EMPTY_SNAPSHOT);
-  const [gradingResults, setGradingResults] = useState<ComputedResultSummary[]>([]);
-  const [gradingLoading, setGradingLoading] = useState(false);
-  const [gradingError, setGradingError] = useState<string | null>(null);
   const requestSequence = useRef(0);
   const [isLoading, setIsLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -62,7 +57,6 @@ export function AcademicStructurePage({ showSignOut = true }: {
   const schoolId = activeMembership?.school_id ?? null;
   const isLive = isConfigured && Boolean(activeMembership);
   const canManage = hasPermission('academics.manage');
-  const canReviewResults = hasPermission('results.read_school');
   const canReadLrn = hasPermission('students.read_lrn');
   const canManageLrn = hasPermission('students.manage_lrn');
 
@@ -70,48 +64,25 @@ export function AcademicStructurePage({ showSignOut = true }: {
     const requestId = ++requestSequence.current;
     if (!isLive || !schoolId) {
       setSnapshot(EMPTY_SNAPSHOT);
-      setGradingResults([]);
       setIsLoading(false);
-      setGradingLoading(false);
       setLoadError(null);
-      setGradingError(null);
       return;
     }
 
     setIsLoading(true);
     setLoadError(null);
     setSnapshot(EMPTY_SNAPSHOT);
-    setGradingResults([]);
-    setGradingError(null);
-    setGradingLoading(canReviewResults);
     const result = await fetchAcademicSnapshot(schoolId, canReadLrn);
     if (requestId !== requestSequence.current) return;
     setIsLoading(false);
 
     if (!result.ok || !result.data) {
-      setGradingLoading(false);
       setLoadError(result.error ?? 'Could not load academic structure records.');
       return;
     }
 
     setSnapshot(result.data);
-    if (canReviewResults) {
-      setGradingLoading(true);
-      const grading = await fetchComputedResults(schoolId);
-      if (requestId !== requestSequence.current) return;
-      setGradingLoading(false);
-      if (grading.ok && grading.data) {
-        setGradingResults(grading.data);
-        setGradingError(null);
-      } else {
-        setGradingResults([]);
-        setGradingError(grading.error ?? 'Could not load grading results.');
-      }
-    } else {
-      setGradingResults([]);
-      setGradingError(null);
-    }
-  }, [isLive, schoolId, canReadLrn, canReviewResults]);
+  }, [isLive, schoolId, canReadLrn]);
 
   useEffect(() => {
     void loadSnapshot();
@@ -225,7 +196,7 @@ export function AcademicStructurePage({ showSignOut = true }: {
           aria-label="Academic structure sections"
           className="flex min-w-max gap-1"
         >
-          {TABS.filter((tab) => tab.id !== 'grading' || canReviewResults).map((tab) => {
+          {TABS.map((tab) => {
             const isSelected = activeTab === tab.id;
             return (
               <button
@@ -297,19 +268,6 @@ export function AcademicStructurePage({ showSignOut = true }: {
           />
         )}
 
-        {activeTab === 'grading' && canReviewResults && (
-          <GradingReviewTab
-            results={gradingResults}
-            offerings={snapshot.offerings}
-            sections={snapshot.sections}
-            learningAreas={snapshot.learningAreas}
-            academicPeriods={snapshot.academicPeriods}
-            students={snapshot.students}
-            teachers={snapshot.teachers}
-            isLoading={gradingLoading}
-            loadError={gradingError}
-          />
-        )}
 
         {activeTab === 'teachers' && (
           <TeachersTab

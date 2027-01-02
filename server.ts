@@ -14,10 +14,6 @@ import {
   verifyAndUnlockDeveloper,
 } from './server/developerAuth.ts';
 import {
-  ReportValidationError,
-  buildReportWorkbookBuffer,
-} from './server/reportWorkbookBuilder.ts';
-import {
   MAX_TEMPLATE_BYTES,
   TemplateValidationError,
   inspectXlsxBuffer,
@@ -290,28 +286,11 @@ async function startServer() {
     },
   );
 
-  // Formatted .xlsx report generator for grading sheets, summaries, and consolidated reports.
-  app.post(
-    '/api/reports/xlsx',
-    requireSchoolPermission('results.read_school', isProduction),
-    heavyRateLimit,
-    heavyGate,
-    express.json({ limit: '1mb' }),
-    async (req: Request, res: Response, next: NextFunction) => {
-      try {
-        const { buffer, filename } = await buildReportWorkbookBuffer(req.body);
-        res.setHeader(
-          'Content-Type',
-          'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        );
-        res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
-        res.setHeader('Cache-Control', 'no-store');
-        res.send(buffer);
-      } catch (err) {
-        next(err);
-      }
-    },
-  );
+  // Disabled for the pilot: browser-supplied worksheet rows are not an authorized export source.
+  // Re-enable only after the server builds exports from authorized official database rows.
+  app.post('/api/reports/xlsx', (_req: Request, res: Response) => {
+    res.status(410).json({ error: 'Browser-supplied spreadsheet exports are disabled for the pilot.' });
+  });
 
   // Unknown API routes must return a JSON 404, not the SPA's index.html.
   app.all('/api/*', (_req: Request, res: Response) => {
@@ -329,7 +308,7 @@ async function startServer() {
       return;
     }
 
-    if (err instanceof TemplateValidationError || err instanceof ReportValidationError) {
+    if (err instanceof TemplateValidationError) {
       res.status(err.statusCode).json({ error: err.message });
       return;
     }

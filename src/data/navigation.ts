@@ -1,8 +1,6 @@
 import type { LucideIcon } from 'lucide-react';
 import {
   Bell,
-  BookOpenCheck,
-  ClipboardCheck,
   FileSpreadsheet,
   FolderKanban,
   GraduationCap,
@@ -62,7 +60,6 @@ export const STAFF_ROUTE_PERMISSIONS = {
   '/announcements': ['academics.read', 'school.manage'],
   '/policies': ['policies.read'],
   '/templates': ['templates.manage'],
-  '/grade-review': ['results.finalize'],
 } as const satisfies Record<string, readonly string[]>;
 
 const staff = STAFF_ROUTE_PERMISSIONS;
@@ -73,7 +70,6 @@ export const STAFF_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Announcements', to: '/announcements', group: 'workspace', icon: Bell, anyPermission: staff['/announcements'] },
   { label: 'School Operations', to: '/academic', group: 'students', icon: GraduationCap, anyPermission: staff['/academic'] },
   { label: 'ECR Template Lab', to: '/templates', group: 'ecr', icon: FileSpreadsheet, anyPermission: staff['/templates'] },
-  { label: 'Grade Review', to: '/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: staff['/grade-review'] },
   { label: 'Policy Registry', to: '/policies', group: 'management', icon: ShieldCheck, anyPermission: staff['/policies'] },
 ];
 
@@ -84,8 +80,6 @@ export function devNavItems(options: { enableTemplates: boolean; unreadAnnouncem
     { label: 'School Hub', to: '/community', group: 'workspace', icon: MessageSquareText, badge: options.unreadAnnouncements },
     { label: 'Account & Settings', to: '/account', group: 'workspace', icon: UserRound },
     { label: 'Academic Setup', to: '/academic', group: 'students', icon: GraduationCap },
-    { label: 'Class Gradebook', to: '/teacher/gradebook', group: 'academic', icon: BookOpenCheck },
-    { label: 'Grade Review', to: '/admin/grade-review', group: 'academic', icon: ClipboardCheck, anyPermission: ['results.finalize'] },
     { label: 'Reports & Exports', to: '/records', group: 'reports', icon: FolderKanban },
   ];
   if (options.enableTemplates) {
@@ -96,10 +90,6 @@ export function devNavItems(options: { enableTemplates: boolean; unreadAnnouncem
 
 export const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard',
-  '/gradebook': 'Gradebook Sandbox',
-  '/teacher/gradebook': 'Class Gradebook',
-  '/admin/grade-review': 'Grade Submission Review',
-  '/modules/gradebook': 'Gradebook',
   '/records': 'Reports & Exports',
   '/modules/records': 'Reports & Exports',
   '/community': 'School Hub',
