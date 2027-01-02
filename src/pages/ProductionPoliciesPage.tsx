@@ -127,30 +127,30 @@ export function ProductionPoliciesPage() {
               <input required minLength={2} maxLength={60} value={code} onChange={(e) => setCode(e.target.value)} className="form-control mt-1.5 block" placeholder="e.g. SCHOOL-GRADING-2026" />
             </label>
             <label className="text-sm font-medium">Authority tier
-              <select value={tier} onChange={(e) => setTier(e.target.value as AuthorityTier)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2">
+              <select value={tier} onChange={(e) => setTier(e.target.value as AuthorityTier)} className="form-control mt-1.5 block">
                 {Object.entries(TIER_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
           </div>
           <label className="block text-sm font-medium">Title
-            <input required minLength={3} maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
+            <input required minLength={3} maxLength={180} value={title} onChange={(e) => setTitle(e.target.value)} className="form-control mt-1.5 block" />
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="text-sm font-medium">Reference number
-              <input maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
+              <input maxLength={120} value={reference} onChange={(e) => setReference(e.target.value)} className="form-control mt-1.5 block" />
             </label>
             <label className="text-sm font-medium">Issuing body
-              <input maxLength={180} value={issuer} onChange={(e) => setIssuer(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder={activeMembership?.school.name ?? 'School'} />
+              <input maxLength={180} value={issuer} onChange={(e) => setIssuer(e.target.value)} className="form-control mt-1.5 block" placeholder={activeMembership?.school.name ?? 'School'} />
             </label>
             <label className="text-sm font-medium">Effective date
-              <input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
+              <input type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} className="form-control mt-1.5 block" />
             </label>
             <label className="text-sm font-medium">Source URL
-              <input type="url" maxLength={1000} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" placeholder="https://" />
+              <input type="url" maxLength={1000} value={sourceUrl} onChange={(e) => setSourceUrl(e.target.value)} className="form-control mt-1.5 block" placeholder="https://" />
             </label>
           </div>
           <label className="block text-sm font-medium">Notes
-            <textarea rows={3} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} className="mt-1 block w-full rounded-md border border-line bg-canvas px-3 py-2" />
+            <textarea rows={3} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} className="form-control mt-1.5 block" />
           </label>
           <button type="submit" disabled={saving} className="inline-flex min-h-11 items-center justify-center rounded-lg bg-navy px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-navy-hover disabled:cursor-not-allowed disabled:opacity-50">{saving ? 'Saving…' : 'Save policy draft'}</button>
         </form>
