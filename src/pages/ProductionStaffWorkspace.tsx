@@ -4,7 +4,6 @@ import {
   ArrowUpRight,
   Bell,
   BookOpen,
-  FileSpreadsheet,
   GraduationCap,
   Landmark,
   ShieldCheck,
@@ -15,7 +14,6 @@ import { PageContainer } from '../components/ui/PageContainer';
 import { STAFF_ROUTE_PERMISSIONS } from '../data/navigation';
 import { useAuth } from '../features/auth/AuthContext';
 import { AcademicStructurePage } from './AcademicStructurePage';
-import { TemplateLabPage } from './TemplateLabPage';
 import { ProductionAnnouncementsPage } from './ProductionAnnouncementsPage';
 import { ProductionPoliciesPage } from './ProductionPoliciesPage';
 
@@ -80,7 +78,6 @@ function WorkspaceHome() {
   const displayName = profile?.display_name?.trim().split(/\s+/)[0] || 'there';
 
   const workspaceLinks: WorkspaceLink[] = [
-    { to: '/templates', title: 'ECR Template Lab', detail: 'Inspect macro-free Excel ECR files, review detected structure, and manage saved template versions.', permission: STAFF_ROUTE_PERMISSIONS['/templates'], icon: FileSpreadsheet, category: 'teaching', action: 'Open Template Lab' },
     { to: '/academic', title: 'School operations', detail: 'Manage school years, curricula, subjects, sections, student records, teachers, and class offerings.', permission: STAFF_ROUTE_PERMISSIONS['/academic'], icon: Landmark, category: 'school', action: 'Open operations' },
     { to: '/announcements', title: 'Announcements', detail: 'Publish and read school-wide announcements stored in the school workspace.', permission: STAFF_ROUTE_PERMISSIONS['/announcements'], icon: Bell, category: 'school', action: 'View announcements' },
     { to: '/policies', title: 'Policy registry', detail: 'Review policy references and maintain school-scoped policy drafts.', permission: STAFF_ROUTE_PERMISSIONS['/policies'], icon: ShieldCheck, category: 'school', action: 'Open policies' },
@@ -180,7 +177,6 @@ export function ProductionStaffWorkspace() {
         <Route path="/academic" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/academic'][0]}><AcademicStructurePage showSignOut={false} /></PermissionRoute>} />
         <Route path="/announcements" element={<PermissionAnyRoute permissions={STAFF_ROUTE_PERMISSIONS['/announcements']}><ProductionAnnouncementsPage /></PermissionAnyRoute>} />
         <Route path="/policies" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/policies'][0]}><ProductionPoliciesPage /></PermissionRoute>} />
-        <Route path="/templates" element={<PermissionRoute permission={STAFF_ROUTE_PERMISSIONS['/templates'][0]}><TemplateLabPage /></PermissionRoute>} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>
     </Routes>
