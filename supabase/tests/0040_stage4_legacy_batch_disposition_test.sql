@@ -131,12 +131,30 @@ select pg_temp.act_as('47000000-0000-4000-8000-000000000011');
 insert into public.membership_roles (school_id, membership_id, role_id, admin_appointment_id)
   select '47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000025',id,'47000000-0000-4000-8000-000000000095' from public.role_definitions where school_id is null and role_key='school_admin';
 
--- Give the school administrator the batch-read permission for the history-view assertion.
+-- User 14 receives batch-read only, not audit.read. The label view must work without
+-- exposing raw disposition reasons, actor IDs, or change references.
+insert into public.role_definitions (id, school_id, role_key, label)
+values (
+  '47000000-0000-4000-8000-000000000096',
+  '47000000-0000-4000-8000-000000000001',
+  't47_batch_viewer',
+  'T47 Batch Viewer'
+);
 insert into public.role_permissions (role_id, permission_code)
-select id, 'results.read_school'
-from public.role_definitions
-where school_id is null and role_key = 'school_admin'
-on conflict do nothing;
+values ('47000000-0000-4000-8000-000000000096', 'results.read_school');
+insert into public.school_memberships (id, school_id, profile_id, status)
+values (
+  '47000000-0000-4000-8000-000000000028',
+  '47000000-0000-4000-8000-000000000001',
+  '47000000-0000-4000-8000-000000000014',
+  'active'
+);
+insert into public.membership_roles (school_id, membership_id, role_id)
+values (
+  '47000000-0000-4000-8000-000000000001',
+  '47000000-0000-4000-8000-000000000028',
+  '47000000-0000-4000-8000-000000000096'
+);
 
 
 grant execute on function pg_temp.act_as(uuid), pg_temp.denied(text, text, text) to service_role;
@@ -336,10 +354,10 @@ begin
   end;
 end $$;
 
--- A school administrator who can view the original batch sees the retired label.
+-- A batch-only viewer sees the label but cannot read raw disposition audit details.
 set local role authenticated;
-select pg_temp.act_as('47000000-0000-4000-8000-000000000015');
-do $$
+select pg_temp.act_as('47000000-0000-4000-8000-000000000014');
+do $
 declare v_label text; v_count integer;
 begin
   select disposition_label into v_label
@@ -354,7 +372,13 @@ begin
   if v_count <> 1 then
     raise exception 'FAIL: authorized batch viewer lost access to a returned batch.';
   end if;
-end $$;
+  select count(*) into v_count
+  from public.legacy_batch_dispositions
+  where batch_id='47000000-0000-4000-8000-000000000086';
+  if v_count <> 0 then
+    raise exception 'FAIL: batch-only viewer can read raw disposition audit details.';
+  end if;
+end $;
 
 -- A different school's ordinary user cannot see the batch or its disposition.
 select pg_temp.act_as('47000000-0000-4000-8000-000000000012');

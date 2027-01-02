@@ -61,15 +61,12 @@ revoke all on table public.legacy_batch_disposition_corrections
 grant select on table public.legacy_batch_dispositions to authenticated;
 grant select on table public.legacy_batch_disposition_corrections to authenticated;
 
-create policy legacy_batch_dispositions_select_batch_viewers
+create policy legacy_batch_dispositions_select_auditors
   on public.legacy_batch_dispositions
   for select to authenticated
   using (
-    exists (
-      select 1 from public.grade_submission_batches b
-      where b.school_id = legacy_batch_dispositions.school_id
-        and b.id = legacy_batch_dispositions.batch_id
-    )
+    private.is_super_admin()
+    or private.has_permission(school_id, 'audit.read')
   );
 
 create policy legacy_batch_disposition_corrections_select_auditors
@@ -400,17 +397,52 @@ revoke all on function public.record_legacy_batch_disposition_correction(uuid, u
 grant execute on function public.record_legacy_batch_disposition_correction(uuid, uuid, text, text, jsonb)
   to service_role;
 
+-- Expose only the status label to ordinary batch viewers. Raw reason, actor, and
+-- change-reference details remain behind the audit.read/platform-operator policy.
+create or replace function public.get_grade_batch_disposition_label(
+  p_school_id uuid,
+  p_batch_id uuid
+)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = pg_catalog, pg_temp
+as $function$
+begin
+  if auth.uid() is null then
+    return null;
+  end if;
+
+  return (
+    select 'Retired, never released'::text
+    from public.grade_submission_batches b
+    join public.legacy_batch_dispositions d
+      on d.school_id = b.school_id and d.batch_id = b.id
+    where b.school_id = p_school_id
+      and b.id = p_batch_id
+      and (
+        private.has_permission(p_school_id, 'results.read_school')
+        or private.has_permission(p_school_id, 'results.finalize')
+        or private.is_assigned_teacher(p_school_id, b.class_offering_id)
+      )
+    limit 1
+  );
+end;
+$function$;
+
+alter function public.get_grade_batch_disposition_label(uuid, uuid) owner to postgres;
+revoke all on function public.get_grade_batch_disposition_label(uuid, uuid)
+  from public, anon, service_role;
+grant execute on function public.get_grade_batch_disposition_label(uuid, uuid)
+  to authenticated;
+
 create or replace view public.grade_submission_batch_history
 with (security_invoker = true)
 as
 select b.*,
-       d.disposition,
-       case when d.id is not null then 'Retired, never released'::text else null::text end
-         as disposition_label,
-       d.disposed_at
-from public.grade_submission_batches b
-left join public.legacy_batch_dispositions d
-  on d.school_id = b.school_id and d.batch_id = b.id;
+       public.get_grade_batch_disposition_label(b.school_id, b.id) as disposition_label
+from public.grade_submission_batches b;
 
 grant select on public.grade_submission_batch_history to authenticated;
 
