@@ -505,3 +505,51 @@ These are SQL table-level grants, not proof that anon can read or mutate arbitra
 8. Test audit writer compatibility after ACL hardening, including every trusted trigger/RPC writer. Test UPDATE, DELETE, TRUNCATE, and trigger-creation denial separately.
 
 **Conclusion:** the current preview authorization state is not compliant with the approved single-Owner governance model. This checkpoint records the live evidence only; it does not authorize or implement the remediation. No preview or production database changes, migrations, deployments, PRs, or merges occurred.
+
+
+## 20. Custom-role protected-capability escalation checkpoint (2027-01-02)
+
+A read-only inspection of the live educore-preview permission catalog and RLS policies found an additional privilege-escalation path. No database writes or changes were made.
+
+### 20.1 Live policy chain
+
+The current live policies establish this chain:
+
+1. role_definitions INSERT/UPDATE permits an actor with roles.manage to create or edit school-scoped roles, provided is_platform_role=false and is_system_role=false.
+2. role_permissions INSERT/DELETE permits an actor with roles.manage to attach or remove a permission on a school-scoped custom role only when permissions.is_protected=false.
+3. membership_roles INSERT/UPDATE permits an actor with memberships.manage to assign a role other than school_admin, provided it is not a platform role and its school scope matches the membership school (or is global).
+4. The live school_admin role has roles.manage and memberships.manage. The live permission catalog confirms both capabilities are assigned to school_admin.
+
+### 20.2 Permission catalog gap
+
+The live permissions table marks the following high-impact capabilities as not protected:
+
+- grading.approve
+- grading.draft
+- academics.manage
+- assessments.manage_assigned
+- assessments.read_school
+- policies.manage
+- school.manage
+- students.manage_lrn
+- templates.manage
+
+In particular, grading.approve is assigned to the global principal role in the current catalog, but is_protected=false. The role_permissions policy checks only is_protected, so the policy does not prevent an Admin with roles.manage from attaching grading.approve to a school-scoped custom role. The membership_roles policy then permits assigning that custom role to a same-school member.
+
+This is a policy-permitted escalation path; it does not depend on an existing custom role or a currently assigned Principal. The current catalog also shows results.finalize and results.revise as protected, so the finding is specifically about omitted capabilities such as grading.approve and other sensitive permission codes, not a claim that every protected permission is assignable.
+
+### 20.3 RPC execution review
+
+The public role/permission RPC name search returned only request_school_admin_appointment(uuid,uuid,text) and approve_school_admin_appointment(uuid,text). Both are SECURITY DEFINER, executable by authenticated and not anon, and check memberships.admin_appoint. They implement the legacy two-person school-admin appointment model and conflict with the approved single-Owner model. Their presence and EXECUTE grants do not establish that the broader role-management surface is safe; direct table policies remain the relevant custom-role path.
+
+### 20.4 Required repair and tests
+
+1. Replace the boolean-only is_protected flag with an explicit permission grant-authority classification and scope. At minimum distinguish platform-only, Owner-only, delegated-Admin, and ordinary role-assignment capabilities.
+2. Mark grade approval/finalization, result revision/release, membership/role administration, policy administration, and other sensitive capabilities according to the approved Owner governance decisions. Do not assume every currently unprotected permission should be globally Owner-only; review the intended operational scope for each permission.
+3. Reject protected capabilities in custom roles based on grant authority, not a manually maintained partial list of role keys.
+4. Ensure generic role assignment cannot assign system roles or roles whose effective permission set contains Owner-only/platform-only capabilities.
+5. Add negative tests: Admin cannot attach grading.approve to a custom role; cannot attach any Owner-only or platform-only permission; cannot assign a role carrying such a permission; cannot edit a role to acquire the capability after it has already been assigned.
+6. Add positive tests proving an authorized Owner can grant a narrowly scoped delegated permission through the approved grant workflow, and ordinary role permissions still work.
+7. Reconcile migration lineage and test all direct table and RPC paths on a disposable database before any hosted change.
+
+**Conclusion:** the current preview's custom-role authorization is not safe for the approved governance model. A school Admin can potentially create a custom role that carries grade-approval authority because the permission catalog does not mark grading.approve as protected and the policies rely on that incomplete flag. This is a high-priority finding for remediation design, not authorization to alter the preview or production database.
