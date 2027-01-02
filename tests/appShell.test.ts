@@ -15,16 +15,17 @@ describe('production staff navigation', () => {
     expect(paths(buildNavigation(STAFF_NAV_ITEMS, can()))).toEqual(['/admin']);
   });
 
-  it('offers no score entry or grading-rule screens, whatever the permissions', () => {
+  it('does not expose retired score-entry, grading-rule, or Excel-template screens', () => {
     const all = paths(buildNavigation(STAFF_NAV_ITEMS, () => true));
     expect(all).not.toContain('/teacher/gradebook');
     expect(all).not.toContain('/grading-configurations');
+    expect(all).not.toContain('/templates');
   });
 
-  it('combines school operations and template responsibilities without legacy grade review', () => {
-    const groups = buildNavigation(STAFF_NAV_ITEMS, can('results.finalize', 'templates.manage'));
-    expect(groups.map((g) => g.heading)).toEqual(['My Workspace', 'ECR Digitization']);
-    expect(paths(groups)).toEqual(['/admin', '/templates']);
+  it('shows the current school workspace destinations without retired template workflows', () => {
+    const groups = buildNavigation(STAFF_NAV_ITEMS, () => true);
+    expect(groups.map((g) => g.heading)).toEqual(['My Workspace', 'Students & Classes', 'School Management']);
+    expect(paths(groups)).toEqual(['/admin', '/announcements', '/academic', '/policies']);
   });
 
   it('accepts any one of several permissions, like the route guard', () => {
@@ -37,36 +38,34 @@ describe('production staff navigation', () => {
     expect(Object.keys(table).every((to) => STAFF_NAV_ITEMS.some((i) => i.to === to))).toBe(true);
   });
 
-  it('keeps the original permission codes', () => {
+  it('keeps only current production permission codes', () => {
     expect(STAFF_ROUTE_PERMISSIONS).toEqual({
       '/academic': ['academics.read'],
       '/announcements': ['academics.read', 'school.manage'],
       '/policies': ['policies.read'],
-      '/templates': ['templates.manage'],
     });
   });
 
   it('orders groups by school workflow and omits empty ones', () => {
     const groups = buildNavigation(STAFF_NAV_ITEMS, () => true);
     const order = NAV_GROUP_HEADINGS.map(([id]) => id);
-    expect(groups.map((g) => g.id)).toEqual(order.filter((id) => id !== 'reports' && id !== 'academic'));
+    expect(groups.map((g) => g.id)).toEqual(order.filter((id) => id !== 'ecr' && id !== 'academic' && id !== 'reports'));
   });
 });
 
 describe('development navigation', () => {
-  const items = (enableTemplates: boolean) => devNavItems({ enableTemplates, unreadAnnouncements: 2 });
+  const items = () => devNavItems({ unreadAnnouncements: 2 });
 
-  it('keeps templates optional and never exposes retired grade-entry or review screens', () => {
-    expect(paths(buildNavigation(items(false), can()))).not.toContain('/templates');
-    const visible = paths(buildNavigation(items(true), can('results.finalize')));
-    expect(visible).toContain('/templates');
+  it('never exposes the retired Excel-template or grading screens', () => {
+    const visible = paths(buildNavigation(items(), () => true));
+    expect(visible).not.toContain('/templates');
     expect(visible).not.toContain('/teacher/gradebook');
     expect(visible).not.toContain('/admin/grade-review');
   });
 
   it('keeps every active non-grading destination', () => {
-    expect(paths(buildNavigation(items(true), () => true)).sort()).toEqual(
-      ['/', '/academic', '/account', '/community', '/records', '/templates'],
+    expect(paths(buildNavigation(items(), () => true)).sort()).toEqual(
+      ['/', '/academic', '/account', '/community', '/records'],
     );
   });
 });
