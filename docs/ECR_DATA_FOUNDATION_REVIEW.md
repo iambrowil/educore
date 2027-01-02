@@ -318,3 +318,32 @@ Do not blindly use REVOKE ALL on every role or remove service_role INSERT: that 
 The full live public SECURITY DEFINER inventory is recorded in the working inspection output. Remaining functions not yet body-reviewed include roster matching/section lookup, student creation, and any other exposed helper. Supabase advisor warnings remain review leads, not exploit conclusions.
 
 No function definitions, grants, policies, data, migrations, Auth settings, or storage objects were changed during this review.
+
+
+## 16. Static review of staged legacy-retirement migrations (2027-01-02)
+
+The branch SQL for 0033, 0043, 0044, Stage 3A, Stage 4, and Stage 6 was inspected. This is a static review only; none of these migrations has been applied to the preview as part of this work.
+
+### Findings
+
+- **0033:** Revokes authenticated execution of revise_computed_result and adds an enrollment audit trigger for student_section_enrollments. It does not remediate audit_logs client TRUNCATE/UPDATE/DELETE grants. Its new trigger itself writes to audit_logs, so audit ACL remediation must preserve this privileged trigger write.
+- **0043:** Adds platform-membership/profile visibility and role-change guards and audit triggers. It also writes to audit_logs. It does not implement the full single-Owner grant/revoke model; it protects platform roles and self-assignment of protected permissions. Do not treat it as completion of Owner governance.
+- **0044:** Revokes direct score-entry/grading-rule table writes and submit_grade_batch execution, but intentionally leaves the other legacy grading RPCs available. This matches the approved staged retirement sequence only if Stage 3A, Stage 4, Stage 5 tests, and Stage 6 are completed in order.
+- **Stage 3A:** Does not revoke RPC execution. It blocks direct writes/truncation to legacy grade tables through privileges and ALWAYS triggers, preserves ordinary report snapshot inserts while blocking official snapshots and mutation, and changes default privileges for future public tables. The default-privilege change is broad and must be reviewed for compatibility with future application tables and migrations before applying.
+- **Stage 4:** Creates append-only legacy disposition and correction tables, with service_role-only execution for the named operator functions. It does not mutate source batch statuses. Its operator identity is validated against the active platform-super-admin role. Its read label is permission-scoped.
+- **Stage 6:** Revokes execution of all five legacy submission/assertion/revision/review/publication functions, including assert_teacher_offering_submission. This is the final execution boundary and must not be moved earlier than the approved stage order.
+
+### Important integration gap
+
+The branch's Stage 3A freezes the legacy grading tables and report_snapshots, but does not fix public.audit_logs privileges. Therefore the audit TRUNCATE bypass remains unless a separate audit ACL migration is prepared and applied. That migration must account for the audit writers introduced by 0033 and 0043, plus the Stage 4 operator functions.
+
+### Apply-readiness conclusion
+
+The staged SQL broadly reflects the approved sequence, but it is not ready for preview application until:
+1. migration lineage and version collisions are reconciled;
+2. audit_logs ACL remediation and server-side writer compatibility are separately tested;
+3. the broad default-privilege change in Stage 3A is assessed against actual app schema needs;
+4. preview-only roster migration effects are preserved;
+5. Stage 3A → Stage 4 → Stage 5 tests → Stage 6 order is enforced.
+
+No SQL was executed against the preview and no database state was changed.
