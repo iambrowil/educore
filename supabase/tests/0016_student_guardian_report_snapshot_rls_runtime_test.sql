@@ -83,6 +83,14 @@ begin
       repeat('0', 64), v_admin
     );
 
+  -- New official snapshot insertion is blocked, including privileged RPC paths.
+  begin
+    insert into public.report_snapshots (is_official) values (true);
+    raise exception 'FAIL: official snapshot insertion was allowed.';
+  exception when sqlstate '55000' then
+    null;
+  end;
+
   -- Student A: exactly one visible row (own official snapshot); draft excluded.
   perform set_config(
     'request.jwt.claims',
