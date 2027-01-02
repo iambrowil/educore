@@ -184,3 +184,44 @@ The existing preview RPC currently allows an actor with `academics.manage` to gr
 - No SQL, application code, migrations, Supabase data, storage objects, permissions, or hosted settings were changed for this work.
 - No tests were executed against preview or production.
 - No PR was opened; no merge or deployment occurred.
+
+
+## 11. Existing repository test coverage audit (2027-01-02)
+
+The branch already has a PostgreSQL CI harness. `scripts/test-sql.sh` creates a local throwaway database, applies the branch migration files, and runs SQL tests at deliberate checkpoints. The GitHub Actions database job uses a disposable PostgreSQL service; it does not connect to EduCore Preview or production.
+
+Relevant existing tests were inspected directly:
+
+| Existing test | What it currently proves | What it does not prove |
+|---|---|---|
+| `0001_identity_rls_isolation_test.sql` | Basic two-school RLS isolation and cross-school membership/role boundaries | Current Owner model or all current policy/helper paths |
+| `0004_grading_and_results_rls_test.sql` | Historical grading-config workflow; audit UPDATE/DELETE trigger behavior when run as the database owner | Authenticated audit ACL denial, TRUNCATE denial, trigger-creation denial, or preservation of all trusted writers |
+| `0024_protected_role_and_permission_boundaries_test.sql` | Direct school_admin assignment blocked; protected `results.revise` cannot be mapped to a custom role; ordinary academic permission remains delegable | Admin assigning the global Principal role to a *different* member; full effective-permission-based protection |
+| `0025_school_admin_appointment_lifecycle_test.sql` | Legacy two-person platform appointment flow, self-approval denial, last-Admin guard, non-transferable Admin assignment | Approved single-Owner appointment model; Owner/Admin authority boundaries as currently decided |
+| `0027_security_definer_rpc_behaviour_test.sql` | Selected SECURITY DEFINER RPC behavior and authorization boundaries | Exhaustive 22-function / 120-policy dependency coverage |
+| `0037_tenant_isolation_and_access_change_test.sql` | Cross-school access matrix, platform-owner visibility/protection, audit attribution, and denial of an Admin self-assigning Principal | Admin assigning Principal to another member; ordinary Teacher membership status/effective-date changes; every transitive policy path |
+| `0039_stage3a_legacy_write_containment_test.sql` | Stage 3A legacy write-containment behavior | Preview migration-lineage reconciliation |
+| `0040_stage4_legacy_batch_disposition_test.sql` | Stage 4 append-only legacy disposition behavior | Real preview operator identity and data review; those are separate operational gates |
+| `0042_stage6_legacy_rpc_revocation_test.sql` | Five legacy grading RPC definitions retained but not executable by anon/authenticated/service_role; server-only disposition functions remain callable by service_role | Whether the exact live preview grants match the branch before reconciliation |
+
+### 11.1 Confirmed high-priority test gaps
+
+1. **Principal assignment to another member:** `0037` tests an Admin self-assigning Principal and expects denial. It does not test the separate escalation path where an Admin assigns Principal to a different member. The catalog review found that the current role-assignment policy may allow this because it excludes `school_admin` and platform roles but does not reject global system roles carrying protected permissions. Add a test that attempts this exact target-member assignment and verifies denial plus unchanged `membership_roles` and effective permissions. This must be paired with the policy fix; do not weaken the test to match current behavior.
+2. **Ordinary membership deactivation:** `0037` checks that an Admin cannot suspend/delete a platform-owner membership. It does not test changing an ordinary Teacher's `school_memberships.status`, `effective_from`, or `effective_to`. Add negative tests for each field and assert the membership row and history remain unchanged.
+3. **Second Admin membership deactivation:** `0025` tests last-Admin protection but not an Admin attempting to deactivate another Admin while a second active Admin remains. The approved Owner-only Admin removal rule needs a dedicated denial test.
+4. **Audit table ACLs:** `0004` verifies row-level UPDATE/DELETE trigger behavior as the database owner. It does not establish that authenticated/anon lack UPDATE, DELETE, TRUNCATE, TRIGGER, or REFERENCES privileges. Add catalog privilege assertions and role-context negative tests, then positive tests for each trusted writer path.
+5. **System-wide grants/default ACLs:** no existing test currently proves that app roles lack unintended TRUNCATE/TRIGGER/REFERENCES/MAINTAIN across all app tables, or that both postgres and supabase_admin defaults are least privilege.
+6. **Platform identity separation:** existing tests use a platform role assignment attached to a school membership. They do not prove the future independent platform-operator identity model or case-bound support access. Those tests require the approved replacement model first.
+7. **ECR-specific tests:** there are no ECR filing/source/version/verification/correction/consolidation/release tables or corresponding tests in this branch yet. Do not write tests against speculative table names or create schema just to satisfy this plan.
+8. **Adviser roster-editor grant authority:** existing roster tests exercise the current `academics.manage` grant path. The Owner-only versus Owner-delegated-Admin policy is still undecided, so this behavior remains a known gap, not an accepted security contract.
+
+### 11.2 Test execution evidence
+
+At commit `fc1a0733566dd4e05656a8788467378ec5356428`, GitHub Actions run `53311206172` completed successfully:
+- Frontend tests: 42 passed across 7 test files.
+- Type-check: passed.
+- Production frontend build: passed.
+- PostgreSQL database job: passed, including migration application and the existing SQL security test script.
+
+This evidence proves the current branch's existing suite passes in its disposable CI database. It does **not** mean the additional tests in this plan have been implemented, nor does it validate the divergent live preview migration history or the live preview authorization state.
+
