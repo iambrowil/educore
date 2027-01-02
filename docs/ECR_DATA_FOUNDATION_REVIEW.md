@@ -550,3 +550,44 @@ The current 0030/0043 platform role visibility/assignment protections do not rem
 ### Status
 
 This is a high-severity design mismatch and a blocker for relying on the preview authorization model. No function or policy was changed. Do not apply a quick helper patch until dependent RLS policies, RPCs, and legitimate platform workflows have been inventoried and tested.
+
+
+## 22. Authorization bypass dependency blast radius (2027-01-02)
+
+The catalog dependency scan measured the scope of the platform super-admin bypass.
+
+- 121 policies exist across public and storage schemas in the inspected policy inventory.
+- 102 policies reference private.has_permission().
+- 18 policies directly call private.is_super_admin().
+- The four core helpers (has_permission, has_school_membership, is_assigned_teacher, is_super_admin) are executable by authenticated and not anon.
+
+The 18 direct-bypass policies include:
+- audit_logs read;
+- curricula and curriculum_versions writes;
+- grading_policies writes;
+- membership_roles insert/update;
+- permissions management;
+- profile insert/select/update;
+- role_definitions insert/update;
+- role_permissions insert/delete;
+- school creation.
+
+The 102 policies using has_permission span academic periods, assessments/scores, audit logs, class offerings, computed results, configuration/grading records, student and guardian data, membership/roles, roster events, school administration, enrollments, teacher assignments, report snapshots, templates, and storage paths.
+
+### Implication
+
+A one-line change to private.has_permission is not a safe complete fix. It could close the platform bypass for many policies, but the direct is_super_admin policies remain separate. Conversely, changing is_super_admin to false would disable legitimate platform operations and may create confusing partial behavior.
+
+The correct remediation must classify every affected policy and SECURITY DEFINER RPC into:
+1. ordinary school-scoped actor permissions;
+2. Owner-only governance actions;
+3. platform administration actions that are not school data access;
+4. case-bound support access with explicit school scope and expiry.
+
+Then replace broad bypasses with explicit, narrow authorization predicates and regression tests. Platform support must not be represented as a synthetic school membership or teacher assignment.
+
+### Required test matrix
+
+At minimum, test an ordinary teacher, adviser, Admin, Owner, platform operator without school membership, platform operator with an active support case, expired/revoked support case, and unrelated-school member. For each actor, test school reads, school writes, membership/role changes, roster operations, grade submission/revision/verification/release, storage read/write, and audit access.
+
+No policy or helper was changed during this scan.
