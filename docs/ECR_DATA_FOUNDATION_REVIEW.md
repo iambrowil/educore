@@ -1149,3 +1149,52 @@ The exact enum/schema can be designed later; the key requirement is that an Owne
 The permission catalog also contains legacy grading-engine capabilities (grading.draft, grading.approve, templates.manage, results.finalize, results.revise). These must be mapped to the new ECR filing/verification/consolidation/release workflow or retired, not blindly carried forward.
 
 No permission catalog row or role mapping was changed.
+
+
+## 37. Consolidated remediation order (read-only findings; implementation not started)
+
+The findings now show that authorization, role governance, and table ACLs are coupled. Do not patch them as isolated one-line fixes.
+
+### Gate 0 — preserve and reconcile
+- Keep preview and production unchanged.
+- Export the full preview catalog and migration history.
+- Reconcile the roster branch's deployed 0042/roster redaction state with the active branch's conflicting migration history.
+- Build a disposable database from the reconciled schema before testing any forward migration.
+
+### Gate 1 — establish the governance source of truth
+- Design and approve distinct school_ownership, owner_invitations, school_licenses, support_cases/support_grants, and append-only membership/role delegation records.
+- Define controlled Owner bootstrap for the current two preview schools; do not infer Owners from existing Admins.
+- Separate platform operator identity from school membership and remove school-level permission codes from platform roles.
+- Define permission grant authority and scope metadata.
+
+### Gate 2 — close membership and role escalation paths
+- Owner-only Admin appointment/removal and special permission grants.
+- Reject Admin assignment of any system role with Owner-only/protected capabilities (including Principal).
+- Remove broad Admin membership update/deactivation; replace with narrow membership invitation/onboarding and Teacher-role-only revocation.
+- Keep Admin unable to mutate Owner, Admin, protected grants, or role permission mappings.
+- Resolve the outstanding adviser roster-editor grant/revoke authority.
+
+### Gate 3 — replace authorization helpers and policies
+- Replace all direct and transitive platform super-admin bypasses across 120 of 121 public/storage policies.
+- Replace the 29 dependent SECURITY DEFINER routines and private helpers with narrow contracts from Section 29.
+- Split teacher read, assessment edit, ECR file, verify, revise, and release capabilities; exclude observer from write paths.
+- Test all school, student, guardian, teacher, adviser, Owner, platform, and support actor combinations.
+
+### Gate 4 — remediate ACLs and audit durability
+- Apply a per-table CRUD grant matrix, revoke app-role TRUNCATE/TRIGGER/REFERENCES/MAINTAIN, and remove anon from private school tables.
+- Correct default table and function ACLs for both postgres and supabase_admin, preserving explicit server writer paths.
+- Harden audit_logs and test all trigger/RPC writers before declaring audit history append-only.
+
+### Gate 5 — retire legacy grading in its approved order
+- Reconcile and test Stage 3A write containment.
+- Stage 4 disposition only eligible pending batches.
+- Stage 5 negative/positive regression tests.
+- Stage 6 revoke the legacy grading RPCs.
+- Do not reactivate calculation, grade submission, review, or publication workflows.
+
+### Gate 6 — build ECR foundation
+- Only after governance, helper, ACL, audit, and migration gates pass: implement private ECR storage, source registry, filing/review, manual transcription, independent verification, consolidation, correction, and Owner-authorized release.
+- Preserve source PDFs and immutable event/revision history.
+- No external AI in the pilot.
+
+This order is a planning recommendation, not authorization to apply migrations. The active branch remains documentation/design-only for this audit work.
