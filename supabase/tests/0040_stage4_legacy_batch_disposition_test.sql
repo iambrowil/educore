@@ -82,7 +82,7 @@ insert into public.grade_submission_batches (id, school_id, class_offering_id, c
 
 -- Additional offerings and batch states used to verify disposition, atomicity, and locks.
 insert into public.sections (id, school_id, school_year_id, grade_level_id, name)
-  values ('47000000-0000-4000-8000-000000000054','47000000-0000-4000-8000-000000000031','47000000-0000-4000-8000-000000000041','One-C');
+  values ('47000000-0000-4000-8000-000000000054','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000031','47000000-0000-4000-8000-000000000041','One-C');
 insert into public.class_offerings (id, school_id, academic_period_id, section_id, learning_area_id, primary_teacher_id)
   values
   ('47000000-0000-4000-8000-000000000076','47000000-0000-4000-8000-000000000001','47000000-0000-4000-8000-000000000074','47000000-0000-4000-8000-000000000052','47000000-0000-4000-8000-000000000073','47000000-0000-4000-8000-000000000091'),
