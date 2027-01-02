@@ -8,194 +8,153 @@
   --color-surface-muted: var(--bg-surface-muted);
   --color-line: var(--border-line);
   --color-line-strong: var(--border-line-strong);
-
   --color-ink: var(--text-ink);
   --color-ink-secondary: var(--text-ink-secondary);
   --color-ink-muted: var(--text-ink-muted);
-
   --color-navy: var(--accent-primary);
   --color-navy-hover: var(--accent-primary-hover);
   --color-navy-soft: var(--accent-primary-soft);
   --color-gold: var(--accent-highlight);
-
   --color-verified: var(--sem-verified);
   --color-verified-soft: var(--sem-verified-soft);
   --color-review: var(--sem-review);
   --color-review-soft: var(--sem-review-soft);
   --color-blocked: var(--sem-blocked);
   --color-blocked-soft: var(--sem-blocked-soft);
-
   --font-display: "Fraunces", ui-serif, Georgia, Cambria, serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
-/* Default platform foundation: navy/blue with a teal highlight on cool neutrals.
-   School branding overrides --accent-* through [data-accent]; --sem-* status colours are never branded. */
+/* Calm, high-clarity surfaces. Brand accents never replace status colours. */
 :root {
-  --bg-canvas: #f6f8fb;
-  --bg-surface: #ffffff;
-  --bg-surface-muted: #edf1f6;
-  --border-line: #dce3ec;
-  --border-line-strong: #c6d0dd;
-
-  --text-ink: #111827;
-  --text-ink-secondary: #445066;
-  --text-ink-muted: #5f6b7e;
-
-  --accent-primary: #14365d;
-  --accent-primary-hover: #0d2542;
-  --accent-primary-soft: #eef3f9;
-  --accent-highlight: #0f766e;
-
-  --sem-verified: #15803d;
-  --sem-verified-soft: #ecfdf5;
-  --sem-review: #a16207;
-  --sem-review-soft: #fefce8;
-  --sem-blocked: #b91c1c;
-  --sem-blocked-soft: #fef2f2;
   color-scheme: light;
+  --bg-canvas: #f4f7fb;
+  --bg-surface: #ffffff;
+  --bg-surface-muted: #edf2f8;
+  --border-line: #dce4ee;
+  --border-line-strong: #c3cfdd;
+  --text-ink: #142033;
+  --text-ink-secondary: #46556b;
+  --text-ink-muted: #627188;
+  --accent-primary: #173b63;
+  --accent-primary-hover: #102d4d;
+  --accent-primary-soft: #eaf1f8;
+  --accent-highlight: #0f766e;
+  --sem-verified: #167647;
+  --sem-verified-soft: #eaf7ef;
+  --sem-review: #946200;
+  --sem-review-soft: #fff7df;
+  --sem-blocked: #b42332;
+  --sem-blocked-soft: #fff0f0;
+  --focus-ring: #2563eb;
+  --content-gutter: clamp(1rem, 3vw, 2rem);
 }
 
 .dark {
-  --bg-canvas: #0e131a;
-  --bg-surface: #161d27;
-  --bg-surface-muted: #1f2835;
-  --border-line: #2c3848;
-  --border-line-strong: #3d4c60;
-
-  --text-ink: #eef2f7;
-  --text-ink-secondary: #c3ccd9;
-  --text-ink-muted: #93a0b3;
-
-  --accent-primary: #3b73b3;
-  --accent-primary-hover: #32639b;
-  --accent-primary-soft: #162436;
-  --accent-highlight: #2dd4bf;
-
-  --sem-verified: #4ade80;
-  --sem-verified-soft: #052e16;
-  --sem-review: #fbbf24;
-  --sem-review-soft: #451a03;
-  --sem-blocked: #f87171;
-  --sem-blocked-soft: #450a0a;
   color-scheme: dark;
+  --bg-canvas: #0d1521;
+  --bg-surface: #141f2e;
+  --bg-surface-muted: #1d2b3d;
+  --border-line: #2c3b4f;
+  --border-line-strong: #40536b;
+  --text-ink: #f0f4fa;
+  --text-ink-secondary: #c4d0df;
+  --text-ink-muted: #9aabc0;
+  --accent-primary: #78a9df;
+  --accent-primary-hover: #9ac1eb;
+  --accent-primary-soft: #1b3048;
+  --accent-highlight: #45c8b4;
+  --sem-verified: #6ed69b;
+  --sem-verified-soft: #123525;
+  --sem-review: #f1c65b;
+  --sem-review-soft: #3a2d10;
+  --sem-blocked: #ff8585;
+  --sem-blocked-soft: #3b1c24;
+  --focus-ring: #93c5fd;
 }
 
-/* Branded school pages keep the appearance they had before the platform default became navy/teal.
-   Note: the presets below set --accent-*, which --color-* (resolved on :root) does not pick up. */
-[data-accent] {
-  --color-navy: #880a27;
-  --color-navy-hover: #6d071f;
-  --color-navy-soft: #f9eef1;
-  --color-gold: #b48b3b;
-}
-.dark [data-accent] {
-  --color-navy: #b83252;
-  --color-navy-hover: #9f2945;
-  --color-navy-soft: #31171f;
-  --color-gold: #d2ab5a;
-}
+/* Existing preset accents remain available for public school pages. */
+[data-accent="crimson"] { --accent-primary: #880a27; --accent-primary-hover: #6d071f; --accent-primary-soft: #f9eef1; }
+[data-accent="navy"] { --accent-primary: #173b63; --accent-primary-hover: #102d4d; --accent-primary-soft: #eaf1f8; }
+[data-accent="forest"] { --accent-primary: #1b5b47; --accent-primary-hover: #124333; --accent-primary-soft: #edf7f2; }
+[data-accent="plum"] { --accent-primary: #5a2864; --accent-primary-hover: #421c4a; --accent-primary-soft: #f6eff8; }
+[data-accent="slate"] { --accent-primary: #35445a; --accent-primary-hover: #253246; --accent-primary-soft: #eef2f6; }
 
-/* The dark accent is a fill colour (white text on it); as text on dark surfaces it needs to be lighter. */
-.dark .text-navy:not([data-accent] *) {
-  color: #7fb0e6;
-}
-
-/* Tenant / site brand accent presets (light & dark) */
-[data-accent="crimson"] {
-  --accent-primary: #880a27;
-  --accent-primary-hover: #6d071f;
-  --accent-primary-soft: #f9eef1;
-}
-.dark [data-accent="crimson"] {
-  --accent-primary: #b83252;
-  --accent-primary-hover: #9f2945;
-  --accent-primary-soft: #31171f;
-}
-
-[data-accent="navy"] {
-  --accent-primary: #14365d;
-  --accent-primary-hover: #0d2542;
-  --accent-primary-soft: #eef3f9;
-}
-.dark [data-accent="navy"] {
-  --accent-primary: #4b82be;
-  --accent-primary-hover: #3d6fa6;
-  --accent-primary-soft: #162436;
-}
-
-[data-accent="forest"] {
-  --accent-primary: #1b4d3e;
-  --accent-primary-hover: #13382d;
-  --accent-primary-soft: #edf5f2;
-}
-.dark [data-accent="forest"] {
-  --accent-primary: #4ca386;
-  --accent-primary-hover: #3f8a71;
-  --accent-primary-soft: #142a22;
-}
-
-[data-accent="plum"] {
-  --accent-primary: #522059;
-  --accent-primary-hover: #3c1641;
-  --accent-primary-soft: #f6eef7;
-}
-.dark [data-accent="plum"] {
-  --accent-primary: #a969b2;
-  --accent-primary-hover: #92559a;
-  --accent-primary-soft: #2a182d;
-}
-
-[data-accent="slate"] {
-  --accent-primary: #2d3748;
-  --accent-primary-hover: #1f2733;
-  --accent-primary-soft: #f0f2f5;
-}
-.dark [data-accent="slate"] {
-  --accent-primary: #8c9db5;
-  --accent-primary-hover: #7587a1;
-  --accent-primary-soft: #1f242c;
-}
+.dark [data-accent="crimson"] { --accent-primary: #e06b87; --accent-primary-hover: #ed8ba2; --accent-primary-soft: #351d28; }
+.dark [data-accent="navy"] { --accent-primary: #78a9df; --accent-primary-hover: #9ac1eb; --accent-primary-soft: #1b3048; }
+.dark [data-accent="forest"] { --accent-primary: #65bd99; --accent-primary-hover: #86d1b0; --accent-primary-soft: #18372c; }
+.dark [data-accent="plum"] { --accent-primary: #c18bcc; --accent-primary-hover: #d3a3dc; --accent-primary-soft: #33213a; }
+.dark [data-accent="slate"] { --accent-primary: #a6b6cb; --accent-primary-hover: #c0cddd; --accent-primary-soft: #273344; }
 
 @layer base {
+  *, *::before, *::after { box-sizing: border-box; }
   html {
-    background-color: var(--color-canvas);
+    min-width: 320px;
+    min-height: 100%;
+    background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
   }
-
-  h1,
-  h2,
-  h3,
-  h4 {
-    font-family: var(--font-display);
-    letter-spacing: -0.02em;
+  body { min-width: 320px; min-height: 100vh; margin: 0; }
+  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.025em; text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button, input, select, textarea { font: inherit; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid var(--focus-ring);
+    outline-offset: 2px;
   }
-
-  button,
-  a,
-  input,
-  select,
-  textarea {
-    &:focus-visible {
-      outline: 2px solid var(--color-navy);
-      outline-offset: 2px;
-    }
+  input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+    max-width: 100%;
   }
+  ::selection { background: color-mix(in srgb, var(--accent-primary) 22%, transparent); }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+/* Shared visual language for common data surfaces and controls. */
+.tabular-nums { font-variant-numeric: tabular-nums; }
+.surface-card {
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  background: var(--color-surface);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 4%);
 }
+.data-table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.data-table-wrap table { min-width: 40rem; }
+.form-control {
+  min-height: 2.75rem;
+  width: 100%;
+  border: 1px solid var(--color-line-strong);
+  border-radius: .65rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  padding: .625rem .8rem;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.form-control::placeholder { color: var(--color-ink-muted); opacity: 1; }
+.form-control:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus-ring) 16%, transparent);
+  outline: none;
+}
+button, [role="button"] { touch-action: manipulation; }
+:where(button, a, input, select, textarea) { scroll-margin: 5rem; }
 
+@media (max-width: 640px) {
+  html { font-size: 15px; }
+  .mobile-safe-bottom { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+  .mobile-full-bleed { margin-inline: calc(var(--content-gutter) * -1); }
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
   }
 }
